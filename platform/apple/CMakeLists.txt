@@ -413,6 +413,9 @@ if(D2R_APPLE_BUILD_PRIMARY_HOST)
         "${D2R_APPLE_DIR}/apple_retail_time.c"
         "${D2R_ROOT}/runtime/src/win32_114d_adapters.c")
     d2r_c11(d2rgame_primary_host)
+    if(APPLE)
+        target_compile_definitions(d2rgame_primary_host PRIVATE _DARWIN_C_SOURCE=1)
+    endif()
     target_include_directories(d2rgame_primary_host PUBLIC "${D2R_ROOT}/platform/host")
     # Real Authenticode verification + CRYPT32/ADVAPI32/VERSION shims (ADR-004).
     find_package(OpenSSL COMPONENTS Crypto QUIET)

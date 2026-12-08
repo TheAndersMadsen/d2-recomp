@@ -1,5 +1,10 @@
 #define _POSIX_C_SOURCE 200809L
 #define _DEFAULT_SOURCE 1
+#ifdef __APPLE__
+#ifndef _DARWIN_C_SOURCE
+#define _DARWIN_C_SOURCE 1
+#endif
+#endif
 #include "apple_retail_time.h"
 
 #include "d2r/sha256.h"
