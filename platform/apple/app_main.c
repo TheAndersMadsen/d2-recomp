@@ -15,6 +15,7 @@
 #include "apple_script.h"
 #include "apple_ui.h"
 #include "host_video.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -76,8 +77,10 @@ typedef struct d2r_apple_app {
     int state_fresh;                /* guarded by state_lock */
     d2r_game_snapshot state_seen;   /* the main thread's copy */
     char script_path[1024];
+    char saves_name[32];            /* --saves NAME: settings and heroes of this run's own */
     int trace;                      /* --trace: say what the controls see and hold */
     uint32_t trace_seen[9];
+    uint32_t trace_hud_key, trace_huds; /* the controls as last listed, and how often */
     SDL_JoystickID script_pad;      /* D2R_VIRTUAL_PAD=1: the controller scripts press */
     int snap_layouts;               /* --snap-layouts: a picture of every layout shown */
     uint32_t snap_key, snap_keys[40];
@@ -117,8 +120,16 @@ static void platform_control(void *user, d2r_apple_hud_id id, int down) {
 }
 /* Touches and the controller go to the control layer, which knows what is on
  * screen (apple_input_sdl.h routes them here instead of its plain mapping). */
+#ifdef D2R_APPLE_GAME_LAUNCH_REAL
+static void trace_touch(d2r_apple_app *app, int64_t finger, int phase, int x, int y, Uint64 now);
+#endif
 static void route_touch(void *user, int64_t finger, int phase, int x, int y) {
-    d2r_apple_play_touch(&((d2r_apple_app *)user)->play, finger, phase, x, y, SDL_GetTicks());
+    d2r_apple_app *app = user;
+    Uint64 now = SDL_GetTicks();
+    d2r_apple_play_touch(&app->play, finger, phase, x, y, now);
+#ifdef D2R_APPLE_GAME_LAUNCH_REAL
+    if (app->trace && phase) trace_touch(app, finger, phase, x, y, now);
+#endif
 }
 /* The input layer numbers controller buttons the way the control layer does. */
 #define SAME_BUTTON(name) \
@@ -184,6 +195,54 @@ static void take_game_state(d2r_apple_app *app) {
     app->state_fresh = 0;
     SDL_UnlockMutex(app->state_lock);
     if (fresh && app->guest_input.host) d2r_apple_play_snapshot(&app->play, &app->state_seen);
+}
+/* --trace: a line for every finger that comes down and one when it goes: where
+ * (window points), what it came down on (a control by name, the stick, the
+ * picture, ...), the game pixel under it, and on the way out how long it was
+ * down and how far it strayed. With the listings of the controls (trace_hud)
+ * that is enough to tell afterwards how well a thumb found each key. */
+static void trace_touch(d2r_apple_app *app, int64_t finger, int phase, int x, int y, Uint64 now) {
+    const d2r_apple_play *p = &app->play;
+    const d2r_apple_play_finger *seen = NULL;
+    const char *on = d2r_apple_play_finger_on(p, finger, &seen);
+    int scripted = (finger & ~(int64_t)0xFFFF) == D2R_APPLE_SCRIPT_FINGER, gx = 0, gy = 0;
+    char who[40], game[32] = "-";
+    if (scripted) snprintf(who, sizeof who, "f=%lld src=script", (long long)(finger & 0xFFFF));
+    else snprintf(who, sizeof who, "f=%llx src=finger", (unsigned long long)finger);
+    if (phase > 0) {
+        if (d2r_apple_play_to_game(p, x, y, &gx, &gy)) snprintf(game, sizeof game, "%d,%d", gx, gy);
+        SDL_Log("d2r-touch: [%llu] down %s at=%d,%d on=%s game=%s mode=%s", (unsigned long long)now, who, x, y,
+                on ? on : "none", game, d2r_apple_play_mode_name(p->mode));
+        return;
+    }
+    if (!seen) return; /* a release of something that never came down here */
+    int lx = phase == -1 ? x : seen->x, ly = phase == -1 ? y : seen->y;
+    SDL_Log("d2r-touch: [%llu] %s %s at=%d,%d on=%s held=%llu reach=%d from=%d,%d", (unsigned long long)now,
+            phase == -1 ? "up" : "cancel", who, lx, ly, on ? on : "none",
+            (unsigned long long)(now >= seen->t0 ? now - seen->t0 : 0), (int)lroundf(sqrtf((float)seen->reach2)),
+            seen->x0, seen->y0);
+}
+/* --trace: the controls as they are placed, listed again whenever a place, a
+ * size or the set of them changes (the stick's ring apart, which follows the
+ * thumb on some layouts). */
+static void trace_hud(d2r_apple_app *app) {
+    const d2r_apple_play *p = &app->play;
+    const d2r_apple_layout *l = &p->hud.layout;
+    uint32_t key = 2166136261u;
+    const int shape[9] = {p->win_w, p->win_h, l->mode, l->game.x, l->game.y, l->game.w, l->game.h,
+                          p->hud.shown, p->hud.count};
+    for (unsigned i = 0; i < sizeof shape / sizeof shape[0]; ++i) key = (key ^ (uint32_t)shape[i]) * 16777619u;
+    for (int i = 0; i < p->hud.count; ++i) {
+        const d2r_apple_hud_item *item = &p->hud.items[i];
+        if (item->id == D2R_APPLE_HUD_STICK) continue;
+        const int placed[5] = {item->id, item->rect.x, item->rect.y, item->rect.w, item->rect.h};
+        for (int j = 0; j < 5; ++j) key = (key ^ (uint32_t)placed[j]) * 16777619u;
+    }
+    if (key == app->trace_hud_key) return;
+    app->trace_hud_key = key;
+    char text[40];
+    snprintf(text, sizeof text, "%u@%llu", ++app->trace_huds, (unsigned long long)SDL_GetTicks());
+    d2r_apple_script_hud(p, "d2r-play", text);
 }
 /* --trace or D2R_PLAY_TRACE=1: one log line whenever what the control layer
  * holds or is offered changes (the mode, what the context key would act on,
@@ -321,6 +380,28 @@ static void script_sticks(void *user, float lx, float ly, float rx, float ry) {
             SDL_Log("d2r-apple: virtual controller: %s", SDL_GetError());
     }
 }
+/* The script's fingers go out as SDL's touch events and come back through
+ * the event queue, the input layer and its route, as a person's do once the
+ * system has handed them to SDL. They arrive a pass of the main loop later. */
+enum { SCRIPT_TOUCH_DEVICE = 0x5C21 }; /* the touch device a script's fingers say they are on */
+static void script_touch(void *user, int64_t finger, int phase, int x, int y) {
+    d2r_apple_app *app = user;
+    int w = 0, h = 0;
+    if (!app->window || !SDL_GetWindowSize(app->window, &w, &h) || w <= 0 || h <= 0) return;
+    SDL_Event event;
+    SDL_zero(event);
+    event.type = phase > 0 ? SDL_EVENT_FINGER_DOWN : phase == 0 ? SDL_EVENT_FINGER_MOTION :
+                 phase == -1 ? SDL_EVENT_FINGER_UP : SDL_EVENT_FINGER_CANCELED;
+    event.tfinger.timestamp = SDL_GetTicksNS();
+    event.tfinger.touchID = (SDL_TouchID)SCRIPT_TOUCH_DEVICE;
+    event.tfinger.fingerID = (SDL_FingerID)finger;
+    /* The middle of the point, so that it comes back as the same point. */
+    event.tfinger.x = ((float)x + 0.5f) / (float)w;
+    event.tfinger.y = ((float)y + 0.5f) / (float)h;
+    event.tfinger.pressure = phase >= 0 ? 1.0f : 0.0f;
+    event.tfinger.windowID = SDL_GetWindowID(app->window);
+    if (!SDL_PushEvent(&event)) SDL_Log("d2r-apple: the script's finger was not taken: %s", SDL_GetError());
+}
 /* Plug it in. Its arrival comes through SDL's event queue like any other
  * controller's, so it is open one or two passes of the main loop later. */
 static void script_pad_attach(d2r_apple_app *app) {
@@ -364,9 +445,29 @@ static void boot_try_start(d2r_apple_app *app) {
         ? app->cli_game_dir : d2r_apple_platform_game_root(app->platform);
     app->launch_cfg.game_root = own_launch_path(app->launch_game_root,
         sizeof app->launch_game_root, game_root);
+    const char *save_root = d2r_apple_platform_save_root(app->platform);
+    char set_root[sizeof app->launch_save_root];
+    if (app->saves_name[0]) {
+        /* --saves NAME: the settings file of this run is its own, and so is
+         * the folder of its heroes (apple_game_launch.h). Without a place
+         * for them the game does not start: a run that asked for its own
+         * must never come up with the player's. */
+        int n = save_root && save_root[0]
+            ? snprintf(set_root, sizeof set_root, "%s/%s", save_root, app->saves_name) : 0;
+        if (n <= 0 || (size_t)n >= sizeof set_root || !SDL_CreateDirectory(set_root)) {
+            d2r_u32_host_destroy(app->boot_host);
+            app->boot_host = NULL;
+            (void)d2r_mem_destroy(app->launch_arena);
+            app->launch_arena = NULL;
+            set_message(app, "Game launch: no folder for the saved games named with --saves.");
+            return;
+        }
+        save_root = set_root;
+        app->launch_cfg.save_set = app->saves_name;
+        SDL_Log("d2r-apple: saved games and settings of this run: %s", app->saves_name);
+    }
     app->launch_cfg.save_root = own_launch_path(app->launch_save_root,
-        sizeof app->launch_save_root,
-        d2r_apple_platform_save_root(app->platform));
+        sizeof app->launch_save_root, save_root);
     /* Fingers want things large: touch hosts start the game at 640x480. */
     app->launch_cfg.prefer_small_screen = app->ui.pads_wanted;
     app->launch_cfg.game_state = game_state;
@@ -544,6 +645,17 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
             app->timeout_ms = (Uint64)strtoul(argv[++i], NULL, 10) * 1000u;
         } else if (!strcmp(argv[i], "--screenshot") && i + 1 < argc) {
             snprintf(app->screenshot_path, sizeof app->screenshot_path, "%s", argv[++i]);
+        } else if (!strcmp(argv[i], "--saves") && i + 1 < argc) {
+            /* A plain name: it becomes a folder beside the player's own. */
+            const char *name = argv[++i];
+            size_t len = strlen(name);
+            if (!len || len >= sizeof app->saves_name ||
+                strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") != len) {
+                SDL_Log("d2r-apple: --saves takes a name of letters, digits, - and _ (at most %d)",
+                        (int)sizeof app->saves_name - 1);
+                return SDL_APP_FAILURE;
+            }
+            memcpy(app->saves_name, name, len + 1);
         } else if (!strcmp(argv[i], "--trace")) {
             app->trace = 1;
         } else if (!strcmp(argv[i], "--snap-layouts")) {
@@ -570,7 +682,8 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     const char *env_pad = getenv("D2R_VIRTUAL_PAD");
     if (env_pad && env_pad[0] && env_pad[0] != '0') script_pad_attach(app);
     if (app->script_path[0]) {
-        d2r_apple_script_host script_host = {app, script_screenshot, script_key, script_quit, NULL, NULL};
+        d2r_apple_script_host script_host = {app, script_screenshot, script_key, script_quit, NULL, NULL,
+                                             script_touch};
         if (app->script_pad) {
             script_host.pad = script_pad;
             script_host.sticks = script_sticks;
@@ -834,7 +947,7 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
     }
     d2r_apple_play_tick(&app->play, SDL_GetTicks());
 #ifdef D2R_APPLE_GAME_LAUNCH_REAL
-    if (app->trace) trace_play(app);
+    if (app->trace) { trace_hud(app); trace_play(app); }
     if (app->snap_layouts) snap_layouts(app, SDL_GetTicks());
     /* Once a run: the game has come by the hook that names its target, so a
      * key can act on a thing whatever lies under the cursor (game_control.h). */

@@ -33,12 +33,14 @@
 #include "d2r/winshim.h"
 #include "d2r/winsock_adapters.h"
 
+#include <errno.h>
 #include <pthread.h>
 #include <setjmp.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 extern const d2r_target g_d2r_targets[];
@@ -397,6 +399,9 @@ static int wrap_message_box(void *user, const char *text,
  * (the form the headless driver's --reg takes), rewritten whenever the game
  * changes one. */
 static char g_reg_file[1200];
+/* cfg->save_set: the folder the game was told to keep this run's heroes in,
+ * as the game names it; empty when the run is the player's own. */
+static char g_save_folder[96];
 
 static int reg_hex(int ch) {
     if (ch >= '0' && ch <= '9') return ch - '0';
@@ -455,6 +460,16 @@ static int launch_registry_load(void) {
 static void launch_registry_save(const char *path, uint32_t type, const uint8_t *data,
                                  uint32_t len, void *user) {
     (void)user;
+    /* Given a folder that does not exist, the game goes back to its usual
+     * one and writes that here. For a run that asked for heroes of its own
+     * that folder is the player's: the run ends, before any hero is listed. */
+    if (g_save_folder[0] && path && reg_ends_with(path, "\\Diablo II\\NewSavePath") &&
+        !(data && len == strlen(g_save_folder) + 1u && reg_same((const char *)data, g_save_folder, len))) {
+        fprintf(stderr, "d2r-launch: the game left the folder of this run's saved games (%s); stopping\n",
+                g_save_folder);
+        fflush(stderr);
+        _exit(70);
+    }
     if (!g_reg_file[0] || !path || !path[0] || type > 11u || len > 512u || (!data && len) ||
         strpbrk(path, "\r\n"))
         return;
@@ -633,6 +648,32 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
         (void)d2r_registry_import(
             "HKCU\\Software\\Blizzard Entertainment\\Diablo II\\Resolution",
             4u /* REG_DWORD */, k_640x480, (uint32_t)sizeof k_640x480);
+    }
+    g_save_folder[0] = '\0';
+    if (cfg->save_set && cfg->save_set[0]) {
+        /* The game reads where its heroes are from NewSavePath, and keeps to
+         * it only when that folder is there already. */
+        char host[1400];
+        int ok = 0, m = snprintf(g_save_folder, sizeof g_save_folder, "\\Diablo II\\Save-%s\\", cfg->save_set);
+        if (m > 0 && (size_t)m < sizeof g_save_folder && !strpbrk(cfg->save_set, "/\\.")) {
+            int n = snprintf(host, sizeof host, "%s/Diablo II", cfg->game_root);
+            ok = n > 0 && (size_t)n < sizeof host && (mkdir(host, 0700) == 0 || errno == EEXIST);
+            n = snprintf(host, sizeof host, "%s/Diablo II/Save-%s", cfg->game_root, cfg->save_set);
+            struct stat made;
+            ok = ok && n > 0 && (size_t)n < sizeof host && (mkdir(host, 0700) == 0 || errno == EEXIST) &&
+                 stat(host, &made) == 0 && S_ISDIR(made.st_mode);
+        }
+        if (!ok || !d2r_registry_import(
+                "HKCU\\Software\\Blizzard Entertainment\\Diablo II\\NewSavePath",
+                1u /* REG_SZ */, (const uint8_t *)g_save_folder, (uint32_t)m + 1u)) {
+            fprintf(stderr, "d2r-launch: no folder for the saved games named %s\n", cfg->save_set);
+            g_save_folder[0] = '\0';
+            d2r_dispatch_shutdown();
+            free(merged_targets);
+            d2r_pe_destroy(img);
+            return 6;
+        }
+        fprintf(stderr, "d2r-launch: heroes of this run in %s\n", host);
     }
     if (g_reg_file[0]) d2r_registry_set_persist(launch_registry_save, NULL, NULL);
 

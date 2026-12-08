@@ -1,0 +1,141 @@
+# phone_folded_tour.script -- the touch controls with the phone folded and
+# upright (a window of 466 x 678 points), where the picture has the top of
+# the screen and the keys lie under it. apple_script.c has the commands.
+#
+# The hero and the precautions are those of phone_field_tour.script: the
+# checks' own barbarian in a set of saved games of his own, the window and the
+# spot where his game begins checked before anything is touched.
+#
+# It stays in the camp: a few steps with the stick, the More list, the
+# inventory small and then with Zoom, where it reads an item, lifts it, puts
+# it down and drags it back, and Save and Exit Game from the game menu.
+#
+# On a phone: copy it into the app's documents as Logs/phone_folded_tour.script
+# and start the app, folded, with
+#     --saves lab --script Logs/phone_folded_tour.script --trace --snap-layouts
+# The Linux playhost runs it as it is at D2R_WINDOW=466x678 with
+# D2R_SAFE=0,0,382,644; add a last line `quit` there.
+
+until looks 250 240000
+until mode front 5000
+stop-if-failed
+# The trademark screen takes the first tap for itself on a phone.
+tap 60 60
+wait 3000
+until mode front 5000
+until window 466 678 1000
+stop-if-failed
+hud front
+shot g01-title
+tap 400 307
+until looks 150 60000
+wait 1500
+until mode front 5000
+stop-if-failed
+shot g02-heroes
+tap 170 130
+wait 700
+tap 690 555
+until mode world 45000
+stop-if-failed
+until looks 60 60000
+wait 2500
+# This hero and no other: where his game begins.
+until level 1 2000
+until herox 3993 2000
+until heroy 5228 2000
+stop-if-failed
+log world
+hud world
+shot g03-world
+
+# --- the stick: a few steps and back
+stick 1 0
+wait 900
+shot g04-stick-held
+stick 0 0
+wait 700
+stick -1 0
+wait 900
+stick 0 0
+wait 900
+log walked
+
+# --- the More list
+press more tap
+wait 900
+hud more
+shot g05-more
+press more tap
+wait 500
+
+# --- the inventory as the game shows it, and with Zoom on its half
+press items tap
+until mode panel 8000
+stop-if-failed
+wait 1200
+hud items
+shot g06-items
+press zoom tap
+wait 900
+hud zoomed
+log zoomed
+shot g07-zoomed
+# A tap on an item only reads it.
+tap 612 327
+until reads 1 3000
+stop-if-failed
+wait 700
+log read
+shot g08-read
+# The second tap lifts it, and a tap on the empty cell beside it puts it down.
+tap 612 327
+until carry 1 5000
+stop-if-failed
+wait 400
+tap 583 327
+until carry 0 5000
+until reads 1 3000
+stop-if-failed
+wait 600
+log put-down
+# Dragged back: a finger down on it, across, and up over the cell it came from.
+game 3 down 583 327
+wait 150
+game 3 move 590 327
+wait 60
+game 3 move 600 327
+wait 60
+game 3 move 612 327
+wait 250
+log dragging
+game 3 up 612 327
+until carry 0 5000
+until reads 1 3000
+stop-if-failed
+wait 600
+log dragged
+shot g09-dragged
+press zoom tap
+wait 800
+hud whole-again
+press close tap
+until mode world 8000
+stop-if-failed
+wait 800
+
+# --- the game menu opens on Return to Game; one Up is Save and Exit Game
+press menu tap
+until mode menu 8000
+stop-if-failed
+wait 1000
+hud menu
+shot g10-menu
+press up tap
+wait 700
+shot g11-save-and-exit
+press select tap
+until mode front 60000
+wait 3000
+log done
+shot g12-title-again

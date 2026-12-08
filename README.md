@@ -61,10 +61,12 @@ monster, person or piece of loot is meant. The pick-up key takes an item that li
 where a click would land on the figure instead.
 
 The control layer has been driven against the real game on Linux at a phone's window size: walking,
-attack, a cast key, picking up loot, the belt and the panels. On one iPhone a script has taken the
-current layer on a short tour of the camp: the main button on a townsperson, the stick, the lists,
-two panels, Save and Exit. The pictures the app takes of each layout were read back from the phone.
-Nobody has played this build by hand yet. The layout modes and the full key tables are in
+attack, a cast key, picking up loot, the belt and the panels. On one iPhone a script took it on a
+short tour of the camp, and it has since been played there by hand: fights in the Blood Moor with
+the main button and the skill keys, loot with the pick-up key, the inventory, the map. That play
+showed three faults (a keyboard that stayed up, touches between the keys that sent the hero
+walking, a pick-up key that vanished under the thumb). They are fixed, and the build with the fixes
+is installed but not yet played. The layout modes and the full key tables are in
 [docs/platform/apple.md](docs/platform/apple.md#controls).
 
 <p align="center">
@@ -153,7 +155,10 @@ started on. 1.14d is the target, and everything dated December refers to it.
   [script](platform/apple/scripts/phone_camp_tour.script) ran the current controls there, opened
   out and in landscape: load a hero, the main button on a townsperson, the stick, the More list,
   the inventory and the character sheet, Save and Exit from the game menu. Its log and the app's
-  own pictures of each layout were read back from the phone.
+  own pictures of each layout were read back from the phone. The same build was then played by
+  hand for about eight minutes, and its log read: 175 taps on the main button and 109 on skill
+  keys in fights, the pick-up key taking loot, a new hero named on the keyboard, the game's video
+  options, Save and Exit.
 - **The touch layer**, against the real game on Linux at a phone's window size: walking out of the
   camp into the Blood Moor, attack, a cast key, picking up loot, the belt, the panels.
 - **A scripted controller**, through SDL against the real game on Linux: menus, map, inventory, a
@@ -162,8 +167,10 @@ started on. 1.14d is the target, and everything dated December refers to it.
 
 ### Not verified, or not there yet
 
-- The current controls under a finger. On the phone a script pressed them by name, in the camp
-  only: no fight, no loot, and nobody has played this build by hand.
+- The newest build under a finger. It holds the fixes for what the hand-played sessions showed and
+  is installed on the phone, but has not been started there. No drag or long press in a panel has
+  been seen on a phone with any build, and there are no measurements yet of where a thumb lands
+  on a key.
 - The phone folded. Its folded window was read once, in portrait at the start screen. No game has
   been seen in it.
 - The macOS app beyond building it. It has never been launched.

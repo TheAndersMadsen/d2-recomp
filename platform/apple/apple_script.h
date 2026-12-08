@@ -9,6 +9,10 @@
 #include "apple_play.h"
 #include <stddef.h>
 
+/* The script numbers its fingers from here, so that a trace can tell them
+ * from a person's, whose numbers are the system's. */
+#define D2R_APPLE_SCRIPT_FINGER ((int64_t)0x5C000000)
+
 typedef struct d2r_apple_script_host {
     void *user;
     void (*screenshot)(void *user, const char *path);
@@ -19,6 +23,11 @@ typedef struct d2r_apple_script_host {
      * whole path from SDL is run. NULL: they go to the control layer. */
     void (*pad)(void *user, d2r_apple_pad_button button, int down);
     void (*sticks)(void *user, float lx, float ly, float rx, float ry);
+    /* The host's own touch events (SDL's, in the app): the script's fingers
+     * then go the way a real finger's do once the system has handed it over,
+     * and arrive a pass of the main loop later. Phase and window points as
+     * for d2r_apple_play_touch. NULL: they go to the control layer at once. */
+    void (*touch)(void *user, int64_t finger, int phase, int x, int y);
 } d2r_apple_script_host;
 
 typedef struct d2r_apple_script d2r_apple_script;
@@ -32,6 +41,10 @@ int d2r_apple_script_tick(d2r_apple_script *script, uint64_t now_ms);
 /* What the control layer sees and holds, on one line without a newline (the
  * text of the `log` command). Returns `out`. */
 const char *d2r_apple_script_describe(const d2r_apple_play *play, char *out, size_t size);
+/* Every control as it is placed, a line each to stderr after one for the
+ * window (the text of the `hud` command; `prefix` starts each line, `text`
+ * names the listing). */
+void d2r_apple_script_hud(const d2r_apple_play *play, const char *prefix, const char *text);
 /* A `until` that ran out of time, or a line that made no sense. */
 int d2r_apple_script_failed(const d2r_apple_script *script);
 void d2r_apple_script_close(d2r_apple_script *script);

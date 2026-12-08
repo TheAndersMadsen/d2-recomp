@@ -27,6 +27,12 @@ struct d2r_game_snapshot;
 typedef struct d2r_apple_launch_config {
     const char *game_root;   /* Host directory containing Game.exe + MPQs */
     const char *save_root;   /* Optional host save directory (may be NULL) */
+    /* Optional. A name (letters, digits, - and _) for a set of saved games
+     * of its own: the game then keeps its heroes in <game_root>/Diablo II/
+     * Save-<name>/ instead of .../Save/, whatever the settings file says.
+     * With a save_root that is that set's own, a scripted run neither lists
+     * nor touches the player's heroes and settings. */
+    const char *save_set;
     const char *cmdline;     /* Optional command line (NULL -> default) */
     int enable_audio;        /* 1 to omit -ns and bind DirectSound output */
     /* The game keeps its options in the registry. With a save_root they are

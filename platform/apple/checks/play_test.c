@@ -981,6 +981,16 @@ static void panels(void) {
     run(400);
     assert(thing.drops == 1 && !thing.carried && thing.x == 386 && thing.y == 172);
     assert(count_presses(from, LB) == 1);
+    /* It lies under the cursor now and the game shows what it is, as after
+     * a tap that read it: the next tap on it lifts it at once. */
+    look();
+    from = mark();
+    tap_at(404, 206);
+    run(400);
+    assert(thing.lifts == 2 && thing.carried && count_presses(from, LB) == 1);
+    tap_at(400, 200);
+    run(400);
+    assert(thing.drops == 2 && !thing.carried && thing.x == 386 && thing.y == 172);
     /* Dragging an item moves it: lifted where the finger went down, put down
      * where it left. */
     from = mark();
@@ -990,14 +1000,23 @@ static void panels(void) {
     finger_at(1, 0, 450, 260);
     run(300);
     down = find_press(from, LB);
-    assert(thing.lifts == 2 && thing.carried && events[down].a == 400 && events[down].b == 200);
+    assert(thing.lifts == 3 && thing.carried && events[down].a == 400 && events[down].b == 200);
     finger_at(1, 0, 560, 400);
     run(50);
     assert(cur_x == 560 && cur_y == 400 && !cur_buttons && thing.carried);
     finger_at(1, -1, 560, 400);
     run(400);
-    assert(thing.drops == 2 && !thing.carried && thing.x == 546 && thing.y == 372);
+    assert(thing.drops == 3 && !thing.carried && thing.x == 546 && thing.y == 372);
     assert(count_presses(from, LB) == 2 && find_press(from, RB) < 0 && !cur_buttons);
+    /* The same after a drag: one tap where it was put down lifts it, and one puts it back. */
+    look();
+    from = mark();
+    tap_at(556, 396);
+    run(400);
+    assert(thing.lifts == 4 && thing.carried && count_presses(from, LB) == 1);
+    tap_at(560, 400);
+    run(400);
+    assert(thing.drops == 4 && !thing.carried && thing.x == 546 && thing.y == 372);
     /* A long press uses it (the right button), and lifting then does nothing. */
     from = mark();
     finger_at(1, 1, 560, 400);
@@ -1018,7 +1037,7 @@ static void panels(void) {
     assert(cur_x == 560 && cur_y == 400 && !cur_buttons);
     finger_at(1, -1, 560, 400);
     run(400);
-    assert(find_press(from, LB) < 0 && find_press(from, RB) < 0 && thing.lifts == 2);
+    assert(find_press(from, LB) < 0 && find_press(from, RB) < 0 && thing.lifts == 4);
     /* A long press on empty space is nothing. */
     from = mark();
     finger_at(1, 1, 340, 60);
@@ -1094,7 +1113,7 @@ static void panels(void) {
     finger_at(1, -1, 250, 300);
     assert(!d2r_apple_play_hud(&play)->crop.w); /* carried, both halves, finger gone */
     run(400);
-    assert(!thing.carried && thing.drops == 3);
+    assert(!thing.carried && thing.drops == 5);
     assert(d2r_apple_play_hud(&play)->crop.w == 320);
     /* Another panel: the choice of half was for the one that is gone. */
     game.ui = BIT(GAME) | BIT(MINI_PANEL) | BIT(SHOP) | BIT(NPC_MENU);
@@ -1181,6 +1200,58 @@ static void menus(void) {
     assert(d2r_apple_play_hud(&play)->mode == MODE(MENU));
 }
 
+/* The game's menu opens on Return to Game and takes whatever entry a moving
+ * cursor crosses. So the cursor that rests on a townsperson keeps still from
+ * the moment Esc goes down, also while the look still shows the world. */
+static void menu_opens_still(void) {
+    opened_out();
+    world();
+    d2r_game_unit *npc = unit(D2R_GAME_UNIT_MONSTER, D2R_GAME_ROLE_NPC, 9, 300, 200, 5);
+    look();
+    run(100);
+    assert(cur_x == 300 && cur_y == 170 && by_cursor());
+    npc->sx = 310;
+    look();
+    run(100);
+    assert(cur_x == 310 && cur_y == 170); /* hands off, it follows him */
+    int from = mark();
+    press(HUD(MENU), 1);
+    run(20);
+    assert(find_key(from, D2R_VK_ESCAPE, 1) >= 0);
+    npc->sx = 330;
+    npc->sy = 230;
+    look();
+    run(60);
+    assert(cur_x == 310 && cur_y == 170); /* the world still shows; he walked on, the cursor did not */
+    lift(1);
+    game.ui = BIT(GAME) | BIT(ESC_MENU);
+    look();
+    run(900);
+    assert(play.mode == MODE(MENU) && cur_x == 310 && cur_y == 170 && !cur_buttons);
+    assert(find_press(from, LB) < 0 && find_press(from, RB) < 0);
+    /* Back in the world it is hands off again, a moment after the Esc that closed the menu. */
+    from = mark();
+    tap_key(HUD(BACK));
+    game.ui = BIT(GAME);
+    look();
+    run(200);
+    assert(play.mode == MODE(WORLD) && cur_x == 310 && cur_y == 170);
+    run(500);
+    assert(cur_x == 330 && cur_y == 200 && by_cursor());
+    /* A controller's Start is the same key. */
+    npc->sx = 350;
+    look();
+    run(100);
+    assert(cur_x == 350);
+    d2r_apple_play_pad_button(&play, D2R_APPLE_PAD_START, 1, now_ms);
+    run(20);
+    npc->sx = 370;
+    look();
+    run(60);
+    d2r_apple_play_pad_button(&play, D2R_APPLE_PAD_START, 0, now_ms);
+    assert(cur_x == 350 && cur_y == 200);
+}
+
 static void picker(void) {
     phone();
     world();
@@ -1247,8 +1318,29 @@ static void text_entry(void) {
     assert(keyboard_shown == 1);
     game.ui &= ~BIT(CHAT);
     look();
-    assert(keyboard_shown == 1); /* the player asked for this one: it stays */
-    d2r_apple_controls_keyboard(&controls, 0);
+    /* One the player brought up goes with its screen as well: the chat line
+     * it was for is gone. */
+    assert(keyboard_shown == 0 && !d2r_apple_play_hud(&play)->keyboard);
+    /* A new hero's name is typed on a keyboard opened by hand, in the front
+     * end. Left up, it would cover the lower part of the game that follows
+     * and keep the picture pushed up above it. */
+    phone();
+    assert(d2r_apple_play_hud(&play)->mode == MODE(FRONT));
+    tap_key(HUD(KEYS));
+    assert(keyboard_shown == 1 && d2r_apple_play_hud(&play)->keyboard);
+    world();
+    look();
+    assert(d2r_apple_play_hud(&play)->mode == MODE(WORLD));
+    assert(keyboard_shown == 0 && !d2r_apple_play_hud(&play)->keyboard);
+    /* Within one screen it stays until it is sent away. */
+    tap_key(HUD(MORE));
+    tap_key(HUD(KEYS));
+    assert(keyboard_shown == 1);
+    run(500);
+    assert(keyboard_shown == 1 && d2r_apple_play_hud(&play)->mode == MODE(WORLD));
+    game.ui |= BIT(INVENTORY);
+    look();
+    assert(d2r_apple_play_hud(&play)->mode == MODE(PANEL) && keyboard_shown == 0);
 }
 
 /* ---- screens change, input is taken away ------------------------------------- */
@@ -1905,8 +1997,9 @@ static void over_the_picture(void) {
     assert(!cur_buttons);
 
     /* Loot comes into reach: the pick-up key appears beyond the crown, lit.
-     * It stays under a thumb that is on it, and goes when there is nothing
-     * left to take. */
+     * It stays under a thumb that is on it, and for a moment after the last
+     * piece is gone: a thumb still tapping must not land on the ground behind
+     * a key that went away under it. Dim, it does nothing; then it goes. */
     d2r_game_unit *loot = unit(D2R_GAME_UNIT_ITEM, D2R_GAME_ROLE_ITEM, 500, 350, 250, 20);
     look();
     const d2r_apple_hud_item *pick = item(HUD(PICKUP));
@@ -1921,6 +2014,14 @@ static void over_the_picture(void) {
     assert(!cur_buttons && item(HUD(PICKUP)) && item(HUD(PICKUP))->dim && item(HUD(PICKUP))->pressed);
     lift(1);
     run(50);
+    assert(item(HUD(PICKUP)) && item(HUD(PICKUP))->dim && !item(HUD(PICKUP))->pressed);
+    from = mark();
+    press(HUD(PICKUP), 1);
+    run(60);
+    lift(1);
+    run(200);
+    assert(count_presses(from, LB) == 0 && !cur_buttons);
+    run(900);
     assert(!item(HUD(PICKUP)));
 
     /* A panel: the whole picture stays as the game shows it, so what goes on
@@ -2534,7 +2635,7 @@ static void scripted(const char *dir) {
           "log never\n", f);
     fclose(f);
     phone();
-    d2r_apple_script_host host = {NULL, host_screenshot, host_key, host_quit, NULL, NULL};
+    d2r_apple_script_host host = {NULL, host_screenshot, host_key, host_quit, NULL, NULL, NULL};
     assert(!d2r_apple_script_open("/nonexistent/play_test.script", &play, &host));
     d2r_apple_script *script = d2r_apple_script_open(path, &play, &host);
     assert(script);
@@ -2565,6 +2666,98 @@ static void scripted(const char *dir) {
     d2r_apple_script_close(script);
     d2r_apple_script_close(NULL);
     assert(!d2r_apple_script_tick(NULL, 0) && !d2r_apple_script_failed(NULL));
+    remove(path);
+}
+/* `try` waits like `until` but its giving up is no failure; `until window`
+ * holds a script to the way of holding a device it was written for. */
+static void scripted_tries(const char *dir) {
+    char path[1024];
+    snprintf(path, sizeof path, "%s/play_test_try.script", dir);
+    FILE *f = fopen(path, "wb");
+    assert(f);
+    fputs("until mode world 400\n"
+          "until window 390 844 100\n"
+          "until reads 0 100\n"
+          "try mode panel 150     # never comes: go on\n"
+          "try mode world 5000    # is so already: no wait\n"
+          "stop-if-failed\n"
+          "key 0x20 tap\n"
+          "wait 100\n"
+          "until window 844 390 100\n"
+          "stop-if-failed\n"
+          "key 0x21 tap\n"
+          "quit\n", f);
+    fclose(f);
+    phone();
+    d2r_apple_script_host host = {NULL, host_screenshot, host_key, host_quit, NULL, NULL, NULL};
+    d2r_apple_script *script = d2r_apple_script_open(path, &play, &host);
+    assert(script);
+    memset(&scripted_host, 0, sizeof scripted_host);
+    world();
+    look();
+    uint64_t began = now_ms, key_at = 0;
+    int alive = 1;
+    for (int step = 0; step < 200 && alive; ++step) {
+        now_ms += 10;
+        if (now_ms % 40 == 0) look();
+        alive = d2r_apple_script_tick(script, now_ms);
+        d2r_apple_play_tick(&play, now_ms);
+        if (!key_at && scripted_host.keys_down) key_at = now_ms;
+    }
+    /* The try took its 150 ms and no more, the key after it was pressed, the
+     * wrong window stopped the script before the second key and before quit. */
+    assert(key_at && key_at - began >= 150 && key_at - began < 400);
+    assert(!alive && d2r_apple_script_failed(script) && !scripted_host.quit);
+    assert(scripted_host.keys_down == 1 && scripted_host.keys_up == 1);
+    d2r_apple_script_close(script);
+    remove(path);
+}
+/* `walk` steers the touch stick towards a tile of the world and lets go there. */
+static void scripted_walk(const char *dir) {
+    char path[1024];
+    snprintf(path, sizeof path, "%s/play_test_walk.script", dir);
+    FILE *f = fopen(path, "wb");
+    assert(f);
+    fputs("until mode world 400\n"
+          "walk 110 100 3000\n"
+          "key 0x20 tap\n"
+          "walk 110 130 300     # never gets there\n"
+          "stop-if-failed\n"
+          "key 0x21 tap\n", f);
+    fclose(f);
+    opened_out();
+    d2r_apple_script_host host = {NULL, host_screenshot, host_key, host_quit, NULL, NULL, NULL};
+    d2r_apple_script *script = d2r_apple_script_open(path, &play, &host);
+    assert(script);
+    memset(&scripted_host, 0, sizeof scripted_host);
+    world();
+    game.hero.wx = 100 << 16; game.hero.wy = 100 << 16;
+    game.hero.mode = 1;
+    look();
+    int from = mark(), alive = 1, pushed = 0, let_go_at = -1;
+    for (int step = 0; step < 300 && alive; ++step) {
+        now_ms += 10;
+        if (step == 60) { game.hero.wx = 110 << 16; game.hero.mode = 2; }   /* there, still walking */
+        if (step == 80) game.hero.mode = 1;                                 /* and standing */
+        if (now_ms % 40 == 0) look();
+        alive = d2r_apple_script_tick(script, now_ms);
+        d2r_apple_play_tick(&play, now_ms);
+        if (step == 40) {
+            /* East in the world is down and to the right on screen: the stick's
+             * walking click, on the ground that way from the hero. */
+            pushed = cur_buttons == LB && target_is(D2R_GAME_TARGET_NOTHING, 0, 0) &&
+                     cur_x > game.hero.sx + 20 && cur_y > game.hero.sy + 10;
+            assert(play.stick_held);
+        }
+        if (step > 80 && let_go_at < 0 && !cur_buttons) let_go_at = step;
+        if (step == 100) assert(scripted_host.keys_down == 1); /* arrived: the script went on */
+    }
+    assert(pushed && let_go_at >= 0 && let_go_at < 100);
+    assert(find_press(from, RB) < 0);
+    /* The second walk had 300 ms and a hero who does not move: a failure, and the stick let go. */
+    assert(!alive && d2r_apple_script_failed(script) && scripted_host.keys_down == 1 && !cur_buttons);
+    assert(!play.stick_held);
+    d2r_apple_script_close(script);
     remove(path);
 }
 /* A script's controller: pressed into the control layer when the host has
@@ -2599,7 +2792,7 @@ static void scripted_controller(const char *dir) {
         phone();
         world();
         look();
-        d2r_apple_script_host host = {NULL, host_screenshot, host_key, host_quit, NULL, NULL};
+        d2r_apple_script_host host = {NULL, host_screenshot, host_key, host_quit, NULL, NULL, NULL};
         if (with_host) { host.pad = host_pad; host.sticks = host_sticks; }
         d2r_apple_script *script = d2r_apple_script_open(path, &play, &host);
         assert(script);
@@ -2628,6 +2821,277 @@ static void scripted_controller(const char *dir) {
     }
     remove(path);
 }
+/* A script's fingers: `press` puts one on the middle of a control, wherever
+ * the layer has placed it, and says so when it lands somewhere else. They go
+ * straight to the control layer, or by the host's touch events when it has
+ * them, which hand each one over a step later -- or, here, shifted aside. */
+static struct { int64_t finger; int phase, x, y; } posted[16];
+static int posted_count, posted_total, posted_shift;
+static void host_touch(void *user, int64_t finger, int phase, int x, int y) {
+    (void)user;
+    assert(posted_count < 16);
+    assert((finger & ~(int64_t)0xFFFF) == D2R_APPLE_SCRIPT_FINGER);
+    posted[posted_count].finger = finger; posted[posted_count].phase = phase;
+    posted[posted_count].x = x + posted_shift; posted[posted_count].y = y;
+    ++posted_count; ++posted_total;
+}
+static void deliver_posted(void) {
+    for (int i = 0; i < posted_count; ++i)
+        d2r_apple_play_touch(&play, posted[i].finger, posted[i].phase, posted[i].x, posted[i].y, now_ms);
+    posted_count = 0;
+}
+static void scripted_fingers(const char *dir) {
+    char path[1024];
+    snprintf(path, sizeof path, "%s/play_test_press.script", dir);
+    for (int round = 0; round < 3; ++round) { /* straight, by the host, by a host that misses */
+        FILE *f = fopen(path, "wb");
+        assert(f);
+        fputs("until mode world 400\n"
+              "press attack tap\n"
+              "wait 300\n"
+              "press items tap 120\n"
+              "wait 200\n"
+              "press cast2 down\n"
+              "wait 200\n"
+              "log held\n"
+              "press cast2 up\n"
+              "wait 200\n"
+              "stick 1 0\n"
+              "wait 100\n"
+              "stick 0 0\n"
+              "wait 200\n"
+              /* no loot, no pick-up key: all right where the script says so */
+              "maybe press pickup tap\n"
+              /* a finger 8 pt above F3's rim does nothing, as the script expects */
+              "miss cast3 0 -36\n"
+              "wait 200\n", f);
+        /* Faults, in the first round only: a control that is not on screen,
+         * one there is no such thing as, the stick, which is not pressed,
+         * and a miss so wide that it is a touch on the picture. */
+        if (!round)
+            fputs("press pickup tap\npress nothing tap\npress stick tap\nmiss attack 0 -260\nwait 200\n", f);
+        fputs("quit\n", f);
+        fclose(f);
+        opened_out();
+        world();
+        unit(D2R_GAME_UNIT_MONSTER, D2R_GAME_ROLE_ENEMY, 77, 400, 200, 8);
+        look();
+        d2r_apple_script_host host = {NULL, host_screenshot, host_key, host_quit, NULL, NULL, NULL};
+        if (round) host.touch = host_touch;
+        posted_count = posted_total = 0;
+        posted_shift = round == 2 ? -300 : 0; /* off every key, onto the picture */
+        d2r_apple_script *script = d2r_apple_script_open(path, &play, &host);
+        assert(script);
+        memset(&scripted_host, 0, sizeof scripted_host);
+        int from = mark(), alive = 1, cast_held = 0, walked = 0;
+        const d2r_apple_play_finger *seen = NULL;
+        for (int step = 0; step < 400 && alive; ++step) {
+            now_ms += 10;
+            deliver_posted(); /* what the script sent in the step before */
+            if (now_ms % 40 == 0) look();
+            alive = d2r_apple_script_tick(script, now_ms);
+            d2r_apple_play_tick(&play, now_ms);
+            const char *on = d2r_apple_play_finger_on(&play, D2R_APPLE_SCRIPT_FINGER + 9100 + HUD(CAST2), &seen);
+            cast_held |= on && seen && seen->active && !strcmp(on, "cast2");
+            walked |= cur_buttons == LB && cur_x > 320 && target_is(D2R_GAME_TARGET_NOTHING, 0, 0);
+        }
+        assert(!alive && scripted_host.quit);
+        assert(!cur_buttons && !posted_count);
+        if (round == 2) {
+            /* Every press came down on the picture: the script says so, and
+             * nothing was pressed that it had meant to press. */
+            assert(scripted_host.failed && d2r_apple_script_failed(script));
+            assert(!cast_held && find_key(from, D2R_VK_F1 + 1, 1) < 0 && find_key(from, 'I', 1) < 0);
+            assert(find_target(from, D2R_GAME_TARGET_UNIT, D2R_GAME_UNIT_MONSTER, 77) < 0);
+        } else {
+            assert(scripted_host.failed == !round && d2r_apple_script_failed(script) == !round);
+            assert(find_target(from, D2R_GAME_TARGET_UNIT, D2R_GAME_UNIT_MONSTER, 77) >= 0); /* attack */
+            assert(key_tapped(from, 'I', 30));                                               /* items */
+            assert(cast_held && key_tapped(from, D2R_VK_F1 + 1, 30));                        /* cast2 */
+            assert(find_key(from, D2R_VK_F1 + 2, 1) < 0);                                    /* the miss */
+            assert(walked);                                                                  /* stick */
+            assert(!!posted_total == (round == 1));
+        }
+        d2r_apple_script_close(script);
+    }
+    remove(path);
+}
+/* What a trace reads about a finger: what it came down on, where, for how
+ * long and how far it strayed -- still there after it has gone. */
+static void fingers_described(void) {
+    const d2r_apple_play_finger *seen = NULL;
+    opened_out();
+    world();
+    game.belt_known = 1;
+    game.belt[0] = D2R_GAME_BELT_LIFE;
+    look();
+    assert(!d2r_apple_play_finger_on(&play, 5, &seen) && !seen); /* never seen */
+    const d2r_apple_hud *hud = d2r_apple_play_hud(&play);
+    const d2r_apple_hud_item *items = NULL;
+    for (int i = 0; i < hud->count; ++i)
+        if (hud->items[i].id == HUD(ITEMS)) items = &hud->items[i];
+    assert(items);
+    int kx = items->rect.x + items->rect.w / 2, ky = items->rect.y + items->rect.h / 2;
+    /* On a key, and what is known of it once it has gone. */
+    d2r_apple_play_touch(&play, 5, 1, kx, ky, now_ms);
+    assert(!strcmp(d2r_apple_play_finger_on(&play, 5, &seen), "items") && seen->active);
+    assert(seen->x0 == kx && seen->y0 == ky && seen->t0 == now_ms && !seen->reach2);
+    now_ms += 90;
+    d2r_apple_play_touch(&play, 5, 0, kx + 3, ky - 4, now_ms);
+    d2r_apple_play_touch(&play, 5, -1, kx + 1, ky - 1, now_ms);
+    assert(!strcmp(d2r_apple_play_finger_on(&play, 5, &seen), "items") && !seen->active);
+    assert(seen->reach2 == 25 && seen->x == kx + 1 && now_ms - seen->t0 == 90);
+    /* The screen changes under a finger that is still down: the finger has
+     * no say in the new one, and what it came down on is still known. */
+    d2r_apple_play_touch(&play, 5, 1, kx, ky, now_ms);
+    game.ui |= BIT(INVENTORY);
+    look();
+    assert(play.mode == D2R_APPLE_PLAY_PANEL);
+    assert(!strcmp(d2r_apple_play_finger_on(&play, 5, &seen), "items") && seen->active);
+    d2r_apple_play_touch(&play, 5, -1, kx, ky, now_ms);
+    assert(!strcmp(d2r_apple_play_finger_on(&play, 5, &seen), "items") && !seen->active);
+    game.ui &= ~BIT(INVENTORY);
+    look();
+    assert(play.mode == D2R_APPLE_PLAY_WORLD);
+    for (int step = 0; step < 60; ++step) { now_ms += 10; d2r_apple_play_tick(&play, now_ms); }
+    /* The picture, a second finger on it, the stick, the game's belt, and
+     * the stone beside everything. */
+    int px = 0, py = 0, bx = 0, by = 0;
+    assert(d2r_apple_play_to_window(&play, 400, 120, &px, &py));
+    d2r_apple_play_touch(&play, 6, 1, px, py, now_ms);
+    assert(!strcmp(d2r_apple_play_finger_on(&play, 6, NULL), "picture"));
+    d2r_apple_play_touch(&play, 7, 1, px + 40, py, now_ms);
+    assert(!strcmp(d2r_apple_play_finger_on(&play, 7, NULL), "second"));
+    d2r_apple_play_touch(&play, 7, -1, px + 40, py, now_ms);
+    d2r_apple_play_touch(&play, 6, -1, px, py, now_ms);
+    d2r_apple_play_touch(&play, 8, 1, play.stick_cx, play.stick_cy, now_ms);
+    assert(!strcmp(d2r_apple_play_finger_on(&play, 8, NULL), "stick"));
+    d2r_apple_play_touch(&play, 8, -2, 0, 0, now_ms);
+    for (int step = 0; step < 60; ++step) { now_ms += 10; d2r_apple_play_tick(&play, now_ms); }
+    assert(d2r_apple_play_to_window(&play, 640 / 2 + 22 + 15, 480 - 40 + 16, &bx, &by)); /* belt slot 1 */
+    int from = mark();
+    d2r_apple_play_touch(&play, 9, 1, bx, by, now_ms);
+    assert(!strcmp(d2r_apple_play_finger_on(&play, 9, NULL), "belt"));
+    d2r_apple_play_touch(&play, 9, -1, bx, by, now_ms);
+    for (int step = 0; step < 20; ++step) { now_ms += 10; d2r_apple_play_tick(&play, now_ms); }
+    assert(find_key(from, '1', 1) >= 0);
+    d2r_apple_play_cancel(&play);
+    assert(!cur_buttons);
+}
+
+/* ---- between the keys ------------------------------------------------------- */
+
+/* How far (x, y) is outside every round key's reach (its rim and the 5 points
+ * a touch still counts); negative inside one. The stick's ring is no key. */
+static int clear_of_keys(int x, int y) {
+    const d2r_apple_hud *hud = d2r_apple_play_hud(&play);
+    int clear = 10000;
+    for (int i = 0; i < hud->count; ++i) {
+        const d2r_apple_hud_item *it = &hud->items[i];
+        if (it->id == HUD(STICK) || it->shape != D2R_APPLE_SHAPE_ROUND) continue;
+        int dx = x - (it->rect.x + it->rect.w / 2), dy = y - (it->rect.y + it->rect.h / 2), far = 0;
+        while ((far + 1) * (far + 1) <= dx * dx + dy * dy) ++far; /* whole points from its middle */
+        int c = far - (it->rect.w / 2 + 5);
+        if (c < clear) clear = c;
+    }
+    return clear;
+}
+/* A phone opened out, as measured (951 x 669, the home indicator under the
+ * last 34 points), with the game at either of its sizes. The hole between two
+ * cast keys and the main button, and the rim around the cluster, take a touch
+ * and do nothing with it; the ground further off, the game's bar and a button
+ * of the game's still get theirs. */
+static void between_the_keys(void) {
+    static const int sizes[2][2] = {{640, 480}, {800, 600}};
+    for (int n = 0; n < 2; ++n) {
+        int fw = sizes[n][0], fh = sizes[n][1];
+        start(951, 669, (d2r_apple_rect){0, 0, 951, 635}, fw, fh);
+        world();
+        game.screen_w = (uint16_t)fw; game.screen_h = (uint16_t)fh;
+        game.hero.sx = (int16_t)(fw / 2); game.hero.sy = (int16_t)(fh / 2 - 16);
+        look();
+        const d2r_apple_hud_item *main_button = item(HUD(ATTACK)), *f2 = item(HUD(CAST2)), *f3 = item(HUD(CAST3));
+        assert(main_button && f2 && f3 && main_button->hollow); /* on the mana globe */
+        /* The middle of the hole: the point inside the triangle of their
+         * middles that is furthest from all three. */
+        int ax = f2->rect.x + f2->rect.w / 2, ay = f2->rect.y + f2->rect.h / 2;
+        int bx = f3->rect.x + f3->rect.w / 2, by = f3->rect.y + f3->rect.h / 2;
+        int cx = main_button->rect.x + main_button->rect.w / 2, cy = main_button->rect.y + main_button->rect.h / 2;
+        int hx = 0, hy = 0, hole = -1;
+        for (int y = by; y < cy; ++y)
+            for (int x = ax; x < cx + main_button->rect.w / 2; ++x) {
+                int s1 = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+                int s2 = (cx - bx) * (y - by) - (cy - by) * (x - bx);
+                int s3 = (ax - cx) * (y - cy) - (ay - cy) * (x - cx);
+                if (!((s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0))) continue;
+                int c = clear_of_keys(x, y);
+                if (c > hole) { hole = c; hx = x; hy = y; }
+            }
+        assert(hole >= 1 && hole <= 11); /* there is one, and a touch in it reaches no key */
+        int from = mark(), gx = 0, gy = 0;
+        assert(d2r_apple_play_to_game(&play, hx, hy, &gx, &gy) && gy < fh - 48);
+        int was_x = cur_x, was_y = cur_y;
+        finger(1, 1, hx, hy);
+        assert(!strcmp(d2r_apple_play_finger_on(&play, 1, NULL), "gap"));
+        run(60);
+        finger(1, -1, hx, hy);
+        run(400);
+        assert(count_presses(from, LB) == 0 && count_presses(from, RB) == 0 && !cur_buttons);
+        assert(cur_x == was_x && cur_y == was_y); /* not even the cursor went there */
+        assert(find_key(from, D2R_VK_F1 + 1, 1) < 0 && find_key(from, D2R_VK_F1 + 2, 1) < 0);
+        /* Just off the rim of the top key, on the outside of the cluster. */
+        from = mark();
+        finger(1, 1, f3->rect.x + f3->rect.w / 2, f3->rect.y - 12);
+        assert(!strcmp(d2r_apple_play_finger_on(&play, 1, NULL), "gap"));
+        finger(1, -1, f3->rect.x + f3->rect.w / 2, f3->rect.y - 12);
+        run(400);
+        assert(count_presses(from, LB) == 0);
+        /* The key itself, and the ground a thumb's width above it. */
+        from = mark();
+        finger(1, 1, f3->rect.x + f3->rect.w / 2, f3->rect.y + f3->rect.h / 2);
+        assert(!strcmp(d2r_apple_play_finger_on(&play, 1, NULL), "cast3"));
+        finger(1, -1, f3->rect.x + f3->rect.w / 2, f3->rect.y + f3->rect.h / 2);
+        run(400);
+        assert(find_key(from, D2R_VK_F1 + 2, 1) >= 0);
+        from = mark();
+        finger(1, 1, f3->rect.x + f3->rect.w / 2, f3->rect.y - 40);
+        assert(!strcmp(d2r_apple_play_finger_on(&play, 1, NULL), "picture"));
+        finger(1, -1, f3->rect.x + f3->rect.w / 2, f3->rect.y - 40);
+        run(400);
+        assert(count_presses(from, LB) == 1);
+        /* The game's bar beside the main button: its right skill icon, which
+         * the first cast key reaches down to. */
+        from = mark();
+        finger_at(1, 1, fw - 141, fh - 24);
+        assert(!strcmp(d2r_apple_play_finger_on(&play, 1, NULL), "picture"));
+        finger_at(1, -1, fw - 141, fh - 24);
+        run(400);
+        assert(count_presses(from, LB) == 1 && near(cur_x, fw - 141, 2) && near(cur_y, fh - 24, 2));
+        /* A button of the game's over the mana globe, the keys standing around it. */
+        game.ui |= BIT(NEW_SKILL);
+        look();
+        from = mark();
+        finger_at(1, 1, fw - 70 + 15, fh - 46 - 76);
+        assert(!strcmp(d2r_apple_play_finger_on(&play, 1, NULL), "picture"));
+        finger_at(1, -1, fw - 70 + 15, fh - 46 - 76);
+        run(400);
+        assert(count_presses(from, LB) == 1 && near(cur_x, fw - 70 + 15, 2) && near(cur_y, fh - 46 - 76, 2));
+        d2r_apple_play_cancel(&play);
+    }
+    /* Only in play: beside the key that closes a panel, a touch is still the
+     * panel's (its cells reach up to the globe). */
+    start(951, 669, (d2r_apple_rect){0, 0, 951, 635}, 640, 480);
+    world();
+    game.ui |= BIT(INVENTORY);
+    game.panel_side = D2R_GAME_SIDE_RIGHT;
+    look();
+    const d2r_apple_hud_item *close = item(HUD(CLOSE));
+    assert(close && d2r_apple_play_hud(&play)->mode == MODE(PANEL));
+    finger(1, 1, close->rect.x - 10, close->rect.y + close->rect.h / 4);
+    assert(!strcmp(d2r_apple_play_finger_on(&play, 1, NULL), "picture"));
+    finger(1, -2, 0, 0);
+    d2r_apple_play_cancel(&play);
+}
 
 int main(int argc, char **argv) {
     front_end();
@@ -2639,6 +3103,7 @@ int main(int argc, char **argv) {
     loot_and_keys();
     panels();
     menus();
+    menu_opens_still();
     picker();
     text_entry();
     changes();
@@ -2650,13 +3115,20 @@ int main(int argc, char **argv) {
     busy_hero();
     mapping();
     scripted(argc > 1 ? argv[1] : ".");
+    scripted_tries(argc > 1 ? argv[1] : ".");
+    scripted_walk(argc > 1 ? argv[1] : ".");
     scripted_controller(argc > 1 ? argv[1] : ".");
+    scripted_fingers(argc > 1 ? argv[1] : ".");
+    fingers_described();
+    between_the_keys();
     printf("apple play layer: PASS (front end, stick, attack, casts, what is at hand, touches "
            "given to what they land beside, belt and globes, loot labels and key taps, panel "
            "taps drags and long presses with zoom, lists, skill fly-out, chat keyboard, screen "
            "changes and cancels, controller, %lu controls reached on %u screens, the picture "
            "with the screen to itself, the controls on it on a screen with a camera corner, "
-           "mapping, scripted input with a controller of its own or the host's; %lu sink events)\n",
+           "mapping, scripted input with a controller of its own or the host's, a script's "
+           "fingers on the controls straight and by the host's touch events, what a trace "
+           "reads about a finger, touches between the keys; %lu sink events)\n",
            reached, screens_checked, total_events);
     return 0;
 }

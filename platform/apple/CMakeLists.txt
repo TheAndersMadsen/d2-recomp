@@ -452,6 +452,11 @@ if(D2R_APPLE_BUILD_CHECKS AND NOT CMAKE_CROSSCOMPILING)
     target_compile_options(d2r-play-check PRIVATE -UNDEBUG)
     target_link_libraries(d2r-play-check PRIVATE d2rapple_ui)
     add_test(NAME apple-play-layer COMMAND d2r-play-check "${CMAKE_CURRENT_BINARY_DIR}")
+    # scripts/touch_report.py, which reads what --trace wrote about every
+    # finger, against a small made-up trace.
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    add_test(NAME apple-touch-report COMMAND "${Python3_EXECUTABLE}"
+        "${D2R_APPLE_DIR}/checks/touch_report_test.py")
     add_executable(d2r-sdl-controls-check "${D2R_APPLE_DIR}/checks/sdl_controls_test.c")
     d2r_c11(d2r-sdl-controls-check)
     target_compile_options(d2r-sdl-controls-check PRIVATE -UNDEBUG)

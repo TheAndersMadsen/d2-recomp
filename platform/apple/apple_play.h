@@ -162,7 +162,9 @@ enum { D2R_APPLE_PLAY_TOUCHES = 6, D2R_APPLE_PLAY_CLICKS = 6 };
 typedef struct d2r_apple_play_finger {
     int64_t id;
     uint8_t active, role, item, moved;
+    uint8_t came;        /* the role it came down with; `role` may be taken from it later */
     int x0, y0, x, y;
+    int reach2;          /* the furthest it has been from where it came down, squared */
     uint64_t t0;
 } d2r_apple_play_finger;
 
@@ -259,6 +261,7 @@ typedef struct d2r_apple_play {
     uint32_t click_seq;
     /* keys tapped through a control stay down for a moment */
     uint64_t key_at[D2R_APPLE_ACTION_COUNT];
+    uint64_t esc_at;                 /* when Esc last went down: the cursor keeps still for the menu it opens */
     uint8_t key_held[D2R_APPLE_ACTION_COUNT];
     /* what the game has been told */
     struct {
@@ -305,6 +308,16 @@ void d2r_apple_play_cancel(d2r_apple_play *p);
 const d2r_apple_hud *d2r_apple_play_hud(const d2r_apple_play *p);
 /* Press or release a control as a finger would (accessibility, scripts). */
 void d2r_apple_play_control(d2r_apple_play *p, d2r_apple_hud_id id, int down, uint64_t now_ms);
+/* What a finger came down on, for a trace or a script that wants to know
+ * where its press went: a control's name, "stick", "picture" (the game's
+ * image), "second" (a second finger on the image: the right button), "belt"
+ * (the game's own belt or a globe, taken as a potion key), "gap" (between
+ * the keys or just off the rim of one, where a touch does nothing) or "none". It is
+ * still known after the finger has gone, until another takes its place, and
+ * when the screen has changed under a finger that was still down; NULL for
+ * a finger that was never seen. `seen` gets the record itself. */
+const char *d2r_apple_play_finger_on(const d2r_apple_play *p, int64_t finger,
+                                     const d2r_apple_play_finger **seen);
 /* Window point -> game pixel through the current picture and crop. Returns 1
  * when the point is on the picture. */
 int d2r_apple_play_to_game(const d2r_apple_play *p, int win_x, int win_y, int *game_x, int *game_y);

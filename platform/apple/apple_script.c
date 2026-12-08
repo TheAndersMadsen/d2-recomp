@@ -18,11 +18,28 @@
  *   until hover TYPE|none [MS]    the game has a unit of that type under its cursor
  *   until stands KIND X Y [MS]    the nearest npc, enemy, item or object is on that
  *                                 tile of the world, or beside it, and not walking
+ *   until reads 0|1 [MS]          the cursor rests on an item in a panel (the game
+ *                                 shows what it is), or on none
+ *   until window W H [MS]         the window has that size in points: for a script
+ *                                 written for one way of holding a device
+ *   try WHAT ... [MS]             any of those waits, but giving up is no failure:
+ *                                 the script goes on either way ("walk this way
+ *                                 until somebody is near, for six seconds at most")
  *   touch F down|move|up X Y      a finger, window points
  *   game F down|move|up X Y       a finger, at a game pixel
  *   tap X Y [MS]                  finger down at a game pixel, up after MS (60)
  *   control NAME down|up|tap      a control of the HUD, by name (attack, cast1,
- *                                 pickup, items, close, zoom, ...)
+ *                                 pickup, items, close, zoom, ...), as an
+ *                                 accessibility press would: no finger, no place
+ *   press NAME down|up|tap [MS]   a finger on the middle of that control, where
+ *                                 it is on screen now, up after MS (80) for a
+ *                                 tap; fails if the control is not there or the
+ *                                 finger lands on something else
+ *   miss NAME DX DY [MS]          a finger that many points off the middle of that
+ *                                 control, up after MS (80): fails unless it lands
+ *                                 between the keys, where a touch does nothing
+ *   maybe COMMAND ...             that command, but what it fails at is no failure
+ *                                 of the run ("press pickup, if there is loot")
  *   stick X Y                     hold the stick that way (-1..1); 0 0 lets go
  *   pad NAME down|up|tap          controller button: south east west north l1 r1
  *                                 l2 r2 up down left right start back l3 r3
@@ -34,6 +51,10 @@
  *                                 controller's left stick; the next line waits
  *   go KIND DX DY [MS]            ... to that many tiles from the nearest npc, enemy,
  *                                 item or object, following it if it moves
+ *   walk X Y [MS]                 the same two with the touch stick, as a thumb
+ *   walk KIND DX DY [MS]          would, to within two or three tiles: a route that
+ *                                 does not depend on how fast the device shows the
+ *                                 game
  *   units [TEXT]                  what the game reports around the hero, a line each
  *   key VK down|up|tap            a keyboard key, by virtual-key number
  *   shot PATH                     save what is on screen (binary PPM)
@@ -52,10 +73,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { SCRIPT_MAX = 64 * 1024, LATER_MAX = 8, STICK_FINGER = 9001, TAP_FINGER = 9002 };
+enum { SCRIPT_MAX = 64 * 1024, LATER_MAX = 8, STICK_FINGER = 9001, TAP_FINGER = 9002,
+       PRESS_FINGER = 9100,  /* plus the control's number */
+       PRESS_WAIT_MS = 1000  /* a press that has not arrived by then never will */ };
 
 typedef struct later { uint64_t at; int kind, a, b; } later; /* a deferred release */
-enum { LATER_NONE, LATER_TOUCH_UP, LATER_CONTROL_UP, LATER_KEY_UP, LATER_PAD_UP };
+enum { LATER_NONE, LATER_TOUCH_UP, LATER_CONTROL_UP, LATER_KEY_UP, LATER_PAD_UP,
+       LATER_PRESS_UP, LATER_PRESS_CHECK };
 
 struct d2r_apple_script {
     d2r_apple_play *play;
@@ -65,15 +89,19 @@ struct d2r_apple_script {
     int line, failed, done;
     uint64_t now, due;           /* nothing runs before `due` */
     int waiting;                 /* an `until` is pending */
+    int trying;                  /* ... a `try`: giving up is no failure */
     char want[5][32];
     uint64_t deadline;
     uint32_t looks_from;
     later laters[LATER_MAX];
-    int stick_down;
+    int stick_down, stick_bx, stick_by; /* the stick's finger, and where it came down */
+    int16_t press_at[D2R_APPLE_HUD_COUNT][2]; /* where each `press` put its finger */
+    uint8_t press_miss[D2R_APPLE_HUD_COUNT];  /* ... as a `miss`: it is to land beside the control */
     float pad_sticks[4];         /* held without a host controller, fed every tick */
     uint64_t pad_fed;
     int point_role;              /* `point`: the kind of thing the cursor is steered to */
     uint64_t point_deadline;
+    int go_touch;                /* `walk`: with the touch stick, not a controller's */
     int going, go_x, go_y;       /* `go`: the tile of the world the hero is walked to, */
     unsigned go_type;            /* or that many tiles from this unit, wherever it goes */
     uint32_t go_id;
@@ -147,22 +175,24 @@ static void log_state(const d2r_apple_script *s, const char *text) {
             d2r_apple_script_describe(s->play, line, sizeof line));
 }
 /* The controls as they are placed: where the picture is, then a line each. */
-static void log_hud(const d2r_apple_script *s, const char *text) {
-    const d2r_apple_play *p = s->play;
+void d2r_apple_script_hud(const d2r_apple_play *p, const char *prefix, const char *text) {
     const d2r_apple_hud *h = &p->hud;
     const d2r_apple_layout *l = &h->layout;
-    fprintf(stderr, "d2r-script: hud %s layout=%d mode=%s window=%dx%d safe=%d,%d,%dx%d image=%d,%d,%dx%d "
-            "knob=%d,%d,%d shown=%d controls=%d\n", text, l->mode, d2r_apple_play_mode_name(h->mode),
+    fprintf(stderr, "%s: hud %s layout=%d mode=%s window=%dx%d safe=%d,%d,%dx%d image=%d,%d,%dx%d "
+            "knob=%d,%d,%d shown=%d controls=%d\n", prefix, text, l->mode, d2r_apple_play_mode_name(h->mode),
             p->win_w, p->win_h, l->safe.x, l->safe.y, l->safe.w, l->safe.h, l->game.x, l->game.y, l->game.w,
             l->game.h, h->knob_x, h->knob_y, h->knob_r, h->shown, h->count);
     for (int i = 0; i < h->count; ++i) {
         const d2r_apple_hud_item *item = &h->items[i];
-        fprintf(stderr, "d2r-script: hud %s item=%s at=%d,%d,%dx%d shape=%u glyph=%u tone=%u pressed=%u lit=%u "
-                "dim=%u faint=%u hollow=%u icon=%u label=%s\n", text, d2r_apple_hud_name(item->id),
+        fprintf(stderr, "%s: hud %s item=%s at=%d,%d,%dx%d shape=%u glyph=%u tone=%u pressed=%u lit=%u "
+                "dim=%u faint=%u hollow=%u icon=%u label=%s\n", prefix, text, d2r_apple_hud_name(item->id),
                 item->rect.x, item->rect.y, item->rect.w, item->rect.h, item->shape, item->glyph, item->tone,
                 item->pressed, item->lit, item->dim, item->faint, item->hollow, item->icon,
                 item->label[0] ? item->label : "-");
     }
+}
+static void log_hud(const d2r_apple_script *s, const char *text) {
+    d2r_apple_script_hud(s->play, "d2r-script", text);
 }
 static const char *const k_roles[D2R_GAME_ROLE_COUNT] = {"none", "enemy", "npc", "item", "object", "exit", "player"};
 /* Is the pending `until` satisfied? */
@@ -173,6 +203,8 @@ static int satisfied(const d2r_apple_script *s) {
     if (!strcmp(what, "ctx")) return !strcmp(value, ctx_name(p->ctx_role));
     if (!strcmp(what, "looks")) return p->snaps - s->looks_from >= (uint32_t)strtoul(value, NULL, 0);
     if (!strcmp(what, "carry")) return (p->snap.cursor_item != 0) == (atoi(value) != 0);
+    if (!strcmp(what, "reads")) return (p->snap.hover_item != 0) == (atoi(value) != 0);
+    if (!strcmp(what, "window")) return p->win_w == atoi(value) && p->win_h == atoi(s->want[3]);
     if (!strcmp(what, "level")) return p->snap.level == (unsigned)atoi(value);
     if (!strcmp(what, "herox")) return abs((int)(p->snap.hero.wx >> 16) - atoi(value)) <= 1;
     if (!strcmp(what, "heroy")) return abs((int)(p->snap.hero.wy >> 16) - atoi(value)) <= 1;
@@ -214,6 +246,12 @@ static int satisfied(const d2r_apple_script *s) {
 static int phase_of(const char *word) {
     return !strcmp(word, "down") ? 1 : !strcmp(word, "move") ? 0 : !strcmp(word, "up") ? -1 : 2;
 }
+/* A finger of the script's: by the host's touch events where it has them. */
+static void send_touch(d2r_apple_script *s, int id, int phase, int x, int y) {
+    int64_t finger = D2R_APPLE_SCRIPT_FINGER + id;
+    if (s->host.touch) s->host.touch(s->host.user, finger, phase, x, y);
+    else d2r_apple_play_touch(s->play, finger, phase, x, y, s->now);
+}
 static void finger(d2r_apple_script *s, int id, int phase, int x, int y, int in_game) {
     if (in_game) {
         int wx = 0, wy = 0;
@@ -223,25 +261,61 @@ static void finger(d2r_apple_script *s, int id, int phase, int x, int y, int in_
         }
         x = wx; y = wy;
     }
-    d2r_apple_play_touch(s->play, id, phase, x, y, s->now);
+    send_touch(s, id, phase, x, y);
 }
 static void stick(d2r_apple_script *s, float x, float y) {
     const d2r_apple_play *p = s->play;
     d2r_apple_rect zone = p->stick_zone;
     if (x == 0 && y == 0) {
-        if (s->stick_down) d2r_apple_play_touch(s->play, STICK_FINGER, -1, 0, 0, s->now);
+        if (s->stick_down) send_touch(s, STICK_FINGER, -1, s->stick_bx, s->stick_by);
         s->stick_down = 0;
         return;
     }
     if (zone.w <= 0 || zone.h <= 0) { fail(s, "no stick on screen", NULL); return; }
-    int cx = p->stick_cx, cy = p->stick_cy, travel = p->stick_r * 55 / 100;
+    int travel = p->stick_r * 55 / 100;
     if (!s->stick_down) {
-        d2r_apple_play_touch(s->play, STICK_FINGER, 1, cx, cy, s->now);
+        /* The ring comes to where the finger lands, so that is its middle. */
+        s->stick_bx = p->stick_cx; s->stick_by = p->stick_cy;
+        send_touch(s, STICK_FINGER, 1, s->stick_bx, s->stick_by);
         s->stick_down = 1;
-        cx = p->stick_bx; cy = p->stick_by; /* where the ring went down */
-    } else { cx = p->stick_bx; cy = p->stick_by; }
-    d2r_apple_play_touch(s->play, STICK_FINGER, 0, cx + (int)(x * (float)travel),
-                         cy + (int)(y * (float)travel), s->now);
+    }
+    send_touch(s, STICK_FINGER, 0, s->stick_bx + (int)(x * (float)travel),
+               s->stick_by + (int)(y * (float)travel));
+}
+/* `press`: a finger on the middle of a control, wherever that is just now. */
+static const d2r_apple_hud_item *shown_item(const d2r_apple_script *s, int id) {
+    const d2r_apple_hud *h = &s->play->hud;
+    for (int i = 0; h->shown && i < h->count; ++i)
+        if (h->items[i].id == id) return &h->items[i];
+    return NULL;
+}
+static void press_down(d2r_apple_script *s, int id, int dx, int dy) {
+    const d2r_apple_hud_item *item = shown_item(s, id);
+    if (!item || id == D2R_APPLE_HUD_STICK) {
+        fail(s, "press: no such control on screen:", d2r_apple_hud_name(id));
+        return;
+    }
+    s->press_miss[id] = dx || dy;
+    s->press_at[id][0] = (int16_t)(item->rect.x + item->rect.w / 2 + dx);
+    s->press_at[id][1] = (int16_t)(item->rect.y + item->rect.h / 2 + dy);
+    send_touch(s, PRESS_FINGER + id, 1, s->press_at[id][0], s->press_at[id][1]);
+}
+/* Has the finger of that press arrived, and on the control it was meant for?
+ * 1 yes, 0 not yet (asked again a little later), -1 it went elsewhere. */
+static int press_landed(d2r_apple_script *s, int id, uint64_t since) {
+    const d2r_apple_play_finger *seen = NULL;
+    const char *on = d2r_apple_play_finger_on(s->play, D2R_APPLE_SCRIPT_FINGER + PRESS_FINGER + id, &seen);
+    if (!on || !seen || !seen->active) {
+        if (s->now < since + PRESS_WAIT_MS) return 0;
+        fail(s, "press: the finger never arrived on", d2r_apple_hud_name(id));
+        return -1;
+    }
+    if (!strcmp(on, s->press_miss[id] ? "gap" : d2r_apple_hud_name(id))) return 1;
+    char what[64];
+    snprintf(what, sizeof what, "%s, it landed on %s", d2r_apple_hud_name(id), on);
+    fail(s, s->press_miss[id] ? "miss: the finger did not land between the keys beside"
+                              : "press: the finger did not land on", what);
+    return -1;
 }
 static void log_units(const d2r_apple_script *s, const char *text) {
     const d2r_game_snapshot *g = &s->play->snap;
@@ -293,6 +367,10 @@ static int point_step(d2r_apple_script *s) {
  * just far enough to walk at all when it is near, since the hero walks on to
  * where the stick last pointed. Let go within a tile of it, and over once he
  * stands there. Returns 0 when it is over. */
+static void go_push(d2r_apple_script *s, float x, float y) {
+    if (s->go_touch) stick(s, x, y);
+    else set_sticks(s, x, y, 0, 0);
+}
 static int go_step(d2r_apple_script *s) {
     const d2r_game_snapshot *g = &s->play->snap;
     const d2r_game_unit *hero = &g->hero, *by = s->go_id ? d2r_game_find(g, s->go_type, s->go_id) : NULL;
@@ -303,15 +381,16 @@ static int go_step(d2r_apple_script *s) {
     int moving = hero->mode == 2 || hero->mode == 3 || hero->mode == 6;
     if (!g->in_game || (s->go_id && !by) || s->now >= s->go_deadline) {
         fail(s, s->go_id && !by ? "whom the hero was to stand by is gone" : "the hero did not get there", NULL);
-    } else if (dx * dx + dy * dy > 1.0f) {
+    } else if (dx * dx + dy * dy > (s->go_touch ? 6.25f : 1.0f)) {
+        /* (the touch stick's shortest step is two tiles or so: near enough is nearer than that) */
         float push = far > 90.0f ? 1.0f : 0.36f;
-        set_sticks(s, sx / far * push, sy / far * push, 0, 0);
+        go_push(s, sx / far * push, sy / far * push);
         return 1;
     } else if (moving) {
-        set_sticks(s, 0, 0, 0, 0);
+        go_push(s, 0, 0);
         return 1;
     }
-    set_sticks(s, 0, 0, 0, 0);
+    go_push(s, 0, 0);
     s->going = 0;
     return 0;
 }
@@ -319,21 +398,34 @@ static void pad(d2r_apple_script *s, int button, int down) {
     if (s->host.pad) s->host.pad(s->host.user, (d2r_apple_pad_button)button, down);
     else d2r_apple_play_pad_button(s->play, (d2r_apple_pad_button)button, down, s->now);
 }
+static void run_words(d2r_apple_script *s, char **w, int n);
 static void run_line(d2r_apple_script *s, char *line) {
-    char *w[6] = {0};
+    char *w[7] = {0};
     int n = 0;
-    for (char *tok = strtok(line, " \t\r"); tok && n < 6; tok = strtok(NULL, " \t\r")) w[n++] = tok;
+    for (char *tok = strtok(line, " \t\r"); tok && n < 7; tok = strtok(NULL, " \t\r")) w[n++] = tok;
     if (!n) return;
+    if (!strcmp(w[0], "maybe") && n >= 2) {
+        /* What the command fails at here and now is no failure of the run. */
+        int before = s->failed;
+        run_words(s, w + 1, n - 1);
+        if (s->failed && !before) say(s, "(which is all right here)", NULL);
+        s->failed = before;
+        return;
+    }
+    run_words(s, w, n > 6 ? 6 : n);
+}
+static void run_words(d2r_apple_script *s, char **w, int n) {
     const char *pads[D2R_APPLE_PAD_COUNT];
     for (int i = 0; i < D2R_APPLE_PAD_COUNT; ++i) pads[i] = d2r_apple_pad_name(i);
     if (!strcmp(w[0], "wait") && n >= 2) {
         s->due = s->now + strtoull(w[1], NULL, 0);
-    } else if (!strcmp(w[0], "until") && n >= 3) {
+    } else if ((!strcmp(w[0], "until") || !strcmp(w[0], "try")) && n >= 3) {
         for (int i = 0; i < 5; ++i) snprintf(s->want[i], sizeof s->want[i], "%s", i < n ? w[i] : "");
         s->waiting = 1;
+        s->trying = w[0][0] == 't';
         s->looks_from = s->play->snaps;
-        /* `ui` takes two values and `stands` three */
-        int at = !strcmp(w[1], "ui") ? 4 : !strcmp(w[1], "stands") ? 5 : 3;
+        /* `ui` and `window` take two values and `stands` three */
+        int at = !strcmp(w[1], "ui") || !strcmp(w[1], "window") ? 4 : !strcmp(w[1], "stands") ? 5 : 3;
         s->deadline = s->now + (n > at ? strtoull(w[at], NULL, 0) : 30000u);
     } else if ((!strcmp(w[0], "touch") || !strcmp(w[0], "game")) && n >= 5 && phase_of(w[2]) != 2) {
         finger(s, atoi(w[1]), phase_of(w[2]), atoi(w[3]), atoi(w[4]), w[0][0] == 'g');
@@ -346,6 +438,27 @@ static void run_line(d2r_apple_script *s, char *line) {
         if (tap || !strcmp(w[2], "down")) d2r_apple_play_control(s->play, (d2r_apple_hud_id)id, 1, s->now);
         else d2r_apple_play_control(s->play, (d2r_apple_hud_id)id, 0, s->now);
         if (tap) defer(s, s->now + 60, LATER_CONTROL_UP, id, 0);
+    } else if (!strcmp(w[0], "miss") && n >= 4 && control_id(w[1]) && (atoi(w[2]) || atoi(w[3]))) {
+        int id = control_id(w[1]), before = s->failed;
+        press_down(s, id, atoi(w[2]), atoi(w[3]));
+        if (s->failed == before) {
+            uint64_t held = n >= 5 ? strtoull(w[4], NULL, 0) : 80u;
+            defer(s, s->now + held, LATER_PRESS_UP, id, (int)(s->now & 0x3fffffff));
+            s->due = s->now + held + 1;
+        }
+    } else if (!strcmp(w[0], "press") && n >= 3 && control_id(w[1])) {
+        int id = control_id(w[1]), tap = !strcmp(w[2], "tap");
+        if (tap || !strcmp(w[2], "down")) {
+            int before = s->failed;
+            press_down(s, id, 0, 0);
+            /* b: the low bits of when it went down, for giving up on it */
+            if (s->failed == before) {
+                uint64_t held = tap ? (n >= 4 ? strtoull(w[3], NULL, 0) : 80u) : 40u;
+                defer(s, s->now + held, tap ? LATER_PRESS_UP : LATER_PRESS_CHECK, id,
+                      (int)(s->now & 0x3fffffff));
+                if (tap) s->due = s->now + held + 1; /* the next line comes after the finger has gone */
+            }
+        } else send_touch(s, PRESS_FINGER + id, -1, s->press_at[id][0], s->press_at[id][1]);
     } else if (!strcmp(w[0], "stick") && n >= 3) {
         stick(s, (float)atof(w[1]), (float)atof(w[2]));
     } else if (!strcmp(w[0], "pad") && n >= 3 && name_index(w[1], pads, D2R_APPLE_PAD_COUNT) >= 0) {
@@ -358,7 +471,8 @@ static void run_line(d2r_apple_script *s, char *line) {
     } else if (!strcmp(w[0], "point") && n >= 2 && name_index(w[1], k_roles, D2R_GAME_ROLE_COUNT) > 0) {
         s->point_role = name_index(w[1], k_roles, D2R_GAME_ROLE_COUNT);
         s->point_deadline = s->now + (n >= 3 ? strtoull(w[2], NULL, 0) : 8000u);
-    } else if (!strcmp(w[0], "go") && n >= 4 && name_index(w[1], k_roles, D2R_GAME_ROLE_COUNT) > 0) {
+    } else if ((!strcmp(w[0], "go") || !strcmp(w[0], "walk")) && n >= 4 &&
+               name_index(w[1], k_roles, D2R_GAME_ROLE_COUNT) > 0) {
         /* go ROLE DX DY [MS]: to that many tiles from the nearest of them, and with it if it moves */
         const d2r_game_snapshot *g = &s->play->snap;
         const d2r_game_unit *by = NULL;
@@ -367,11 +481,13 @@ static void run_line(d2r_apple_script *s, char *line) {
             if (g->units[i].role == role && (!by || g->units[i].dist < by->dist)) by = &g->units[i];
         if (!by) { fail(s, "nothing of that kind to go to", NULL); return; }
         s->going = 1;
+        s->go_touch = w[0][0] == 'w';
         s->go_type = by->type; s->go_id = by->id;
         s->go_x = atoi(w[2]); s->go_y = atoi(w[3]);
         s->go_deadline = s->now + (n >= 5 ? strtoull(w[4], NULL, 0) : 20000u);
-    } else if (!strcmp(w[0], "go") && n >= 3) {
+    } else if ((!strcmp(w[0], "go") || !strcmp(w[0], "walk")) && n >= 3) {
         s->going = 1;
+        s->go_touch = w[0][0] == 'w';
         s->go_type = 0; s->go_id = 0;
         s->go_x = atoi(w[1]); s->go_y = atoi(w[2]);
         s->go_deadline = s->now + (n >= 4 ? strtoull(w[3], NULL, 0) : 20000u);
@@ -426,6 +542,16 @@ int d2r_apple_script_tick(d2r_apple_script *s, uint64_t now) {
         else if (l->kind == LATER_CONTROL_UP) d2r_apple_play_control(s->play, (d2r_apple_hud_id)l->a, 0, now);
         else if (l->kind == LATER_KEY_UP && s->host.key) s->host.key(s->host.user, (unsigned)l->a, 0);
         else if (l->kind == LATER_PAD_UP) pad(s, l->a, 0);
+        else if (l->kind == LATER_PRESS_UP || l->kind == LATER_PRESS_CHECK) {
+            /* Not before the finger is known to be on its control: by the
+             * host's touch events it gets there a pass or two after it left. */
+            uint64_t since = (now & ~(uint64_t)0x3fffffff) | (uint64_t)l->b;
+            if (since > now) since -= 0x40000000u;
+            int landed = press_landed(s, l->a, since);
+            if (!landed) { l->at = now + 15; continue; }
+            if (l->kind == LATER_PRESS_UP || landed < 0)
+                send_touch(s, PRESS_FINGER + l->a, -1, s->press_at[l->a][0], s->press_at[l->a][1]);
+        }
         l->kind = LATER_NONE;
     }
     /* Without a controller of the host's the sticks are held here. */
@@ -444,8 +570,11 @@ int d2r_apple_script_tick(d2r_apple_script *s, uint64_t now) {
             else if (now >= s->deadline) {
                 char what[80];
                 snprintf(what, sizeof what, "%s %s", s->want[1], s->want[2]);
-                fail(s, "gave up waiting for", what);
-                log_state(s, "TIMEOUT");
+                if (s->trying) say(s, "went on without", what);
+                else {
+                    fail(s, "gave up waiting for", what);
+                    log_state(s, "TIMEOUT");
+                }
                 s->waiting = 0;
             } else break;
         }

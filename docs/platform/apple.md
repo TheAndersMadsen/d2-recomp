@@ -126,9 +126,9 @@ What is on screen follows what the game shows:
 | no hero yet (title, character screens) | none: a touch is the cursor with the left button down |
 | the world | a stick under the left thumb; the main button with four skill keys on a quarter circle around it; a pick-up key while loot lies near; the belt up the right edge; **Menu**, **Items**, **Map**, **More** in the top corner |
 | a panel (inventory, stash, shop, skill tree) | **Close** and **Shift**, and **Items**, **Hero**, **Skills**, **Quests** down the side the world is still seen on. The image stays whole; on an upright phone **Zoom** fills it with the open half |
-| a list (pause menu, talking to someone) | **Up**, **Down**, **Select**, **Back**; a line of the list also takes a tap |
+| a list (pause menu, talking to someone) | **Up**, **Down**, **Select**, **Back**; a line of the list also takes a tap. The pause menu opens on Return to Game |
 | the skill fly-out | **Close**; an F key binds the skill under the cursor to it |
-| the chat line | the keyboard |
+| the chat line | the keyboard. It goes with the screen it came up on, and so does one brought up with **Keys** |
 
 Where the game's own globes can be reached, the stick's ring rests around the
 life globe and the main button is the mana globe (with a panel open, **Shift**
@@ -143,6 +143,19 @@ and the belt move off it: the four skill keys stay on their arc, as near their
 usual places as that allows, shrinking to 44 pt before the arc grows. A tap on
 such a button is a click on it. Attack on a monster standing under one clicks
 beside the button, since the game gives a click there to the button.
+
+A touch that comes down between the round keys, or within 16 pt of the rim
+of one, is nobody's: it presses no key and it is not a click on the world
+either. Played by hand on a phone, five such touches in half a minute each
+sent the hero walking out of a fight; they were second contacts of the
+thumb, 17 to 70 ms ahead of the key press that followed. The game's own bar
+and its buttons keep their taps there, and so does a panel.
+
+With nothing in hand the game's cursor rests on whoever or whatever the main
+button would act on, so the game lights it up and names it. It keeps still
+for half a second after Esc: the pause menu selects the line a moving
+cursor crosses, and one that followed a townsperson while the menu opened
+left it on Save and Exit Game.
 
 The keys do not depend on what lies under the cursor. Each press of the main
 button, a skill key, the pick-up key or a controller's buttons names its
@@ -168,12 +181,12 @@ either.
 | stick | the left button held on the ground that way from the hero. The push is measured from where the thumb comes down, anywhere in the left part of the screen; the ring stays where it rests and a knob in it shows the direction. A tap in its part of the screen is a click there |
 | main button | the left button held on the nearest enemy on screen, the stick choosing among several. With nobody to fight it talks to or opens what stands next to the hero and is captioned so; with nothing there either, an attack on the spot (Shift) |
 | **F1**–**F4** (**5–8** turns them into F5–F8) | that skill's hotkey, then the right button held on that enemy; drag off the key to aim by hand |
-| pick-up | the left button on the nearest piece of loot, and on the next for as long as it is held. Loot labels (Alt) show by themselves while loot lies near |
+| pick-up | the left button on the nearest piece of loot, and on the next for as long as it is held. Loot labels (Alt) show by themselves while loot lies near. The key stays a second after the last piece is gone, dim and without effect, so the tap that follows does not land on the ground |
 | belt **1**–**4** | the belt keys, tinted by what each would drink. A tap on a slot of the game's own belt does the same, and one on the life or mana globe drinks the first potion of that kind |
 | **Menu**, **Items**, **Map** | Esc, I, Tab |
 | **More** | folds out **Hero**, **Skills**, **Quests** (C, T, Q), **Swap**, **Run** (W, R), **Stand** and **Loot** (Shift and Alt, latched), **Keys** (the on-screen keyboard) and **Bind** (the skill fly-out) |
 | a finger on the image, in the world | a click there; one that lands beside something small (a chest, a townsperson, loot) is given to it |
-| a finger on the image, in a panel | moves the cursor, so the game shows what is under it. A tap clicks, except on an item, where it only reads: tap it again to lift it, drag to move it, press long to use it (right click) |
+| a finger on the image, in a panel | moves the cursor, so the game shows what is under it. A tap clicks, except on an item, where it only reads: tap it again to lift it, drag to move it, press long to use it (right click). An item that was just put down is under the cursor already, and the next tap lifts it |
 
 A controller (SDL names; South is A on an Xbox pad) in the world: the left
 stick walks and the right stick moves the cursor; South is the main button,
@@ -199,12 +212,16 @@ A script (`apple_script.c`) is one command a line:
 | command | does |
 | --- | --- |
 | `touch F down\|move\|up X Y`, `game F down\|move\|up X Y`, `tap X Y [MS]` | a finger in window points; one at a game pixel; a tap at a game pixel |
-| `control NAME down\|up\|tap` | a control by its name, as `hud` prints them (`attack`, `cast1`, `pickup`, `items`, ...) |
+| `press NAME down\|up\|tap [MS]` | a finger on the middle of a control, by its name as `hud` prints them (`attack`, `cast1`, `pickup`, `items`, ...). It fails if the control is not there or the finger lands on something else |
+| `miss NAME DX DY [MS]` | a finger that many points off the middle of a control. It fails unless the finger lands between the keys, where a touch does nothing |
+| `control NAME down\|up\|tap` | a control by its name without a finger or a place, as an accessibility press would |
 | `stick X Y`, `sticks LX LY [RX RY]` | the touch stick; a controller's two sticks (-1..1) |
+| `walk X Y [MS]`, `walk KIND DX DY [MS]` | walks the hero with the touch stick to within two or three tiles of a tile of the world, or of that many tiles from the nearest unit of a kind |
 | `pad NAME down\|up\|tap` | a controller button by its SDL name (`south`, `east`, `l1`, `start`, ...) |
 | `point KIND [MS]` | steers the cursor with the right stick onto the nearest `npc`, `enemy`, `item` or `object` |
 | `go X Y [MS]`, `go KIND DX DY [MS]` | walks the hero with the left stick to a tile of the world, or to that many tiles from the nearest unit of a kind |
-| `until WHAT ... [MS]` | waits for the game: `mode`, `ctx`, `looks`, `carry`, `enemies`, `near`, `level`, `ui N 0\|1`, `items N`, `hover TYPE\|none`, `herox`/`heroy`, `outx`/`outy`, `stands KIND X Y` |
+| `until WHAT ... [MS]` | waits for the game: `mode`, `ctx`, `looks`, `carry`, `reads 0\|1`, `enemies`, `near`, `level`, `ui N 0\|1`, `items N`, `hover TYPE\|none`, `herox`/`heroy`, `outx`/`outy`, `stands KIND X Y`; and `window W H`, for a script written for one way of holding a device |
+| `try WHAT ... [MS]`, `maybe COMMAND ...` | the same waits, and any command, whose failing is no failure of the run: "walk this way until somebody is near, six seconds at most", "press pick-up if there is loot" |
 | `units`, `hud`, `log [TEXT]` | print the units around the hero, every control as placed, one line of state |
 | `key VK down\|up\|tap`, `shot PATH`, `wait MS`, `stop-if-failed`, `quit` | a keyboard key, a picture (PPM), a pause, the end |
 
@@ -213,10 +230,32 @@ virtual joystick, so `pad` and `sticks` travel the path a real one would
 (`apple_input_sdl.c`, then the routes in `app_main.c`). `--trace` (or
 `D2R_PLAY_TRACE=1`) logs a line whenever what the layer holds down changes:
 the mode, the game's state, the buttons and target sent, and which controls
-and controller buttons are held. `--snap-layouts` takes one picture of each
+and controller buttons are held. It logs every finger as well: a line
+`d2r-touch: [ms] down f=ID src=finger|script at=X,Y on=NAME game=GX,GY
+mode=...` when one comes down, where `on` is the control it landed on, or
+`picture`, `stick`, `belt` or `gap` (between the keys), and an `up` line
+with how long it stayed and how far it strayed. And it lists the controls
+with their rectangles whenever their arrangement changes (`d2r-play: hud
+N@MS ... item=NAME at=x,y,wxh ...`).
+[`scripts/touch_report.py`](../../platform/apple/scripts/touch_report.py)
+reads such a log and prints, control by control, how often it was pressed,
+for how long, how far from its middle the fingers came down and how many
+were past its drawn rim, then the touches that came down just beside a
+control (`--by finger` leaves a script's own fingers out).
+`--snap-layouts` takes one picture of each
 distinct arrangement of the controls as it comes up. `D2R_TARGET_HOOK=off`
 leaves targets to the cursor and `walk-only` names only "nothing" for walking;
 both exist to measure what naming the target buys.
+
+`--saves NAME` gives a run saved games and settings of its own: the
+settings file is `<save root>/NAME/d2r-registry.txt` and the heroes are in
+`Diablo II/Save-NAME/` beside the player's `Diablo II/Save/`, which the run
+then neither lists nor touches. The game reads its save folder from its
+settings (`NewSavePath`) and goes back to its usual one when the folder it
+is given does not exist, so the launcher makes the folder first, refuses to
+start without it, and ends the run if the game ever writes another folder
+back (`apple_game_launch.c`; both seen in the Linux lab). The option is
+taken from the command line only.
 
 On a phone the app keeps what it writes to standard error in
 `Documents/Logs/last-run.log` (the run before it in `previous-run.log`) when
@@ -236,10 +275,31 @@ should be followed by `stop-if-failed`, which ends the script where the game
 is not what it expects and leaves the app up.
 [`scripts/phone_camp_tour.script`](../../platform/apple/scripts/phone_camp_tour.script)
 is such a route: a hero's game in the camp, the main button on a townsperson,
-the stick, the lists, two panels, Save and Exit. A control pressed by name
-does not pass through the touch screen, so a script shows what the layer does
-with the game on that device and where its controls stand, not that a finger
-reaches them.
+the stick, the lists, two panels, Save and Exit.
+
+`press`, `miss`, `tap`, `stick` and `walk` put fingers on the screen as SDL
+touch events, the way a person's finger travels once the system has
+delivered it (on iOS the controls drawn over the game take no touches
+themselves: UIKit hands every touch to SDL). So a script shows that a touch
+at each control's place does what the control is for on that device. What
+it leaves out is the touch screen itself and a thumb's aim.
+
+Two more routes play the checks' own hero, a level 1 barbarian whose game
+always begins on the same spot of the same map, and are meant to be run
+with `--saves`, so that nobody's own hero is listed. Each checks the window
+size and that spot before it touches anything.
+[`scripts/phone_field_tour.script`](../../platform/apple/scripts/phone_field_tour.script)
+is for a phone opened out, on its side: the inventory (a tap that reads, a
+tap that lifts, a tap that puts down, a drag back), a scroll dropped and
+taken again with the pick-up key, two touches between the keys, then out
+into the Blood Moor for a skill key and the main button held on whoever is
+there, the pick-up key on what they drop, a drink from the belt, a long
+press on the Town Portal scroll, the map, Save and Exit.
+[`scripts/phone_folded_tour.script`](../../platform/apple/scripts/phone_folded_tour.script)
+is for the phone folded and upright: the stick, the More list, the
+inventory small and with **Zoom**, where it reads, lifts, puts down and
+drags, Save and Exit. Both have run in the Linux lab at those window sizes
+and on no phone ([Not verified](#not-verified)).
 
 ### Look
 
@@ -308,7 +368,7 @@ On 2026-12-07 the app was built for, signed for and installed on a physical
 iPhone (`scripts/ios_device_build.sh`), and the game was played there by hand
 with the landscape overlay of that day.
 
-On 2026-12-08 the current build was installed and
+On the morning of 2026-12-08 the build of that day was installed and
 `scripts/phone_camp_tour.script` ran on that phone, opened out and in
 landscape. It loaded a hero, pressed the main button on the townsperson next
 to him (his list came up, **Back** left it), walked with the stick, opened
@@ -325,16 +385,43 @@ log and the app's pictures (`shot` and `--snap-layouts`, in
   keys had moved off them: F3 ends 6 pt left of New Skill, F4 begins 5 pt
   right of it and the main button 22 pt below it. A key takes a touch up to
   5 pt outside its rim, so by these numbers the whole of each button is
-  still the game's. No finger has tried it.
+  still the game's. No finger is known to have tried them: in the sessions
+  played by hand (below) no touch opened the character sheet or the skill
+  tree.
 - The stick's ring and the main button lie on the two globes, 124 pt across,
   and the list keys, **Close** and **Shift** take the same places. Their
   lowest 32 pt are under the home indicator, where the globes are. Every
   other control is inside the safe area.
 
-Not seen on the phone with this build: a finger on it. The script presses
-controls by name, and nobody has played the build by hand. Nor a fight, loot
-and the pick-up key, a cast, a drink from the belt, the map, the stash or a
-shop.
+That build was then played by hand on the phone, in two sittings of two
+and a half and six minutes, with the trace on; the log was read afterwards.
+In the Blood Moor the main button was tapped 175 times (83 ms a tap at the
+median, none held longer than 184 ms), skill keys 109 times, the pick-up
+key 9 times with items taken; monsters, loot, a chest and a townsperson
+were also tapped directly, the game's own belt and run button likewise;
+the inventory, the map, the game menu and its video options were used (the
+player chose 800 × 600, which the app keeps), a new hero was named on the
+keyboard, and the game was left by Save and Exit and Exit Diablo II. Three
+things went wrong, and the layer was changed for each:
+
+- The keyboard brought up with **Keys** to name the hero stayed up into the
+  game that followed, for four minutes, over the lower part of the picture.
+  A keyboard now goes with the screen it came up on.
+- Five touches in half a minute fell between two skill keys and the main
+  button, or just off a key's rim, and each sent the hero walking off. Such
+  a touch now does nothing (see Controls).
+- The pick-up key went away with the last item while the thumb was still
+  tapping it, and the next tap was a click on the ground. The key now stays
+  for a second.
+
+The build with those changes was installed on the phone the same day. It has
+not been started there: nothing that this section says about the phone has
+been seen with it. That includes the line for every finger in the trace,
+which only this build writes, so there are no measurements yet of where a
+thumb lands on a key. Not seen on the phone with any build: a drag or a long
+press in a panel, **Zoom**, the stash or a shop, the skill fly-out, and the
+two routes `phone_field_tour.script` and `phone_folded_tour.script`, which
+have run only in the Linux lab.
 
 The phone folded has been read once, in portrait at the start screen: a
 window of 466 × 678 pt with a safe area of 382 × 644 (84 pt off the right,
@@ -349,7 +436,10 @@ name a click on the lower part of a globe as the switch. In `OVER` the globes
 are under the stick's ring and the main button, and a tap on a globe drinks a
 potion, so neither switch can be reached by touch: a read-out that is on
 stays on, partly behind the cast keys. The phone's game had the mana read-out
-on (`Show MP Text` is 1 in its settings there), which is how this was seen.
+on (`Show MP Text` was 1 in its settings there), which is how this was seen;
+at the player's request it was set to 0 in that file while the app was
+closed. In the Linux lab the same value puts the text above the globe at 1
+and leaves it out at 0. There is still no switch for it on the touch screen.
 
 A controller has been run only as a scripted one (`D2R_VIRTUAL_PAD=1`) through
 SDL against the real game on Linux: the front end with the right stick and

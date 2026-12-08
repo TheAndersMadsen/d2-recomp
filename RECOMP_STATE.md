@@ -162,11 +162,14 @@ Lane report with the full evidence and limits:
   macOS app builds (with and without the game) but has never been launched, the
   Import picker was not driven, and nobody has listened to the sound. One
   physical iPhone runs the game with the touch overlay since 2026-12-07. On
-  2026-12-08 the current controls were installed there and a script took them
-  through the camp (`platform/apple/scripts/phone_camp_tour.script`); they have
-  not been played by hand, and no game has been looked at with the phone
-  folded. No physical controller has been connected (a scripted one played the
-  game through SDL on Linux).
+  2026-12-08 the current controls were installed there, a script took them
+  through the camp (`platform/apple/scripts/phone_camp_tour.script`), and they
+  were played by hand for about eight minutes (fights, loot, the inventory, a
+  new hero). Three faults from that play are fixed (keyboard left up, touches
+  between the keys, the pick-up key vanishing); the build with the fixes is
+  installed and has not been started on the phone. No game has been looked at
+  with the phone folded. No physical controller has been connected (a
+  scripted one played the game through SDL on Linux).
 
 ## Exact next actions (post-Wave 94)
 
@@ -174,9 +177,12 @@ Lane report with the full evidence and limits:
    on the Mac launch the macOS app (`platform/apple/scripts/macos_build.sh
    app` built the shell there; `play --bundle <tarball>` links the game and has
    not been run, though the same configuration built by hand with Ninja),
-   play the current controls by hand on the iPhone, also folded and with a
-   physical controller (`ios_device_build.sh` builds, signs and installs the
-   playable app there; on 2026-12-08 a script toured the camp with it),
+   play the newest build by hand on the iPhone with the trace on and read
+   where the thumbs land (`platform/apple/scripts/touch_report.py`), also
+   folded and with a physical controller (`ios_device_build.sh` builds, signs
+   and installs the playable app there; `phone_field_tour.script` and
+   `phone_folded_tour.script` are rehearsed routes for it that have run only
+   on Linux),
    listen to the audio, drive the Import picker, exercise a guest trap,
    and verify the guest-wide safe points so `D2R_APPLE_GAME_LAUNCH` can stop
    being experimental. The simulator recipe is

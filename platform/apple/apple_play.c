@@ -17,17 +17,19 @@ enum {
     LONG_MS = 450,
     TAP_WAIT_MS = 300,  /* longest a tap waits to learn what it landed on */
     LOOT_MS = 1500,     /* labels stay this long after loot was last near */
+    PICK_MS = 1000,     /* and the pick-up key this long, with nothing left to do */
     ALT_MS = 400,       /* Alt held this long without labels: press it again */
     IDLE_MS = 600,      /* hero idle with Attack held: press again */
     BUSY_MS = 1200,     /* a press waits this long at most for the hero to be free */
     AIM_MS = 2500,      /* a cursor moved with the right stick aims this long */
+    ESC_MS = 500,       /* and one at rest keeps still this long after Esc, for the menu that opens */
     SLOP = 12,          /* a finger may wander this far and still tap */
     FINGER = 26,        /* a tap this near something is meant for it */
     ENEMY_RANGE = 30, ITEM_RANGE = 16, NPC_RANGE = 18, OBJECT_RANGE = 12,
     LOOT_RANGE = 26,
     BAR = 48            /* game pixels: the game's own bar under the playfield */
 };
-enum { ROLE_NONE, ROLE_ITEM, ROLE_STICK, ROLE_PICTURE, ROLE_SECOND, ROLE_DEAD };
+enum { ROLE_NONE, ROLE_ITEM, ROLE_STICK, ROLE_PICTURE, ROLE_SECOND, ROLE_DEAD, ROLE_HOT, ROLE_GAP };
 enum { G_NONE, G_DIRECT, G_DOWN, G_DRAG, G_HOVER };
 enum { OWNER_NONE, OWNER_STICK, OWNER_ATTACK, OWNER_CONTEXT, OWNER_CAST, OWNER_TOUCH,
        OWNER_CLICK, OWNER_PAD };
@@ -645,7 +647,13 @@ static void place_world_over(d2r_apple_play *p, d2r_apple_hud *hud) {
         key[i] = on_arc(cx, cy, ring, ang[i], rc);
         add_round(hud, D2R_APPLE_HUD_CAST1 + i + (p->cast_page ? 4 : 0), key[i]);
     }
-    if (p->loot_id || (p->context.held && p->context.more)) add_round(hud, D2R_APPLE_HUD_PICKUP, pick);
+    /* The pick-up key comes with the loot and outlasts it by a moment: taken
+     * away with the last piece, it left the next tap of a thumb still going
+     * to land on the ground behind it, and the hero walked off (seen on a
+     * phone, 2026-12-08). Dim, it does nothing. */
+    if (p->loot_id || (p->context.held && p->context.more) ||
+        (p->loot_seen && p->now - p->loot_seen < PICK_MS))
+        add_round(hud, D2R_APPLE_HUD_PICKUP, pick);
     int keys_bottom, block_left; /* of the small keys, for the fly-out beside them */
 
     if (margin) {
@@ -1002,6 +1010,30 @@ static int hit_item(const d2r_apple_play *p, int x, int y) {
     }
     return 0;
 }
+/* The round keys that float on the picture in play are one cluster to a
+ * thumb. A touch that comes down between them, or just off the rim of one,
+ * was meant for a key or for nothing (the base of a thumb brushing the glass
+ * on its way to one); it was not a click on the ground behind them. On a
+ * phone, five touches in half a minute fell into the hole between two cast
+ * keys and the main button, and each sent the hero walking off in the middle
+ * of a fight (2026-12-08). So such a touch does nothing. The game's own bar
+ * and its buttons over the globes keep what lands on them. Window points. */
+static int beside_a_key(const d2r_apple_play *p, int x, int y) {
+    enum { RIM = 16 };
+    if (p->mode != D2R_APPLE_PLAY_WORLD) return 0;
+    int near = 0;
+    for (int i = 0; i < p->hud.count && !near; ++i) {
+        const d2r_apple_hud_item *item = &p->hud.items[i];
+        if (item->id == D2R_APPLE_HUD_STICK || item->shape != D2R_APPLE_SHAPE_ROUND) continue;
+        int r = item->rect.w / 2 + RIM, dx = x - (item->rect.x + item->rect.w / 2),
+            dy = y - (item->rect.y + item->rect.h / 2);
+        near = dx * dx + dy * dy <= r * r;
+    }
+    if (!near) return 0;
+    int gx = 0, gy = 0;
+    if (!d2r_apple_play_to_game(p, x, y, &gx, &gy)) return 1; /* beside the picture: nothing there anyway */
+    return gy < field_h(p) - BAR && game_button_at(p, gx, gy, 2) < 0;
+}
 
 /* ---- output: keys ---------------------------------------------------------- */
 
@@ -1022,6 +1054,7 @@ static void key_down(d2r_apple_play *p, int action) {
     set_alt(p, 0);
     send(p, (d2r_apple_action)action, 1);
     p->key_at[action] = p->now ? p->now : 1;
+    if (action == D2R_APPLE_ESCAPE) p->esc_at = p->key_at[action];
     p->key_held[action] = 1;
 }
 static void key_up(d2r_apple_play *p, int action) {
@@ -1178,9 +1211,13 @@ static void world_want(d2r_apple_play *p, want *w) {
     }
     /* Hands off: rest the game's own cursor on what the context key would
      * act on, so the game lights it up and names it as it does under a
-     * mouse. Not while a controller steers the cursor. */
+     * mouse. Not while a controller steers the cursor. Nor just after Esc:
+     * the game's menu opens on Return to Game, but takes the entry a moving
+     * cursor crosses, and the look that shows the menu comes a frame or two
+     * after the key. A cursor that followed a townsperson through those
+     * frames left the menu on Save and Exit Game (in the lab, 2026-12-08). */
     const d2r_game_unit *near = p->ctx_role ? d2r_game_find(&p->snap, p->ctx_type, p->ctx_id) : NULL;
-    if (near && !(p->aim_at && p->now - p->aim_at < AIM_MS)) {
+    if (near && !(p->aim_at && p->now - p->aim_at < AIM_MS) && !(p->esc_at && p->now - p->esc_at < ESC_MS)) {
         d2r_game_unit_aim(near, &w->x, &w->y);
         if (on_field(p, w->x, w->y)) w->has_point = 1;
     }
@@ -1390,6 +1427,13 @@ static void picture_begin(d2r_apple_play *p, int gx, int gy) {
     default: p->gesture = G_DIRECT; p->pic_owed = 1; break;
     }
 }
+/* An item was put down here, so the cursor rests on it and the game shows
+ * what it is: the same as after a tap that read it, and the next tap on it
+ * lifts it. (A tap that only read it again looked like a tap that failed.) */
+static void rests_on_it(d2r_apple_play *p, int gx, int gy) {
+    p->read_at = p->now ? p->now : 1;
+    p->read_x = gx; p->read_y = gy;
+}
 static void picture_end(d2r_apple_play *p, int cancelled) {
     switch (p->gesture) {
     case G_DOWN:
@@ -1401,7 +1445,10 @@ static void picture_end(d2r_apple_play *p, int cancelled) {
         break;
     case G_DRAG:
         /* Put it down where the finger left; a cancelled drag keeps it in hand. */
-        if (!cancelled) click(p, p->pic_x, p->pic_y, 0);
+        if (!cancelled) {
+            click(p, p->pic_x, p->pic_y, 0);
+            rests_on_it(p, p->pic_x, p->pic_y);
+        }
         break;
     case G_HOVER:
         if (!cancelled && p->mode == D2R_APPLE_PLAY_PICKER) click(p, p->pic_x, p->pic_y, 0);
@@ -1440,24 +1487,30 @@ static void picture_tap(d2r_apple_play *p, int gx, int gy) {
     picture_begin(p, gx, gy);
     picture_end(p, 0);
 }
+/* What a finger does from now on. `came` keeps it: the screen may change under
+ * a finger that is still down, and that takes its role away (drop_everything). */
+static void take(d2r_apple_play_finger *t, int role) {
+    t->role = t->came = (uint8_t)role;
+}
 static void touch_begin(d2r_apple_play *p, d2r_apple_play_finger *t) {
-    t->role = ROLE_DEAD;
+    take(t, ROLE_DEAD);
     if (!p->attached) return;
     int gx = 0, gy = 0, on_picture = d2r_apple_play_to_game(p, t->x, t->y, &gx, &gy);
     if (p->hud.shown) {
         int over = p->hud.layout.mode == D2R_APPLE_LAYOUT_OVER;
         int id = hit_item(p, t->x, t->y);
         if (id) {
-            t->role = ROLE_ITEM; t->item = (uint8_t)id;
+            take(t, ROLE_ITEM); t->item = (uint8_t)id;
             item_down(p, id);
             return;
         }
         if (over) p->page = 0; /* a touch anywhere else folds the fly-out away */
+        if (beside_a_key(p, t->x, t->y)) { take(t, ROLE_GAP); return; }
         if (p->mode == D2R_APPLE_PLAY_WORLD && !p->stick_held && in_rect(p->stick_zone, t->x, t->y, 0)) {
             /* The stick comes to the thumb, wherever in its part of the screen
              * that lands: nothing moves until the thumb does. Where that is on
              * the picture, a thumb that never moves was a tap there. */
-            t->role = ROLE_STICK;
+            take(t, ROLE_STICK);
             p->stick_held = 1;
             p->stick_moved = 0;
             p->stick_tap = over && on_picture;
@@ -1469,12 +1522,12 @@ static void touch_begin(d2r_apple_play *p, d2r_apple_play_finger *t) {
     if (!on_picture) return;
     if (p->gesture != G_NONE) {
         /* A second finger on the picture: the right button where the first points. */
-        if (p->gesture == G_DIRECT) { t->role = ROLE_SECOND; p->pic_right = 1; }
+        if (p->gesture == G_DIRECT) { take(t, ROLE_SECOND); p->pic_right = 1; }
         return;
     }
     int key = hot_spot(p, gx, gy);
-    if (key >= 0) { key_down(p, key); key_up(p, key); return; }
-    t->role = ROLE_PICTURE;
+    if (key >= 0) { take(t, ROLE_HOT); key_down(p, key); key_up(p, key); return; }
+    take(t, ROLE_PICTURE);
     picture_begin(p, gx, gy);
 }
 static void touch_move(d2r_apple_play *p, d2r_apple_play_finger *t) {
@@ -1508,6 +1561,27 @@ static void touch_end(d2r_apple_play *p, d2r_apple_play_finger *t, int cancelled
     else if (t->role == ROLE_SECOND) p->pic_right = 0;
     t->active = 0;
 }
+const char *d2r_apple_play_finger_on(const d2r_apple_play *p, int64_t finger,
+                                     const d2r_apple_play_finger **seen) {
+    const d2r_apple_play_finger *t = NULL;
+    for (int i = 0; i < D2R_APPLE_PLAY_TOUCHES; ++i) {
+        const d2r_apple_play_finger *at = &p->touches[i];
+        if (at->id != finger || at->came == ROLE_NONE) continue;
+        if (!t || at->active || (!t->active && at->t0 > t->t0)) t = at;
+        if (at->active) break;
+    }
+    if (seen) *seen = t;
+    if (!t) return NULL;
+    switch (t->came) {
+    case ROLE_ITEM: return d2r_apple_hud_name(t->item);
+    case ROLE_STICK: return "stick";
+    case ROLE_PICTURE: return "picture";
+    case ROLE_SECOND: return "second";
+    case ROLE_HOT: return "belt";
+    case ROLE_GAP: return "gap";
+    default: return "none";
+    }
+}
 void d2r_apple_play_touch(d2r_apple_play *p, int64_t finger, int phase, int x, int y, uint64_t now) {
     follow_cancel(p);
     p->now = now;
@@ -1531,6 +1605,8 @@ void d2r_apple_play_touch(d2r_apple_play *p, int64_t finger, int phase, int x, i
         t->x = x; t->y = y;
         int dx = x - t->x0, dy = y - t->y0;
         if (dx > SLOP || dx < -SLOP || dy > SLOP || dy < -SLOP) t->moved = 1;
+        if (dx > -4096 && dx < 4096 && dy > -4096 && dy < 4096 && dx * dx + dy * dy > t->reach2)
+            t->reach2 = dx * dx + dy * dy;
         touch_move(p, t);
     } else {
         if (phase == -1) {
@@ -1655,15 +1731,18 @@ static void drop_everything(d2r_apple_play *p) {
 }
 static void set_mode(d2r_apple_play *p, int mode) {
     if (mode == p->mode) return;
-    int was = p->mode;
     p->mode = mode;
     /* What a finger was doing belonged to the screen that is gone. */
     drop_everything(p);
     p->page = 0;
     /* Zoom is a choice that stays; which of two halves is not. */
     if (p->zoom > 1) p->zoom = 1;
+    /* A keyboard belongs to the screen it came up on: the one the chat line
+     * brought, and one opened by hand as well. Left up after a new hero was
+     * named, it covered the lower part of the game that followed and kept the
+     * picture pushed up (seen on a phone, 2026-12-08). */
     if (mode == D2R_APPLE_PLAY_TEXT) set_keyboard(p, 1, 1);
-    else if (was == D2R_APPLE_PLAY_TEXT && p->keyboard_auto) set_keyboard(p, 0, 0);
+    else if (p->keyboard) set_keyboard(p, 0, 0);
 }
 void d2r_apple_play_snapshot(d2r_apple_play *p, const d2r_game_snapshot *snapshot) {
     follow_cancel(p);
@@ -1728,6 +1807,7 @@ static void panel_tick(d2r_apple_play *p) {
             /* Empty space, or the item the cursor already rests on (the last
              * tap read it, however long ago): this one lifts it. */
             click(p, p->tap_x, p->tap_y, 0);
+            if (fresh && p->snap.cursor_item) rests_on_it(p, p->tap_x, p->tap_y); /* put down */
         } else {
             p->read_at = p->now ? p->now : 1; /* the first only reads it */
             p->read_x = p->tap_x; p->read_y = p->tap_y;

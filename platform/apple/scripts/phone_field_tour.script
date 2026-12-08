@@ -1,0 +1,243 @@
+# phone_field_tour.script -- the touch controls in play, by script, written
+# for a run on a phone that is opened out and held on its side (a window of
+# 951 x 669 points). apple_script.c has the commands.
+#
+# It plays one particular hero: the checks' own level 1 barbarian, whose game
+# always starts on the same spot of the same map. Give the run a set of saved
+# games of its own that holds only him (docs/platform/apple.md, "--saves"), so
+# that nobody's own hero is listed, let alone played. The script checks the
+# window and the spot before it does anything in the game and stops if either
+# is not what it expects; every later stage does the same.
+#
+# In the camp: the inventory (a tap that only reads an item, a second that
+# lifts it, a tap that puts it down, a drag back), a scroll dropped on the
+# ground and taken again with the pick-up key, a touch between the keys. Then
+# out into the Blood Moor: a cast key and the main button held on whoever is
+# there, the pick-up key on what they drop, a drink from the belt, a long
+# press on the Town Portal scroll, the map, and Save and Exit Game from the
+# game menu. The fight is a real one: the hero can lose it.
+#
+# On a phone: copy it into the app's documents as Logs/phone_field_tour.script
+# and start the app with
+#     --saves lab --script Logs/phone_field_tour.script --trace --snap-layouts
+# The Linux playhost runs it as it is at D2R_WINDOW=951x669; add a last line
+# `quit` there.
+
+until looks 250 240000
+until mode front 5000
+stop-if-failed
+# The trademark screen takes the first tap for itself on a phone.
+tap 60 60
+wait 3000
+until mode front 5000
+until window 951 669 1000
+stop-if-failed
+shot f01-title
+# Single Player, the only hero of this set, OK (the front end is 800 x 600)
+tap 400 307
+until looks 150 60000
+wait 1500
+until mode front 5000
+stop-if-failed
+shot f02-heroes
+tap 170 130
+wait 700
+tap 690 555
+until mode world 45000
+stop-if-failed
+until looks 60 60000
+wait 2500
+# This hero and no other: where his game begins.
+until level 1 2000
+until herox 3993 2000
+until heroy 5228 2000
+stop-if-failed
+log world
+hud world
+shot f03-world
+
+# --- the inventory: read, lift, put down, drag
+press items tap
+until mode panel 8000
+stop-if-failed
+wait 1200
+# A tap on an item only reads it: the game shows what it is.
+tap 612 327
+until reads 1 3000
+stop-if-failed
+wait 700
+log read
+shot f04-read
+# The second tap lifts it, and a tap on the empty cell beside it puts it down.
+tap 612 327
+until carry 1 5000
+stop-if-failed
+wait 400
+tap 583 327
+until carry 0 5000
+until reads 1 3000
+stop-if-failed
+wait 600
+log put-down
+shot f05-put-down
+# Dragged back: a finger down on it, across, and up over the cell it came from.
+game 3 down 583 327
+wait 150
+game 3 move 590 327
+wait 60
+game 3 move 600 327
+wait 60
+game 3 move 612 327
+wait 250
+log dragging
+game 3 up 612 327
+until carry 0 5000
+until reads 1 3000
+stop-if-failed
+wait 600
+log dragged
+shot f06-dragged
+
+# --- loot: the scroll on the ground, the labels, the pick-up key
+# The cursor rests on the scroll, so this tap lifts it.
+tap 612 327
+until carry 1 5000
+stop-if-failed
+press close tap
+until mode world 8000
+stop-if-failed
+wait 500
+tap 250 300
+until carry 0 5000
+until items 1 5000
+stop-if-failed
+wait 600
+log dropped
+stick 1 0
+wait 1200
+stick 0 0
+wait 900
+log walked-off
+shot f07-walked-off
+stick -1 0
+try ctx pickup 4000
+stick 0 0
+until ctx pickup 4000
+stop-if-failed
+wait 500
+log at-loot
+hud at-loot
+shot f08-at-loot
+press pickup tap
+until items 0 6000
+stop-if-failed
+wait 300
+# For a second the key is still there, dim, where the thumb was; then it goes.
+hud just-picked
+shot f09-just-picked
+wait 1400
+hud later
+
+# --- between the keys: a finger 10 pt above F3's rim, and one in the hole
+# between F2, F3 and the main button, do nothing. `miss` fails if either
+# lands on a key or on the picture, where it would send the hero walking.
+log before-gap
+miss cast3 0 -38
+wait 300
+miss cast2 35 12
+wait 500
+stop-if-failed
+log after-gap
+
+# --- out of the camp, by place and not by the clock
+walk 4068 5223 20000
+walk 4068 5245 12000
+walk 4124 5245 15000
+until level 2 5000
+stop-if-failed
+log moor
+# Somebody to fight: along the path, then to either side of it.
+# Near enough to be in the picture: the keys act on whom the player sees.
+stick 1 0.5
+try near 12 9000
+stick -1 0.5
+try near 12 5000
+stick 1 -0.5
+try near 12 9000
+stick -1 -0.5
+try near 12 5000
+stick 0 0
+until near 16 3000
+stop-if-failed
+wait 300
+log sighted
+units sighted
+shot f10-sighted
+# A cast key: its hotkey, then the right button on that monster.
+press cast1 down
+wait 500
+log casting
+press cast1 up
+wait 400
+# The main button, held: the left button on the nearest, and on the next.
+press attack down
+wait 1500
+log fighting
+shot f11-fighting
+try enemies 0 12000
+press attack up
+wait 600
+log fought
+# What they dropped, if anything: the pick-up key is only there with loot.
+maybe press pickup tap
+wait 1500
+log looted
+# A drink from the belt.
+press potion1 tap
+wait 900
+log drank
+shot f12-drank
+
+# --- a long press uses an item: the Town Portal scroll
+press items tap
+until mode panel 8000
+stop-if-failed
+wait 900
+game 5 down 612 356
+wait 800
+log long-press
+game 5 up 612 356
+# The scroll is read and gone, and a portal stands by the hero.
+until reads 0 4000
+stop-if-failed
+wait 1200
+log used
+units used
+shot f13-used
+press close tap
+until mode world 8000
+stop-if-failed
+wait 600
+
+# --- the map, on and off
+press map tap
+wait 900
+log map
+shot f14-map
+press map tap
+wait 600
+
+# --- the game menu opens on Return to Game; one Up is Save and Exit Game
+press menu tap
+until mode menu 8000
+stop-if-failed
+wait 1000
+shot f15-menu
+press up tap
+wait 700
+shot f16-save-and-exit
+press select tap
+until mode front 60000
+wait 3000
+log done
+shot f17-title-again

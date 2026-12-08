@@ -20,9 +20,11 @@
 # Documents/Logs/shots. The Linux playhost runs it as it is; add a last line
 # `quit` there, or the host idles at the main menu until its timeout.
 #
-# A control pressed by name here does not pass through the touch screen: the
-# tour shows what the layer does with the game and where its controls are on
-# that screen, not that a finger reaches them.
+# `press` puts a finger on the middle of a control where it is on that
+# screen and `tap` one on a game pixel, both as SDL's touch events, the way a
+# person's finger travels once the system has delivered it. So the tour shows
+# that a touch at each control's place does what the control is for; what it
+# leaves out is the touch screen itself and a thumb's aim.
 
 until looks 250 240000
 until mode front 5000
@@ -62,7 +64,7 @@ stop-if-failed
 wait 400
 log near-npc
 shot 04-near-npc
-control attack tap
+press attack tap
 until mode menu 8000
 stop-if-failed
 until looks 15
@@ -70,7 +72,7 @@ wait 600
 log npc-menu
 hud npc-menu
 shot 05-npc-menu
-control back tap
+press back tap
 until mode world 8000
 stop-if-failed
 wait 800
@@ -87,56 +89,56 @@ wait 800
 log walked
 
 # The More list and the second row of cast keys.
-control more tap
+press more tap
 wait 900
 hud more
 shot 07-more
-control more tap
+press more tap
 wait 500
-control casts tap
+press casts tap
 wait 900
 hud casts
 shot 08-casts
-control casts tap
+press casts tap
 wait 500
 
 # The inventory and the character sheet.
-control items tap
+press items tap
 until mode panel 8000
 stop-if-failed
 wait 1500
 log items
 hud items
 shot 09-items
-control close tap
+press close tap
 until mode world 8000
 stop-if-failed
 wait 600
-control more tap
+press more tap
 wait 500
-control hero tap
+press hero tap
 until mode panel 8000
 stop-if-failed
 wait 1500
 log hero
 hud hero
 shot 10-hero
-control close tap
+press close tap
 until mode world 8000
 stop-if-failed
 wait 1400
 
 # The game menu. It opens on Return to Game; one Up is Save and Exit Game.
-control menu tap
+press menu tap
 until mode menu 8000
 stop-if-failed
 wait 1000
 hud menu
 shot 11-menu
-control up tap
+press up tap
 wait 700
 shot 12-save-and-exit
-control select tap
+press select tap
 until mode front 60000
 wait 3000
 log done
