@@ -62,21 +62,26 @@ The game's current directory is the GameData folder (`C:\` to the game).
   time back, and only when the file's own content is the retail build
   (checked by SHA-256); it says so in its log. Without `--battlenet` the
   launch never touches the file.
-- **The CD keys**, as two files the game reads with its own decoder
+- **The CD keys**, where the retail installer keeps them: inside the game's
+  archives, read by the game's own decoder
   (`docs/reversing/CDKEY_FILES.md`):
-  - Diablo II (classic, 16 characters): `font\font.gid`, or else
-    `data\global\sfx\cursor\wavindx.wav`;
-  - Lord of Destruction (expansion, 26 characters):
-    `data\global\chars\am\cof\amblxbow.cof`.
+  - Diablo II (classic, 16 characters): `d2sfx.mpq` →
+    `data\global\sfx\cursor\wavindx.wav`
+  - the owner name the installer asks for: `d2sfx.mpq` →
+    `data\global\sfx\cursor\curindx.wav`
+  - Lord of Destruction (expansion, 26 characters): `d2char.mpq` →
+    `data\global\chars\am\cof\amblxbow.cof`
 
   The files are in the game's own encoded format, not plain text.
 
 ## CD keys — status
 
-Not yet installed or verified in this tree. The codec and installer are the
-`w95-cdkey` lane; it must show the game's own decoder reading the tool's
-files back to the key before any key is written into a game folder. Keys are
-never passed on a command line, logged, or committed.
+The codec is done and proved: the installer's encoder is byte-identical to
+the game's own encoder (run under the Unicorn development tool), and the
+recompiled game's decoder agrees. Writing the files into the archives the
+way the retail installer does is the `w95-keympq` lane. No key has been
+installed yet. Keys are never passed on a command line, logged, or
+committed.
 
 ## Verified so far (2026-12-08)
 

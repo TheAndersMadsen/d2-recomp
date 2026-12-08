@@ -58,11 +58,34 @@ may be written elsewhere under `build/` — see `AGENTS.md`).
 
 ## Roster
 
-- **w95-cdkey** — RUNNING (2026-12-08 root launch): the CD-key file codec.
-  Exact format from the code, an encode/decode pair, an installer tool, and
-  proof that the game's own decoder (`0x5232b0` chain) reads the tool's
-  files back to the key — run against the original x86 under Unicorn and
-  against the lifted C. Offline; no network.
+- **w95-cdkey** — LANDED (2026-12-08; `docs/fleet/status/w95-cdkey.md`,
+  folded in `9fff651e`): the codec equals the game's own code byte for byte
+  (the retail encoder `0x523060` under Unicorn matches `cdkey.encode` on 26
+  payloads; the validator, the table, the IDEA schedules and the hash
+  contexts of `0x522c30` are equal; the recompiled game's functions agree).
+  The file is the encoder's output verbatim — `k` blocks of 64 bytes, then
+  the 8-byte trailer. The key alphabet is 24 characters,
+  `246789BCDEFGHJKMNPRTVWXZ`. The installer writes the two key files
+  (mode 0600), optionally the owner file; never prints a key.
+  Root re-ran: `cdkey_test` 28 OK with the x86 oracle, the oracle itself
+  0 failed; registered in `make test`.
+- **Where retail keeps the keys (root, 2026-12-08).** The lane found that
+  the game's loader reads loose key files only with the game's `DIRECT`
+  setting on and could not tell how retail meets that. Community
+  documentation long names the place: **the retail installer writes the key
+  files into the game's archives** — classic key
+  `d2sfx.mpq!data\global\sfx\cursor\wavindx.wav`, owner name
+  `d2sfx.mpq!data\global\sfx\cursor\curindx.wav`, expansion key
+  `d2char.mpq!data\global\chars\am\cof\amblxbow.cof` — exactly the loader's
+  search order after its Warcraft-III-style first candidates. So no
+  `D2.ini`, no `DIRECT`.
+- **w95-keympq** — RUNNING (2026-12-08 root launch): an MPQ writer that
+  appends a named file to a copy of an archive (and `strip`, its exact
+  inverse), read back by both the Python and the C reader; the recompiled
+  game's loader returns the keys from the archives in an offline boot with
+  no loose files and no `D2.ini`; the installer does it the retail way
+  (copy-on-write, a receipt with no key material, `uninstall`).
+  Brief: `build/bnet/briefs/w95-keympq.md`.
 - **w95-bncs** — LANDED (2026-12-08; `docs/fleet/status/w95-bncs.md`):
   first live contact. Three live runs (6 of 8 connections), all the same
   shape: gateway by time zone, BNCS connect, `SID_AUTH_INFO`, `SID_PING`
