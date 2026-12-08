@@ -682,6 +682,19 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
     d2r_shim_set_command_line(arena, cmdline);
     d2r_shim_set_module_path("C:\\Game.exe");
     d2r_file_set_root(cfg->game_root);
+    /* The game's temp folder is C:\Temp\ to it (GetTempPathA's fixed answer),
+     * so it is the "Temp" folder of the game folder here. Windows always has
+     * a temp directory and the game writes into it (Battle.net extracts its
+     * version module there); make sure it exists, as the Windows install
+     * does. */
+    {
+        char temp_dir[1100];
+        int t = snprintf(temp_dir, sizeof temp_dir, "%s/Temp", cfg->game_root);
+        if (t > 0 && (size_t)t < sizeof temp_dir &&
+            mkdir(temp_dir, 0700) != 0 && errno != EEXIST)
+            fprintf(stderr, "d2r-launch: cannot create the game's temp folder %s (errno %d); "
+                            "the game will fail to write temp files\n", temp_dir, errno);
+    }
 
     /* The player's own options first, then what this host decides. */
     g_reg_file[0] = '\0';
