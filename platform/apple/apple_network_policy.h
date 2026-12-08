@@ -40,8 +40,12 @@ int d2r_apple_network_policy_apply(const d2r_apple_network_policy *policy);
  * Which CD keys the game will find in the game folder `root` (the folder it
  * sees as its working directory): sets *classic and *expansion to 1 when a
  * Diablo II (16-character) respectively Lord of Destruction (26-character)
- * key file is readable there. Returns 1 only when both are present. Reads
- * nothing from the files; it only checks that they exist.
+ * key is there — first where the retail installer keeps them, inside
+ * `d2sfx.mpq` (`data\global\sfx\cursor\wavindx.wav`) and `d2char.mpq`
+ * (`data\global\chars\am\cof\amblxbow.cof`), then as a loose file under the
+ * game's later candidate names. Returns 1 only when both are present.
+ * Reads no key material: it only asks the archives whether they hold the
+ * names, and whether the files exist.
  */
 int d2r_apple_battlenet_keys_present(const char *root, int *classic, int *expansion);
 

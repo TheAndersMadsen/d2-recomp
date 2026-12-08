@@ -103,6 +103,46 @@ static void key_files_test(const char *scratch) {
     (void)rmdir(dir);
 }
 
+/* The retail place first: the keys inside d2sfx.mpq and d2char.mpq (built
+ * by tests/w95/mpq_fixture.py). */
+static void archive_key_test(const char *fixture) {
+    char dir[2048];
+    int classic = 0, expansion = 0;
+    snprintf(dir, sizeof dir, "%s/with-keys", fixture);
+    CHECK(d2r_apple_battlenet_keys_present(dir, &classic, &expansion) == 1);
+    CHECK(classic == 1 && expansion == 1);
+    snprintf(dir, sizeof dir, "%s/classic-only", fixture);
+    CHECK(d2r_apple_battlenet_keys_present(dir, &classic, &expansion) == 0);
+    CHECK(classic == 1 && expansion == 0);
+    snprintf(dir, sizeof dir, "%s/no-keys", fixture);
+    CHECK(d2r_apple_battlenet_keys_present(dir, &classic, &expansion) == 0);
+    CHECK(classic == 0 && expansion == 0);
+    snprintf(dir, sizeof dir, "%s/not-an-archive", fixture);
+    CHECK(d2r_apple_battlenet_keys_present(dir, &classic, &expansion) == 0);
+    CHECK(classic == 0 && expansion == 0);
+    /* A loose expansion file completes the classic-only folder. */
+    CHECK(put_file(dir, "data/global/chars/am/cof/amblxbow.cof") == 0);
+    CHECK(d2r_apple_battlenet_keys_present(dir, &classic, &expansion) == 0);
+    CHECK(classic == 0 && expansion == 1);
+    snprintf(dir, sizeof dir, "%s/classic-only", fixture);
+    CHECK(put_file(dir, "data/global/chars/am/cof/amblxbow.cof") == 0);
+    CHECK(d2r_apple_battlenet_keys_present(dir, &classic, &expansion) == 1);
+    /* Tidy the two files this made (the fixtures themselves stay). */
+    static const char *const leaves[] = {
+        "data/global/chars/am/cof/amblxbow.cof", "data/global/chars/am/cof",
+        "data/global/chars/am", "data/global/chars", "data/global", "data", NULL};
+    static const char *const folders[] = {"classic-only", "not-an-archive", NULL};
+    for (int f = 0; folders[f]; ++f) {
+        int n = snprintf(dir, sizeof dir, "%s/%s", fixture, folders[f]);
+        if (n <= 0 || (size_t)n >= sizeof dir) continue;
+        for (int i = 0; leaves[i]; ++i) {
+            char p[sizeof dir + 128];
+            snprintf(p, sizeof p, "%s/%s", dir, leaves[i]);
+            (void)remove_tree(p);
+        }
+    }
+}
+
 int main(int argc, char **argv) {
     static const unsigned char loopback[4] = {127, 0, 0, 1};
     static const unsigned char outside[4] = {1, 2, 3, 4};
@@ -152,12 +192,16 @@ int main(int argc, char **argv) {
     /* The key files the game looks for. */
     key_files_test(argc > 1 ? argv[1] : (getenv("TMPDIR") && getenv("TMPDIR")[0]
                                          ? getenv("TMPDIR") : "/tmp"));
+    /* The same through the archives the retail installer writes into
+     * (argv[2]: the folder tests/w95/mpq_fixture.py built). */
+    if (argc > 2) archive_key_test(argv[2]);
 
     if (failures) {
         fprintf(stderr, "network_policy_test: %d failed\n", failures);
         return 1;
     }
     puts("network_policy_test: offline unless opted in; opt-in opens 0.0.0.0/0; "
-         "CD-key files found in both places the game looks; no socket opened");
+         "CD-key files found inside d2sfx.mpq/d2char.mpq and in both loose places "
+         "the game looks; no socket opened");
     return 0;
 }

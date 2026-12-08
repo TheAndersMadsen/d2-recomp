@@ -418,20 +418,26 @@ test-winsock-sanitize: | $(BUILD_DIR)
 .PHONY: test-network-policy test-network-policy-sanitize
 NETWORK_POLICY_TEST_SRC := tests/w95/network_policy_test.c \
                            platform/apple/apple_network_policy.c \
-                           runtime/src/winsock_adapters.c $(SOCKET_TEST_CORE)
+                           runtime/src/winsock_adapters.c $(SOCKET_TEST_CORE) \
+                           runtime/src/mpq.c
+NETWORK_POLICY_LIBS := -pthread -lm -lz -lbz2
 $(BUILD_DIR)/network_policy_test: $(NETWORK_POLICY_TEST_SRC) $(WINSHIM_SEMANTICS_HDRS) | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Werror -fno-strict-aliasing -Iruntime/include -Iplatform/apple \
-		-o $@ $(NETWORK_POLICY_TEST_SRC) -pthread -lm
+		-o $@ $(NETWORK_POLICY_TEST_SRC) $(NETWORK_POLICY_LIBS)
 
+# The key check looks inside archives: tests/w95/mpq_fixture.py builds
+# synthetic ones under the build directory first.
 test-network-policy: $(BUILD_DIR)/network_policy_test
-	$(BUILD_DIR)/network_policy_test $(BUILD_DIR)
+	$(PYTHON) tests/w95/mpq_fixture.py $(BUILD_DIR)/network-policy-fixture
+	$(BUILD_DIR)/network_policy_test $(BUILD_DIR) $(BUILD_DIR)/network-policy-fixture
 
 test-network-policy-sanitize: | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $(SANITIZE_FLAGS) -Werror -fno-strict-aliasing \
 		-fno-omit-frame-pointer -Iruntime/include -Iplatform/apple \
-		-o $(BUILD_DIR)/network_policy_test_san $(NETWORK_POLICY_TEST_SRC) -pthread -lm
+		-o $(BUILD_DIR)/network_policy_test_san $(NETWORK_POLICY_TEST_SRC) $(NETWORK_POLICY_LIBS)
+	$(PYTHON) tests/w95/mpq_fixture.py $(BUILD_DIR)/network-policy-fixture-san
 	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
-		$(BUILD_DIR)/network_policy_test_san $(BUILD_DIR)
+		$(BUILD_DIR)/network_policy_test_san $(BUILD_DIR) $(BUILD_DIR)/network-policy-fixture-san
 
 ## Wave-95 retail time stamp (docs/platform/BATTLENET.md): the host gives
 ## Game.exe the patcher's last-write time only when its bytes are the retail

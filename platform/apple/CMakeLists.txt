@@ -399,7 +399,9 @@ if(D2R_APPLE_BUILD_PRIMARY_HOST)
         "${D2R_ROOT}/runtime/src/win32_114d_adapters.c")
     d2r_c11(d2rgame_primary_host)
     target_include_directories(d2rgame_primary_host PUBLIC "${D2R_ROOT}/platform/host")
-    target_link_libraries(d2rgame_primary_host PUBLIC d2rapple_session)
+    # The host's Battle.net key check (apple_network_policy.c) asks the MPQ
+    # reader whether d2sfx.mpq / d2char.mpq hold the key names.
+    target_link_libraries(d2rgame_primary_host PUBLIC d2rapple_session d2rmpq)
     add_library(d2rapple_primary_host STATIC "${D2R_APPLE_DIR}/apple_primary_host.c")
     d2r_c11(d2rapple_primary_host)
     target_link_libraries(d2rapple_primary_host PUBLIC d2rgame_primary_host d2rapple_resources)
