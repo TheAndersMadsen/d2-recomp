@@ -28,6 +28,44 @@ Track kept alive: mine OpenD2 + opendiablo2-go for file-format knowledge
 (DC6/DCC/DT1/DS1, MPQ) and, if a recompiled module proves intractable (candidates:
 D2Net), reimplement that module natively behind the same exported ABI.
 
+## 2a. Decision ADR-004 (owner, 2026-12-08): Blizzard's Battle.net version module is translated, not emulated
+
+When the game logs on to Battle.net, the server sends `CheckRevision.mpq`,
+which holds `CheckRevision.dll`: Blizzard's own signed 32-bit module whose
+`CheckRevision` export computes the version hash the client reports. The
+game checks the signature, loads the module and calls it. To work as the
+retail client does, this project runs that module too. Options weighed and
+the choice:
+
+| Option | Summary | Verdict |
+|---|---|---|
+| **A. Translate it ahead of time with the game's pipeline** | The module is lifted to C11 and built as a second translated image, exactly like `Game.exe`; Blizzard's logic runs natively | **Chosen by the owner.** MIT-clean, runs on iOS; probe: 99.97 % of it lifts and compiles unchanged |
+| B. Emulate it | Unicorn in the app | Rejected: GPL-2, JIT-only (no iOS) |
+| C. Reimplement the check | Our own code for the version hash | Rejected: the owner's requirement is "work as intended"; it also breaks when Blizzard changes the algorithm |
+
+Binding conditions:
+
+1. **Only a translated module runs.** The runtime loads the downloaded
+   module only when its bytes hash to a build that was translated. Anything
+   else fails the game's `LoadLibrary` as today, and the host says why.
+   Untranslated bytes are never executed — the project's principle is
+   unchanged.
+2. **The signature is verified for real.** Before the module is loaded, the
+   runtime verifies Blizzard's Authenticode signature with a real verifier —
+   for the game's own check (`0x516de1`) and for the module's imports. There
+   is no "trust on hash" shortcut for the signature itself.
+3. **Provenance as for the game.** The translated module derives from
+   Blizzard's code: it is built from the player's own downloaded copy and
+   stays under `build/` or `priv/`; nothing derived from it is committed.
+4. **Off by default.** It runs only under the host's `--battlenet` opt-in.
+5. **Proved, not assumed.** The translated module is compared with the
+   original x86 under Unicorn (a development tool), and end to end by the
+   server's answer to the logon.
+
+When Blizzard changes the module's code (its link date has been
+2020-02-25 while the wrapper was rebuilt in 2026), it is translated again.
+Facts and evidence: `docs/fleet/FLEET_WAVE95.md`.
+
 ## 3. Target and module disposition
 
 Target version: **1.14d Lord of Destruction** — the version the project owner

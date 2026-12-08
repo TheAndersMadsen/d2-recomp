@@ -206,12 +206,18 @@ started on. 1.14d is the target, and everything dated December refers to it.
 - Structured exception handling. It is not implemented: a fault inside one of the game's own
   `__try` blocks would not reach its handler.
 - Multiplayer in the Apple app. It is not wired in.
+- Battle.net. In scope since 2026-12-08, by the owner's decision
+  ([ADR-004](docs/ARCHITECTURE.md)). The host has an off-by-default
+  `--battlenet` opt-in, and the game reaches Blizzard's gateway and exchanges
+  its first logon packets with its own, unmodified code. The logon does not
+  work yet: the server's version check is a signed program of Blizzard's that
+  must be translated first. [Guide](docs/platform/BATTLENET.md),
+  [state](docs/fleet/FLEET_WAVE95.md).
 - All five acts, broad save compatibility, complete audio and cinematics, and multiplayer to
   release standard.
 
 ### Out of scope
 
-- Battle.net.
 - Multiplayer with unmodified Windows clients.
 
 The live checkpoint is [RECOMP_STATE.md](RECOMP_STATE.md). The exact list for the Apple app is in
@@ -225,7 +231,7 @@ The live checkpoint is [RECOMP_STATE.md](RECOMP_STATE.md). The exact list for th
 | Game files | Not included. You supply `Game.exe`, `D2.LNG` and nine MPQ archives |
 | Platforms | Linux ARM64 (reference host) · iOS simulator and iPhone (experimental) · macOS (builds, not launched) · iPadOS (not run) |
 | Minimum OS | iOS 16 · macOS 13 (deployment targets) |
-| Multiplayer | TCP/IP between native processes on Linux. Not in the Apple app. No Battle.net |
+| Multiplayer | TCP/IP between native processes on Linux. Not in the Apple app. Battle.net: in progress, not logging on yet (off by default) |
 | Controllers | Mapped. Played by a scripted controller on Linux, no physical one yet |
 | Distribution | Source only. Not on the App Store |
 | License | MIT for the code in this repository ([LICENSE](LICENSE)) |

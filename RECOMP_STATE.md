@@ -1,14 +1,54 @@
 # RECOMP_STATE — current root checkpoint
 
-Updated 2026-12-07 (Wave 94 — REPOINT_114D V1–V8 COMPLETE + native SDL3 playable 1.14d host + P6/P7/P8 closed; `w94-lift100`: 100 % op-level lift coverage, AppleClang build on the Mac, 1.14d running in the iOS 27.1 simulator). Prior investigations remain in Git history at `6e6dad47:RECOMP_STATE.md`, `5dd2c8e9:RECOMP_STATE.md`, and linked lane reports. Historical RUNNING headings are not live ownership locks.
+Updated 2026-12-08 (Wave 95 — Battle.net classic brought into scope by decision ADR-004; see "Wave 95" below. The Wave 94 text that follows is unchanged). Earlier: 2026-12-07 (Wave 94 — REPOINT_114D V1–V8 COMPLETE + native SDL3 playable 1.14d host + P6/P7/P8 closed; `w94-lift100`: 100 % op-level lift coverage, AppleClang build on the Mac, 1.14d running in the iOS 27.1 simulator). Prior investigations remain in Git history at `6e6dad47:RECOMP_STATE.md`, `5dd2c8e9:RECOMP_STATE.md`, and linked lane reports. Historical RUNNING headings are not live ownership locks.
+
+## Wave 95 — Battle.net classic (2026-12-08, in progress)
+
+Roster, facts and evidence: `docs/fleet/FLEET_WAVE95.md`. Decision:
+`docs/ARCHITECTURE.md` §2a (ADR-004). User guide: `docs/platform/BATTLENET.md`.
+Round directory `build/bnet/`.
+
+- **Owner's objective:** Battle.net works as the retail client does — the
+  game's own logic, unmodified — and the player can install their own CD
+  keys the proper way ("the safe way to play battle.net legacy").
+- **Ground truth:** CD keys are files in the game folder
+  (`font\font.gid` or `data\global\sfx\cursor\wavindx.wav`;
+  `data\global\chars\am\cof\amblxbow.cof`), read by the game's own decoder.
+  The live version check is `CheckRevision.mpq` → `CheckRevision.dll`, a
+  289,952-byte Authenticode-signed 32-bit module of Blizzard's (linked
+  2020-02-25) with 90 imports, which the game extracts to `%TEMP%`, trust-
+  checks, loads and calls.
+- **Proven live (w95-bncs, 6 connections):** the client resolves
+  `europe.battle.net` by time zone, connects, sends `SID_AUTH_INFO`, echoes
+  `SID_PING`, receives the reply and the whole download with its own code;
+  then stops at the version check ("Unable To Identify Version").
+- **Root work landed:** `--battlenet` / `--net-log` opt-in (off by default;
+  `platform/apple/apple_network_policy.c`), the missing-key warning, the
+  retail time stamp on `Game.exe` (install tool and, with `--battlenet`, at
+  launch; `apple_retail_time.c`, authored `sha256.c`), and the feasibility
+  probe: the game's pipeline translates the module unchanged (330,668 of
+  330,762 ops; every unit compiles under `-Wall -Wextra -Werror`).
+- **In flight:** w95-cdkey (codec + installer, proof against the game's
+  decoder), w95-modlift (complete the translation, prove it against the
+  original x86). **Next lanes:** a real Authenticode trust check
+  (WINTRUST/CRYPT32 + the module's crypto and version imports), loading the
+  translated module behind `LoadLibraryA`/`GetProcAddress` (hash-gated), the
+  temp folder and staged-time fixes, then the keys and one run to
+  `SID_AUTH_CHECK` and the logon screen.
+- **Not done:** no CD key installed or requested; no `SID_AUTH_CHECK`
+  result; no logon screen; no Battle.net switch in the Apple app.
 
 ## Objective and baseline
 
 - Preserve ADR-001 in `docs/ARCHITECTURE.md`: statically recompile original game
   logic to portable C11; replace platform services behind original ABIs.
 - Product target: Diablo II Lord of Destruction **1.14d**, native macOS arm64 and
-  iOS/iPadOS. Single-player first; TCP/IP milestone remains in scope. Battle.net
-  and unmodified Windows-client multiplayer remain excluded by architecture.
+  iOS/iPadOS. Single-player first; TCP/IP milestone remains in scope.
+  **Battle.net is in scope since 2026-12-08 (owner's decision ADR-004,
+  `docs/ARCHITECTURE.md` §2a):** the server's version check is a signed
+  module of Blizzard's, and it is translated with the game's pipeline and run
+  natively — not emulated, not reimplemented. Unmodified Windows-client
+  multiplayer remains excluded by architecture.
 - **Integrated native boot evidence now includes 1.14d `Game.exe` (`631066c1…`)**
   on ARM64 Linux (m1box, GCC 16.1.1 / Clang 23.1.5 / Python 3.14.10): 371/371
   IAT bound, `V 1.14D` main menu, character creation (`FleetHero`), and live
