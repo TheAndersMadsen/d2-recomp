@@ -29,17 +29,17 @@ may be written elsewhere under `build/` — see `AGENTS.md`).
   with a stream seeded from a fixed 20-byte table (`0x522bc0`: `srand(0x150b)`,
   MSVC `rand`, zero bytes skipped). `0x523060` is an encoder-shaped routine
   with no callers in the PC build (the installer writes these files).
-- The version check is the formula era, not the DLL era. The SID_AUTH_INFO
-  reply handler `0x521220` stores the equation (`0x51e3b0`) and still asks
-  BNFTP for the named file; `0x51e6d0` only calls `LoadLibraryA` +
-  `CheckRevision` when the downloaded file is longer than 4 bytes. The public
-  server catalogue that mirrors Battle.net lists `D2XP_114D` as
-  `ver-IX86-1.mpq` with
-  `A=3845581634 B=880823580 C=1363937103 4 A=A-S B=B-C C=C-A A=A-B`,
-  revision hash `0x43f51a83`, exe info
-  `Game.exe 05/31/16 19:02:24 3618792` — the same byte count as the
-  retail `Game.exe`. So no downloaded x86 code ever runs, and `0x43f51a83`
-  is a free fidelity oracle for the recompiled check.
+- The version check — **corrected the same day; see "Root finding" below.**
+  The reading here, from the code alone, was the formula era: the
+  SID_AUTH_INFO reply handler `0x521220` stores the equation (`0x51e3b0`),
+  still asks BNFTP for the named file, and `0x51e6d0` only calls
+  `LoadLibraryA` + `CheckRevision` when the downloaded file is longer than
+  4 bytes. That last step is the live path: the public server catalogue
+  (which mirrors what a private server sends) lists `ver-IX86-1.mpq` and a
+  long equation, but **Blizzard's live server sends `CheckRevision.mpq`
+  holding a 290 KB signed x86 module** that the game loads and calls. The
+  revision hash `0x43f51a83` for a 3,618,792-byte `Game.exe` remains the
+  public reference value.
 - SID_AUTH_CHECK results (`0x5212d0`): 0 OK; 0x100 old version; 0x101
   unknown version; 0x102 revert; 0x200 invalid cdkey; 0x201 in use; 0x202
   disabled; 0x203 other product.
@@ -153,6 +153,58 @@ codec lane lands; the fold and commits.
   time alone. Lanes: `test-retail-time(-sanitize)`; the install tool's test
   pins the C constants to the Python ones (`test_retail_game_exe_pins_match_the_host`).
   This is what makes a phone copy that lost its times usable for Battle.net.
+
+## Root finding, 2026-12-08 — what the live version check really is
+
+Read from the BNCS lane's `live-01` run (`build/bnet/w95-bncs/live-01/`),
+the retail code, and the server's own bytes (reassembled from the traffic
+log into `build/bnet/root/dl/`; never committed).
+
+- The exchange is the game's own, end to end: `europe.battle.net`
+  (37.244.28.156, picked by time zone), TCP 6112, client `SID_AUTH_INFO`
+  (`IX86`, `D2XP`, version byte 0x0E, local IP 192.168.1.93), server
+  `SID_PING` echoed, server `SID_AUTH_INFO` reply: logon type 0, file
+  **`CheckRevision.mpq`**, equation **`JVT24gAA`** (a packed string, not the
+  long `A=… B=… C=…` form the public catalogue shows). Then a second
+  connection downloads the file (BNFTP record: 42-byte header
+  `[u32 42][u64 size][u64 time][u32 0x01dcd2b8]["CheckRevision.mpq"]`,
+  then 168,704 bytes).
+- **The earlier "formula era" reading was wrong for the live service.**
+  `CheckRevision.mpq` is an MPQ holding **`CheckRevision.dll`, 289,952
+  bytes**, plus `(signature)`. The game (`BnDownload.cpp`, `0x51e6d0` →
+  `0x51e490`) saves the download as `CheckRevision.mpq`, opens it as an
+  archive, extracts `CheckRevision` to `%TEMP%\CheckRevision.dll`, checks
+  with CRYPT32 that it is signed by "Blizzard Entertainment, Inc."
+  (`0x516de1`), then `LoadLibraryA`s it and calls its export
+  `CheckRevision(exe path, version string, &hash, equation, …, exe-info)`.
+- The module: PE32 i386, linked 2020-02-25, image base 0x10000000,
+  Authenticode-signed (blob names Blizzard Entertainment, DigiCert,
+  GlobalSign); sha256 `1851d748…`. It exports `CheckRevision` and imports
+  **90 functions**: CRYPT32 (8: `CryptQueryObject`, `CryptMsgGetParam`,
+  `CertFindCertificateInStore`…), WINTRUST (`WinVerifyTrust`), VERSION
+  (3), ADVAPI32 CryptoAPI hashing (6), USER32 (2), KERNEL32 (70: files,
+  heap, TLS, locale, time, `IsDebuggerPresent`, `MessageBoxW`…). `Game.exe`
+  itself is Authenticode-signed too (6,120 bytes), so the module can verify
+  the game as well.
+- **Why the run stopped:** the game wrote `CheckRevision.mpq`, opened it,
+  and tried to create `C:\Temp\CheckRevision.dll` → error 3, path not found.
+  `GetTempPathA` is answered with a fixed `C:\Temp\`
+  (`runtime/src/import_gap_adapters.c:44`, "bring-up contract") and nothing
+  creates that folder. It then deleted the download and took its own
+  "Disconnect from BNET" path — before `SID_AUTH_CHECK`.
+- **Consequence:** a faithful logon needs (1) a temp folder, (2) a real
+  Authenticode check of the module before anything runs it (the runtime's
+  CRYPT32/WINTRUST shims are unimplemented today), and (3) a way to run
+  Blizzard's 32-bit x86 module with its 90 imports behaving as on Windows.
+  (3) is new to this project, which never executes x86. Facts for that
+  decision: Unicorn 2 is GPL-2 and JIT-based; iOS support there is
+  "wontfix"; a no-JIT interpreter build exists only as an unmerged pull
+  request. `build/bnet/root/dl/` holds the module for offline study.
+- Smaller facts from the same run: the own-hostname lookup answers
+  `127.0.1.1` and the game logs it as "Local IP", but the `SID_AUTH_INFO`
+  packet carries the socket's real address (`getsockname`), so the protocol
+  is not affected; at start-up the game deletes stale `CheckRevision.mpq`
+  and `CheckRevision.dll`.
 - The exe-info string's date: `0x416400` returns a file's last-write
   FILETIME (direct file: `GetFileTime`; MPQ file: the entry's FILETIME). No
   `mm/dd/yy` format string exists in the binary, so the string is assembled

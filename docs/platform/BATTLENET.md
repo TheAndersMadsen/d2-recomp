@@ -88,13 +88,33 @@ never passed on a command line, logged, or committed.
 | The missing-key warning appears without key files and stays quiet with them | `build/bnet/host/run-c.stderr.txt`, `run-d.stderr.txt` |
 | With `--battlenet`, a retail `Game.exe` that lost its time gets it back (content unchanged), the next run is silent, and without the flag the file is not touched | `build/bnet/host/run-e.stderr.txt` (set, time then `2016-05-31 19:02:24.807491200 UTC`), `run-f.stderr.txt`, `run-g.stderr.txt`; `make BUILD_DIR=… test-retail-time test-retail-time-sanitize`; SHA-256 by `runtime/src/sha256_test.c` |
 | The four official gateways accept TCP on port 6112 from this machine | bare connect/close probes, no data sent |
-| The version check needs no downloaded code: LoD 1.14d uses a formula the game interprets; expected revision hash `0x43f51a83` | `docs/fleet/FLEET_WAVE95.md` |
+| The game reaches Blizzard's gateway and exchanges the first logon packets with its own code (the `live-01` probe); the server then sends `CheckRevision.mpq`, a signed 290 KB x86 module the retail game loads — see "What blocks the logon" | `build/bnet/w95-bncs/live-01/entry114d.winsock-events.txt`; `docs/fleet/FLEET_WAVE95.md` "Root finding" |
+
+## What blocks the logon (found 2026-12-08)
+
+With networking on, the game reaches Blizzard's gateway and the two sides
+exchange the first logon packets. Then the server sends **`CheckRevision.mpq`**,
+and inside it is `CheckRevision.dll`: a 290 KB 32-bit Intel program, signed by
+Blizzard. The retail game checks the signature, loads that program and calls
+its `CheckRevision` to compute the version hash it reports. This is
+Blizzard's own version check, and it is where a faithful client has to run
+code that this project has never run: d2-recomp executes no x86.
+
+Also found: the game saves that download and extracts the program into the
+temp folder, which the runtime names `C:\Temp\` but never creates. That is a
+plain gap, fixed on the runtime side.
+
+Running the module faithfully needs three things: the temp folder; a real
+check of Blizzard's signature before anything runs; and a way to execute the
+signed module with the 90 Windows functions it uses (file access, hashing,
+signature and version checks) behaving as they do on Windows. How that is
+done is an architecture decision; `docs/fleet/FLEET_WAVE95.md` records the
+facts and the options.
 
 ## Not verified yet
 
-- The logon exchange itself: connecting, the version check, the key check
-  (SID_AUTH_CHECK), and the account logon screen.
-- That the servers accept this client's version string and keys.
+- The logon beyond the first packets: the version check, the key check
+  (`SID_AUTH_CHECK`), the account logon screen.
 - Anything on macOS or iOS: the Apple app has no Battle.net switch yet.
 
 ## Privacy notes
