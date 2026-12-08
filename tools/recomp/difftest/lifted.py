@@ -216,7 +216,8 @@ def mutate(func: dict, name: str) -> tuple[dict, int]:
 def lift(func: dict, all_entries: set[int],
          mutant: str | None = None, code_reader=None,
          context: dict | None = None, start: int | None = None,
-         members: list[dict] = ()) -> tuple[str, dict]:
+         members: list[dict] = (), binary: str = "Game.exe",
+         image_base: int = 0x400000) -> tuple[str, dict]:
     """Lift one function with pcodelift; returns (instrumented C, info).
     `code_reader(va, n) -> bytes` gives the lifter the image bytes, as the
     production pipeline does (--image): it decides e.g. whether a hole in
@@ -228,14 +229,17 @@ def lift(func: dict, all_entries: set[int],
     exactly as build_game.py emits it (shared-state `switch (at)` prologue +
     one C entry per alt). `start` runs the TU from one of those alt entries
     instead of the function entry; `members` are further bodies lifted into
-    the same TU (chain mode: direct transfers between them stay lifted)."""
+    the same TU (chain mode: direct transfers between them stay lifted).
+
+    `binary` / `image_base` name the image the P-code came from in the
+    emitted TU header (the defaults are Game.exe's)."""
     import pcodelift as pl
     if mutant:
         func, hits = mutate(func, mutant)
     mod = pl.Module()
-    mod.binary = "Game.exe"
+    mod.binary = binary
     mod.language_id = "x86:LE:32:default"
-    mod.image_base = 0x400000
+    mod.image_base = image_base
     mod.code_reader = code_reader
     entry = int(func["entry"])
     funcs = [func] + [m for m in members if int(m["entry"]) != entry]

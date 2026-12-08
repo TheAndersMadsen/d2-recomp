@@ -721,8 +721,8 @@ def main(argv=None):
     try:
         out = args.out.resolve()
         if not any(out.is_relative_to(ROOT/p) for p in
-                   ('build/indirect-targets', 'build/w15-indirect')):
-            raise ValueError('--out must be under build/indirect-targets/ or build/w15-indirect/')
+                   ('build/indirect-targets', 'build/w15-indirect', 'build/bnet')):
+            raise ValueError('--out must be under build/indirect-targets/, build/w15-indirect/, or build/bnet/')
         if args.check_known:
             if args.decode or args.metadata:
                 raise ValueError('--check-known cannot be combined with --decode/--metadata')

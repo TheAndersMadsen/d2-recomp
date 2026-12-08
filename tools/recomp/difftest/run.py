@@ -624,6 +624,40 @@ def append_callee_contracts(path, contracts):
                                 (value or 0) & 0xffffffff))
 
 
+def parse_image_patches(specs: list[str]) -> list[tuple[int, str]]:
+    """--image-patch VA=HEXBYTES (repeatable) -> [(va, hex)]. The bytes are
+    applied to the one image both sides start from (the oracle maps its
+    segments, the harness replays image.bin), so a run can set data a
+    start-up routine would have written — e.g. a CRT's CPU-feature flags
+    before a dispatcher takes its SSE path. Raises ValueError with a
+    CLI-grade message on a bad spec."""
+    patches: list[tuple[int, str]] = []
+    for spec in specs:
+        va_s, sep, hx = spec.partition("=")
+        try:
+            va, data = int(va_s, 0), bytes.fromhex(hx)
+        except ValueError as exc:
+            raise ValueError(f"--image-patch {spec!r}: {exc}") from None
+        if not sep or not 0 <= va <= 0xFFFFFFFF or not data:
+            raise ValueError(f"--image-patch {spec!r}: wants VA=HEXBYTES "
+                             "(at least one byte)")
+        if va + len(data) - 1 > 0xFFFFFFFF:
+            raise ValueError(f"--image-patch {spec!r}: runs past 4 GiB")
+        patches.append((va, data.hex()))
+    return patches
+
+
+def apply_image_patches(image, patches: list[tuple[int, str]]) -> None:
+    """Write the parsed patches into `image` (both sides read it)."""
+    for va, hx in patches:
+        data = bytes.fromhex(hx)
+        first, last = image.find(va), image.find(va + len(data) - 1)
+        if first is None or last is None or first[0] != last[0]:
+            raise ValueError(f"--image-patch {va:#x}={hx}: not inside one "
+                             "segment of the image")
+        image.write(va, data)
+
+
 def parse_stubs(specs: list[str]) -> tuple[dict[int, int], dict[int, str]]:
     """--stub ADDR=RET[=NAME] (repeatable) -> ({addr: ret}, {addr: name}).
     A pinned callee returns RET in EAX (ECX = EDX = 0) on BOTH sides and
@@ -725,7 +759,9 @@ def test_function(job: tuple) -> dict:
             else:
                 c_text, info = lifted.lift(func, set(), args.mutate,
                                            G["image"].read, context=G["ctx"],
-                                           start=start, members=member_funcs)
+                                           start=start, members=member_funcs,
+                                           binary=Path(args.pe).name,
+                                           image_base=G["image"].base)
             if G.get("post_lift"):
                 c_text = G["post_lift"](c_text, entry)
         except Exception as exc:                            # noqa: BLE001
@@ -1219,6 +1255,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--cache-dir", default="build/difftest/cache",
                     help="per-function result cache keyed by the lifted C, "
                     "body and runtime/harness sources ('' disables)")
+    ap.add_argument("--index-dir", default=None,
+                    help="directory for the per-dump function index cache "
+                         "(default: build/difftest/index-<dump>-<hash>.json); "
+                         "a second image's sweep keeps its files together")
+    ap.add_argument("--context-cache", default="build/difftest/context-cache",
+                    help="directory of the whole-module context cache "
+                         "(context.py)")
     ap.add_argument("--lifter", metavar="PCODELIFT_PY",
                     help="private lifter variant to snapshot instead of "
                     "tools/recomp/pcodelift.py")
@@ -1247,6 +1290,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--callee-contract", action="append", default=[],
                     metavar="ADDR=CLEANUP[=X87_INT]",
                     help="explicit callee cleanup bytes and optional x87 signed-int32 constant push")
+    ap.add_argument("--image-patch", metavar="VA=HEXBYTES", action="append",
+                    default=[], dest="image_patches",
+                    help="overwrite bytes of the image both sides start from "
+                         "(repeatable): e.g. a CRT feature flag a start-up "
+                         "routine sets, so a dispatch takes its SSE path")
     ap.add_argument("--stub", metavar="ADDR=RET[=NAME]", action="append",
                     default=[], dest="stubs",
                     help="pin a callee (repeatable): calls to ADDR return "
@@ -1275,6 +1323,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         stub_pins, stub_names = parse_stubs(args.stubs)
         callee_contracts = parse_callee_contracts(args.callee_contract)
+        image_patches = parse_image_patches(args.image_patches)
     except ValueError as exc:
         ap.error(str(exc))
 
@@ -1292,12 +1341,22 @@ def main(argv: list[str] | None = None) -> int:
             destination(wd / name)
         if args.cache_dir:
             args.cache_dir = str(destination(args.cache_dir))
+        if args.index_dir:
+            args.index_dir = destination(args.index_dir)
+        args.context_cache = destination(args.context_cache)
         if args.save_baseline:
             destination(args.save_baseline)
     except ValueError as exc:
         ap.error(str(exc))
     args.workdir = str(wd)
     wd.mkdir(parents=True, exist_ok=True)
+
+    def index_cache(dump: str) -> str | None:
+        """Index cache file of `dump`: the default per-dump path, or under
+        --index-dir for a sweep that must keep all its files in one place."""
+        if not args.index_dir:
+            return None
+        return str(args.index_dir / Path(fnindex.cache_path(dump)).name)
     if args.no_supplement:
         args.supplement = []
     elif args.supplement is None:
@@ -1346,10 +1405,10 @@ def main(argv: list[str] | None = None) -> int:
           flush=True)
     # one index cache per dump file (stock export, seeded re-export, ...),
     # keyed by its resolved path: build/ghidra/*.jsonl may be a symlink
-    idx = fnindex.load(args.pcode, args.pe)
+    idx = fnindex.load(args.pcode, args.pe, index_cache(args.pcode))
     sources = [args.pcode] + list(args.supplement)
     for sp in args.supplement:
-        sidx = fnindex.load(sp, args.pe)
+        sidx = fnindex.load(sp, args.pe, index_cache(sp))
         for k, v in sidx["functions"].items():
             if k in idx["functions"]:
                 ap.error(f"{sp}: entry {int(k):#x} already in the export")
@@ -1363,14 +1422,20 @@ def main(argv: list[str] | None = None) -> int:
     if not args.no_context:
         G["ctx"] = context.load(
             str(lifted.SRC["root"] / "tools/recomp/pcodelift.py"),
-            args.pcode, list(args.supplement),
-            lifted.ROOT / "build/difftest/context-cache")
+            args.pcode, list(args.supplement), args.context_cache)
         print(f"context {G['ctx']['key']}: {len(G['ctx']['alt_owner'])} alt "
               f"entries in {len(set(G['ctx']['alt_owner'].values()))} bodies, "
               f"{len(G['ctx']['supplement_entries'])} supplement functions",
               flush=True)
     meta_json = json.loads(Path(args.meta).read_text())
     image = Image(args.pe, meta_json, idx)
+    try:
+        apply_image_patches(image, image_patches)   # both sides: segments + dump
+    except ValueError as exc:
+        ap.error(str(exc))
+    if image_patches:
+        print("difftest: image patched at " + ", ".join(
+            f"{va:#010x}={hx}" for va, hx in image_patches), flush=True)
     G["image_bin"], G["stubs_bin"] = str(wd / "image.bin"), str(wd / "stubs.bin")
     image.dump(G["image_bin"], G["stubs_bin"],
                sorted(stub_pins.items()))
@@ -1392,6 +1457,7 @@ def main(argv: list[str] | None = None) -> int:
         "cases": cases_sha, "native": args.native, "compare": args.compare,
         "stubs": sorted(stub_pins.items()),
         "callee_contracts": sorted(callee_contracts.items()),
+        "image_patches": image_patches,
         "settings": [args.seeds, args.seed_base,
                                         args.insn_limit, args.prefix,
                                         args.opt, args.timeout,
@@ -1493,7 +1559,9 @@ def main(argv: list[str] | None = None) -> int:
                                  for a, (n, v) in sorted(callee_contracts.items())],
             "stubs": [{"addr": f"{a:#010x}", "ret": f"{r:#010x}",
                        "name": stub_names.get(a, "")}
-                      for a, r in sorted(stub_pins.items())]}
+                      for a, r in sorted(stub_pins.items())],
+            "image_patches": [{"va": f"{a:#010x}", "hex": hx}
+                              for a, hx in image_patches]}
     if prev is not None:
         print_delta(prev, results)
     if prev is not None and args.merge:

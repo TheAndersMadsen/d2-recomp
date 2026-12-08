@@ -82,6 +82,10 @@ CFLAGS = ["-std=c11", "-O1", "-fno-strict-aliasing", "-Wall", "-Wextra",
           "-Wno-unused-parameter"]
 
 PROTO_HEADER = "game_protos.h"
+# Link-visible names of the image being built (tools/recomp/pcodelift.py
+# image_symbols): the default set is the game's historical one; --image-name
+# selects another for a second translated image (ADR-004).
+DEFAULT_SYMBOLS = pl.image_symbols()
 
 # W76 / 60335ed: one exact image and one compiler, never a replacement registry.
 EXCEL_IMAGE_SHA256 = "0680e266b1fbbc8e7815b0a7c4f67267de38fd9063fceeae2da0306389a52178"
@@ -149,11 +153,11 @@ def validate_guest_hooks(module, thunks, hooks) -> tuple[int, ...]:
     return hooks
 
 
-def guest_hook_source(module, hooks) -> str:
+def guest_hook_source(module, hooks, symbols=DEFAULT_SYMBOLS) -> str:
     lines = [GUEST_HOOK_MARK + " — do not edit.",
              "   Host hook points: each public symbol offers the call to",
              "   d2r_guest_hook_run() and otherwise runs the lifted body. */",
-             f'#include "{PROTO_HEADER}"', "",
+             f'#include "{symbols.proto_header}"', "",
              f"_Static_assert(D2R_GUEST_HOOK_MAX >= {len(hooks)}u, "
              '"more hook points than the runtime table holds");', ""]
     for entry in hooks:
@@ -467,28 +471,30 @@ def audited_native_certificates(module, thunks, manifest):
     return [rows[e] for e in sorted(rows)]
 
 
-def cooperative_catalogue(module, entries, symbols):
-    """Runtime revalidation catches mismatched linked certificates/targets too."""
-    lines = [f'#include "{PROTO_HEADER}"',
+def cooperative_catalogue(module, entries, symbols, names=DEFAULT_SYMBOLS):
+    """Runtime revalidation catches mismatched linked certificates/targets too.
+    `symbols` are the certificate names, `names` the image's link names."""
+    lines = [f'#include "{names.proto_header}"',
              '_Static_assert(D2R_COOPERATIVE_ABI == 1u, "regenerate certificates");']
     lines += [f"extern const d2r_guest_certificate {s};" for s in symbols]
-    lines += ["extern const d2r_target g_d2r_targets[];",
-              "extern const uint32_t g_d2r_target_count;",
-              "const d2r_guest_certificate *const g_d2r_game_certificates[] = {"]
+    lines += [f"extern const d2r_target {names.targets}[];",
+              f"extern const uint32_t {names.target_count};",
+              f"const d2r_guest_certificate *const {names.certificates}[] = {{"]
     lines += [f"    &{s}," for s in symbols]
-    lines += ["};", f"const uint32_t g_d2r_game_certificate_count = {len(symbols)}u;",
-              "int d2r_game_validate_certificates(void) {",
-              f"    if (g_d2r_target_count != {len(entries)}u) return 0;"]
+    lines += ["};",
+              f"const uint32_t {names.certificate_count} = {len(symbols)}u;",
+              f"int {names.validate_certificates}(void) {{",
+              f"    if ({names.target_count} != {len(entries)}u) return 0;"]
     for i, e in enumerate(entries):
-        lines += [f"    if (g_d2r_targets[{i}].addr != {e:#010x}u ||",
-                  f"        g_d2r_targets[{i}].fn != {module.cname_of(e)} ||",
+        lines += [f"    if ({names.targets}[{i}].addr != {e:#010x}u ||",
+                  f"        {names.targets}[{i}].fn != {module.cname_of(e)} ||",
                   f"        {symbols[i]}.fn != {module.cname_of(e)} ||",
                   f"        {symbols[i]}.abi != 1u) return 0;"]
     lines += ["    return 1;", "}",
-              "d2r_guest_session *d2r_game_create_guest_session(void) {",
-              "    if (!d2r_game_validate_certificates()) return NULL;",
-              "    return d2r_guest_session_create(g_d2r_game_certificates,",
-              "                                    g_d2r_game_certificate_count);",
+              f"d2r_guest_session *{names.create_guest_session}(void) {{",
+              f"    if (!{names.validate_certificates}()) return NULL;",
+              f"    return d2r_guest_session_create({names.certificates},",
+              f"                                    {names.certificate_count});",
               "}", ""]
     return "\n".join(lines)
 
@@ -496,8 +502,10 @@ def cooperative_catalogue(module, entries, symbols):
 def _lift_shard(args):
     idx, entries = args
     module, selected = _W["module"], _W["selected"]
+    symbols = _W["symbols"]
     bodies, stats = [], []
     uses_float = False
+    wide: set[str] = set()            # d2rw_* helpers the shard's bodies used
     cooperative = module.cooperative_exit
     lifters = ({e: pl.FuncLifter(module.functions[e], module, selected) for e in entries}
                if cooperative else {})
@@ -532,6 +540,7 @@ def _lift_shard(args):
             body = body.replace(
                 definition, f"void {guest_hook_original(module, e)}(d2r_cpu *c) {{", 1)
         uses_float |= lf.uses_float
+        wide |= lf.wide_helpers
         bodies.append(body)
         stats.append({
             "entry": e, "name": lf.f.get("name", "?"), "ops": len(lf.ops),
@@ -544,12 +553,22 @@ def _lift_shard(args):
     head = [
         "/* Generated by tools/recomp/build_game.py (pcodelift) — do not edit.",
         f"   Shard {idx:03d}: {len(entries)} functions of {module.binary}. */",
-        f'#include "{PROTO_HEADER}"',
+        f'#include "{symbols.proto_header}"',
     ]
     if uses_float:
         head.append("#include <math.h>")
+    preamble = pl.wide_preamble(wide)
+    if preamble:                     # only shards that lowered wide varnodes
+        head.append(preamble.rstrip("\n"))
     return idx, (certified_text if cooperative else
                  "\n".join(head) + "\n\n" + "\n".join(bodies)), stats
+
+
+def source_name(names: pl.ImageSymbols, base: str) -> str:
+    """Generated source file of `base` ("targets.c", "thunks.c", "001.c"):
+    the game's historical names; a second image prefixes its own name, so
+    two generated src/ directories can share one include path."""
+    return base if names.name == "game" else f"{names.name}_{base}"
 
 
 def lift_all(module, thunks: dict[int, str], outdir: Path, per_tu: int,
@@ -557,7 +576,10 @@ def lift_all(module, thunks: dict[int, str], outdir: Path, per_tu: int,
              excel_wrapper: Path | None = None,
              image: Path | None = None,
              libname: str = LIBNAME,
-             guest_hooks=()) -> tuple[list[Path], list[dict]]:
+             guest_hooks=(),
+             names: pl.ImageSymbols = DEFAULT_SYMBOLS) -> tuple[list[Path], list[dict]]:
+    """Lift the whole module into shards under `outdir/src`. `names` is the
+    image's set of link-visible names (pcodelift.image_symbols)."""
     if per_tu < 1 or jobs < 1:
         raise ValueError("per_tu and jobs must be positive")
     if native_audits is not None and not module.cooperative_exit:
@@ -588,7 +610,7 @@ def lift_all(module, thunks: dict[int, str], outdir: Path, per_tu: int,
     all_entries = module.entry_names(selected)
 
     hdr = ["/* Generated by tools/recomp/build_game.py — do not edit. */",
-           "#ifndef D2R_GAME_PROTOS_H", "#define D2R_GAME_PROTOS_H",
+           f"#ifndef {names.proto_guard}", f"#define {names.proto_guard}",
            '#include "d2r/cpu.h"', "#include <string.h>", ""]
     hdr += [f"void {module.cname_of(e)}(d2r_cpu *c);" for e in all_entries]
     if wrapper_bytes is not None:
@@ -596,17 +618,17 @@ def lift_all(module, thunks: dict[int, str], outdir: Path, per_tu: int,
                 f"void {EXCEL_WRAPPER}(d2r_cpu *c);"]
     hdr += [f"void {guest_hook_original(module, e)}(d2r_cpu *c);" for e in guest_hooks]
     if module.cooperative_exit:
-        hdr += ["extern const d2r_guest_certificate *const g_d2r_game_certificates[];",
-                "extern const uint32_t g_d2r_game_certificate_count;",
-                "int d2r_game_validate_certificates(void);",
-                "d2r_guest_session *d2r_game_create_guest_session(void);"]
+        hdr += [f"extern const d2r_guest_certificate *const {names.certificates}[];",
+                f"extern const uint32_t {names.certificate_count};",
+                f"int {names.validate_certificates}(void);",
+                f"d2r_guest_session *{names.create_guest_session}(void);"]
     hdr += ["", "#endif", ""]
-    write_if_changed(src / PROTO_HEADER, "\n".join(hdr))
+    write_if_changed(src / names.proto_header, "\n".join(hdr))
 
     shards = [(i, entries[s:s + per_tu])
               for i, s in enumerate(range(0, len(entries), per_tu))]
     t0 = time.time()
-    _W["module"], _W["selected"] = module, selected
+    _W["module"], _W["selected"], _W["symbols"] = module, selected, names
     _W["excel_routing"] = wrapper_bytes is not None
     _W["guest_hooks"] = frozenset(guest_hooks)
     ctx = mp.get_context("fork")
@@ -615,7 +637,7 @@ def lift_all(module, thunks: dict[int, str], outdir: Path, per_tu: int,
     paths: list[Path] = []
     stats: list[dict] = []
     for idx, text, st in sorted(results):
-        p = src / f"game_{idx:03d}.c"
+        p = src / f"{names.name}_{idx:03d}.c"
         write_if_changed(p, text)
         paths.append(p)
         stats.extend(st)
@@ -629,38 +651,39 @@ def lift_all(module, thunks: dict[int, str], outdir: Path, per_tu: int,
         symbols = collect_cooperative_certificates(
             module, all_entries, [text for _, text, _ in results] + [native_text])
         cp = src / "cooperative_certificates.c"
-        write_if_changed(cp, cooperative_catalogue(module, all_entries, symbols))
+        write_if_changed(cp, cooperative_catalogue(module, all_entries, symbols,
+                                                   names))
         paths.append(cp)
         write_if_changed(outdir / "cooperative_certificates.json", json.dumps({
             "schema_version": 1, "abi": COOPERATIVE_ABI,
             "scope": "generated target coverage only; not launch authorization",
             "entries": all_entries, "symbols": symbols, "native_audits": audits,
         }, indent=2) + "\n")
-    tp = src / "game_thunks.c"
+    tp = src / f"{names.name}_thunks.c"
     write_if_changed(tp, "/* Generated by tools/recomp/build_game.py — "
                      "do not edit.\n   Ghidra thunk functions (not in the "
                      "P-code export), synthesized from the image. */\n"
-                     f'#include "{PROTO_HEADER}"\n\n'
+                     f'#include "{names.proto_header}"\n\n'
                      + native_text)
     paths.append(tp)
 
     tg = ["/* Generated by tools/recomp/build_game.py — do not edit.",
           "   Dispatch table: every lifted entry + synthesized thunk, sorted",
           "   by address for d2r_find_target(). */",
-          f'#include "{PROTO_HEADER}"', "",
-          "const d2r_target g_d2r_targets[] = {"]
+          f'#include "{names.proto_header}"', "",
+          f"const d2r_target {names.targets}[] = {{"]
     tg += [f"    {{ {e:#010x}u, {module.cname_of(e)} }}," for e in all_entries]
-    tg += ["};", f"const uint32_t g_d2r_target_count = {len(all_entries)}u;",
+    tg += ["};", f"const uint32_t {names.target_count} = {len(all_entries)}u;",
            ""]
-    tpath = src / "targets.c"
+    tpath = src / source_name(names, "targets.c")
     write_if_changed(tpath, "\n".join(tg))
     paths.append(tpath)
-    cpath = src / "contracts.c"
-    write_if_changed(cpath, emit_contracts())
+    cpath = src / source_name(names, "contracts.c")
+    write_if_changed(cpath, emit_contracts(names))
     paths.append(cpath)
     hook_path = private_destination(src / GUEST_HOOK_SOURCE)
     if guest_hooks:
-        write_if_changed(hook_path, guest_hook_source(module, guest_hooks))
+        write_if_changed(hook_path, guest_hook_source(module, guest_hooks, names))
         paths.append(hook_path)
     elif hook_path.exists():
         # A wrapper left by an earlier hooked build would define the public
@@ -674,7 +697,7 @@ def lift_all(module, thunks: dict[int, str], outdir: Path, per_tu: int,
         # write_if_changed is text-oriented; bytes preserve CRLF/source identity.
         private_destination(wrapper_path).write_bytes(wrapper_bytes)
         route_path = src / "excel_routing.c"
-        write_if_changed(route_path, f'#include "{PROTO_HEADER}"\n'
+        write_if_changed(route_path, f'#include "{names.proto_header}"\n'
                          f'void {module.cname_of(EXCEL_ENTRY)}(d2r_cpu *c) {{\n'
                          '    if (d2r_guest_stopped(c)) return;\n'
                          '    if (c->session) {\n'
@@ -689,7 +712,7 @@ def lift_all(module, thunks: dict[int, str], outdir: Path, per_tu: int,
             "wrapper_symbol": EXCEL_WRAPPER, "original_symbol": EXCEL_ORIGINAL,
             "scope": "source-generation candidate only; no runtime admission or proof",
             "sources": {p.name: file_sha256(p) for p in
-                        sorted([*paths, src / PROTO_HEADER])},
+                        sorted([*paths, src / names.proto_header])},
         }, indent=2, sort_keys=True) + "\n")
     print(f"lift: {len(entries)} functions + {len(thunks)} thunks + "
           f"{len(all_entries) - len(selected)} cross-body entries -> "
@@ -697,8 +720,8 @@ def lift_all(module, thunks: dict[int, str], outdir: Path, per_tu: int,
     return paths, stats
 
 
-def emit_contracts() -> str:
-    """g_d2r_import_contracts[] from the import ABI catalogue
+def emit_contracts(names: pl.ImageSymbols = DEFAULT_SYMBOLS) -> str:
+    """{names.contracts}[] from the import ABI catalogue
     (docs/reversing/IMPORT_CONTRACTS.md): identity, convention and fixed
     stack bytes only — what d2r_dispatch_set_contracts() enforces."""
     doc = load_catalogue(CONTRACTS).data
@@ -714,9 +737,9 @@ def emit_contracts() -> str:
         "/* Generated by tools/recomp/build_game.py from",
         "   metadata/win32-import-contracts.json — do not edit. */",
         '#include "d2r/dispatch.h"', "",
-        "const d2r_import_contract g_d2r_import_contracts[] = {",
+        f"const d2r_import_contract {names.contracts}[] = {{",
         *rows, "};",
-        f"const uint32_t g_d2r_import_contract_count = {len(rows)}u;", ""])
+        f"const uint32_t {names.contract_count} = {len(rows)}u;", ""])
 
 
 def write_if_changed(path: Path, text: str) -> None:
@@ -1464,6 +1487,12 @@ def _main(argv=None) -> int:
     ap.add_argument("--out", type=Path, default=DEF_OUT)
     ap.add_argument("--libname", default=LIBNAME,
                     help=f"output archive filename inside --out (default: {LIBNAME})")
+    ap.add_argument("--image-name", default="game",
+                    help="link-visible names of the image being built "
+                         "(pcodelift.image_symbols): 'game' is Game.exe's "
+                         "historical set; a second translated image (e.g. "
+                         "checkrev) gets its own g_d2r_<name>_* tables and "
+                         "<name>_protos.h (default: %(default)s)")
     ap.add_argument("--per-tu", type=int, default=200)
     ap.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--opt", default="-O1")
@@ -1507,6 +1536,15 @@ def _main(argv=None) -> int:
         ap.error("--libname must be a plain .a filename")
     if a.lift_only and (a.proof or a.proof_only):
         ap.error("--lift-only cannot be combined with --proof or --proof-only")
+    try:
+        names = pl.image_symbols(a.image_name)
+    except ValueError as exc:
+        ap.error(f"--image-name: {exc}")
+    if names.name != "game" and (a.proof or a.proof_only or a.oracle_run
+                                 or a.excel_wrapper_source is not None):
+        ap.error("--image-name other than 'game' cannot be combined with "
+                 "--proof, --proof-only or --excel-wrapper-source: the M1 "
+                 "proof and the Excel routing are Game.exe's")
     if a.supplement_manifest and (a.supplement is not None or a.no_supplement
                                   or a.proof_only or a.oracle_run):
         ap.error("--supplement-manifest cannot be combined with --supplement, "
@@ -1572,7 +1610,14 @@ def _main(argv=None) -> int:
     sources, stats = lift_all(module, thunks, a.out, a.per_tu, a.jobs,
                               a.cooperative_native_audits,
                               excel_wrapper=a.excel_wrapper_source, image=a.image,
-                              libname=a.libname, guest_hooks=a.guest_hook)
+                              libname=a.libname, guest_hooks=a.guest_hook,
+                              names=names)
+    if names.name != "game":
+        # what a host links and merges for a second image (ADR-004)
+        provenance["image"] = {
+            "name": names.name, "proto_header": names.proto_header,
+            "symbols": {k: v for k, v in names._asdict().items()
+                        if k != "name"}}
     if a.guest_hook:
         provenance["guest_hooks"] = [f"{e:#010x}" for e in sorted(set(a.guest_hook))]
     if a.excel_wrapper_source is not None:

@@ -297,6 +297,192 @@ def float_binop_case(name, mnem, size, a_bits, b_bits, expect_bits):
     binop_case(name, mnem, size, a_bits, b_bits, expect_bits)
 
 
+# --------------------------------------------------------------------------
+# Wide (> 16-byte) integer varnodes: pcodelift's d2rw_* lowering
+# --------------------------------------------------------------------------
+# Ghidra models SSSE3 PALIGNR on 32-byte temporaries; the lifter lowers
+# every integer op over such a varnode to byte-array helpers. These cases
+# build 32-byte uniques, run each op and compare the stored bytes with the
+# same Python references the narrow cases use (they are width-generic).
+
+WIDE = 32
+WRES = RES_BASE + 0x8000           # 64 result bytes per wide case
+WA, WB, WO, WC = 256, 320, 384, 448  # 32-byte unique clusters
+WSCR = 768                           # two 16-byte pieces of an input
+WRAM = RES_BASE + 0xC000             # ram operand / ram result slot
+WIDE_FLAG_OPS = ("INT_EQUAL", "INT_NOTEQUAL", "INT_LESS", "INT_LESSEQUAL",
+                 "INT_SLESS", "INT_SLESSEQUAL", "INT_CARRY", "INT_SCARRY",
+                 "INT_SBORROW")
+
+
+def const16(off: int, value: int, seq: int) -> list[dict]:
+    """Ops that build the 16-byte unique `off` from a constant through the
+    ordinary (narrow) path: two 8-byte halves joined by PIECE. P-code dumps
+    carry no constant wider than 8 bytes (neither Game.exe nor the
+    CheckRevision module does), so wider test values are assembled."""
+    return [copy_const(vn_unique(off, 8), u(value, 8), seq, 8),
+            copy_const(vn_unique(off + 8, 8), u(value >> 64, 8), seq + 1, 8),
+            op("PIECE", seq + 2, [vn_unique(off + 8, 8), vn_unique(off, 8)],
+               vn_unique(off, 16))]
+
+
+def wide_input(off: int, value: int, seq: int) -> tuple[list[dict], int]:
+    """Ops that build the 32-byte unique `off` from a constant: two 16-byte
+    halves joined by the wide PIECE path. Returns (ops, next seq)."""
+    ops = const16(WSCR, u(value, 16), seq)
+    ops += const16(WSCR + 16, u(value >> 128, 16), seq + 3)
+    ops.append(op("PIECE", seq + 6, [vn_unique(WSCR + 16, 16), vn_unique(WSCR, 16)],
+                  vn_unique(off, WIDE)))
+    return ops, seq + 7
+
+
+def wide_two(a: int, b: int) -> tuple[list[dict], int]:
+    """A and B as 32-byte uniques; (ops, next seq)."""
+    ops, seq = wide_input(WA, a, 0)
+    more, seq = wide_input(WB, b, seq)
+    return ops + more, seq
+
+
+def wide_bytes(expect: int, osz: int) -> bytes:
+    return u(expect, osz).to_bytes(osz, "little")
+
+
+def concat_int(v: int) -> int:
+    return u(v, 32)
+
+
+def wide_case(name: str, ops: list[dict], addr: int, expect: int, osz: int,
+              pre: list[str] | None = None) -> None:
+    ops.append(store_val(vn_unique(WO, osz), addr, len(ops)))
+    add_case(name, ops, [(addr, min(osz, 8), u(expect, min(osz, 8)))],
+             [(addr, wide_bytes(expect, osz))], pre)
+
+
+def build_wide_cases() -> None:
+    n = [0]
+
+    def slot() -> int:
+        n[0] += 1
+        return WRES + 64 * n[0]
+
+    # ---- the PALIGNR idiom exactly as the CheckRevision dump carries it ----
+    for k, (dst, src, cnt) in enumerate((
+            (0x0F0E0D0C0B0A09080706050403020100, 0x1F1E1D1C1B1A19181716151413121110, 12),
+            (0x0F0E0D0C0B0A09080706050403020100, 0x1F1E1D1C1B1A19181716151413121110, 8),
+            (0x0F0E0D0C0B0A09080706050403020100, 0x1F1E1D1C1B1A19181716151413121110, 0),
+            (0x0F0E0D0C0B0A09080706050403020100, 0x1F1E1D1C1B1A19181716151413121110, 15),
+            (0, (1 << 128) - 1, 1), ((1 << 128) - 1, 0, 1),
+            (0xdeadbeefcafebabe0123456789abcdef, 0, 3))):
+        ops = [op("INT_ZEXT", 0, [vn_const(dst, 16)], vn_unique(WA, WIDE)),
+               op("INT_LEFT", 1, [vn_unique(WA, WIDE), vn_const(128, 4)],
+                  vn_unique(WB, WIDE)),
+               op("INT_ZEXT", 2, [vn_const(src, 16)], vn_unique(WC, WIDE)),
+               op("INT_OR", 3, [vn_unique(WB, WIDE), vn_unique(WC, WIDE)],
+                  vn_unique(WA, WIDE)),
+               op("INT_MULT", 4, [vn_const(cnt, 4), vn_const(8, 4)],
+                  vn_unique(WB, 4)),
+               op("INT_RIGHT", 5, [vn_unique(WA, WIDE), vn_unique(WB, 4)],
+                  vn_unique(WO, WIDE))]
+        addr = slot()
+        # the instruction takes the low 16 bytes: a narrower varnode at the
+        # same unique offset, exactly like the dump's COPY
+        ops.append(op("COPY", 6, [vn_unique(WO, 16)], vn_unique(WB, 16)))
+        ops.append(store_val(vn_unique(WB, 16), addr, 7))
+        # SDM PALIGNR: TEMP := (SRC1 << 128) OR SRC2; DEST := TEMP >> imm8*8,
+        # SRC1 being the destination register -> bytes 0..15 hold SRC2.
+        concat = u((dst << 128) | src, 256).to_bytes(32, "little")
+        isa = concat[cnt:cnt + 16]
+        assert isa == u(concat_int((dst << 128) | src) >> (8 * cnt), 16).to_bytes(16, "little")
+        add_case(f"wide palignr {k}", ops, [], [(addr, isa)])
+
+    # ---- shifts (const and variable counts, at / beyond the width) --------
+    # 32-byte little-endian patterns: a is positive, b negative when signed
+    a = int.from_bytes(bytes(range(0x1F, 0x00, -1)) + bytes([0x7F]), "little")
+    b = int.from_bytes(bytes(range(0x01, 0x20)) + bytes([0x80]), "little")
+    assert a.bit_length() <= 256 and b.bit_length() == 256
+    for mnem, cnts in (("INT_LEFT", (0, 1, 7, 8, 96, 248, 255, 256, 257, 300)),
+                       ("INT_RIGHT", (0, 1, 7, 8, 96, 248, 255, 256, 257, 300)),
+                       ("INT_SRIGHT", (0, 1, 7, 8, 96, 248, 255, 256, 257, 300))):
+        for j, cnt in enumerate(cnts):
+            ops, seq = wide_input(WA, a, 0)
+            args = [vn_unique(WA, WIDE)]
+            if j % 2:                          # variable count: a 4-byte unique
+                ops.append(copy_const(vn_unique(WB, 4), cnt, seq, 4))
+                args.append(vn_unique(WB, 4))
+            else:
+                args.append(vn_const(cnt, 4))
+            ops.append(op(mnem, seq + (1 if j % 2 else 0), args, vn_unique(WO, WIDE)))
+            wide_case(f"wide {mnem} {cnt}", ops, slot(), INT_REFS[mnem](a, cnt, WIDE), WIDE)
+
+    # ---- logic, arithmetic, compares over 32 bytes -------------------------
+    for mnem in ("INT_AND", "INT_OR", "INT_XOR", "INT_ADD", "INT_SUB"):
+        ops, seq = wide_two(a, b)
+        ops.append(op(mnem, seq, [vn_unique(WA, WIDE), vn_unique(WB, WIDE)],
+                      vn_unique(WO, WIDE)))
+        wide_case(f"wide {mnem}", ops, slot(), INT_REFS[mnem](a, b, WIDE), WIDE)
+    for mnem in ("INT_2COMP", "INT_NEGATE"):
+        ops, seq = wide_input(WA, a, 0)
+        ops.append(op(mnem, seq, [vn_unique(WA, WIDE)], vn_unique(WO, WIDE)))
+        wide_case(f"wide {mnem}", ops, slot(), INT_REFS[mnem](a, 0, WIDE), WIDE)
+    for k, (x, y) in enumerate(((3, 7), (0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF),
+                                (1 << 200, (1 << 64) - 1), (0x123456789ABCDEF, 0))):
+        ops, seq = wide_two(x, y)
+        ops.append(op("INT_MULT", seq, [vn_unique(WA, WIDE), vn_unique(WB, WIDE)],
+                      vn_unique(WO, WIDE)))
+        wide_case(f"wide INT_MULT {k}", ops, slot(), INT_REFS["INT_MULT"](x, y, WIDE), WIDE)
+    pairs = ((0, 0), (a, a), (a, b), (b, a),
+             (0x80 << 248, (0x7F << 248) | 1), ((0x7F << 248) | 1, 0x80 << 248),
+             ((1 << 256) - 1, 0), (0, (1 << 256) - 1),
+             ((1 << 255) - 1, 1 << 255), (0, (1 << 255) - 1))
+    for mnem in WIDE_FLAG_OPS:
+        for k, (x, y) in enumerate(pairs):
+            ops, seq = wide_two(x, y)
+            ops.append(op(mnem, seq, [vn_unique(WA, WIDE), vn_unique(WB, WIDE)],
+                          vn_unique(WO, 1)))
+            wide_case(f"wide {mnem} {k}", ops, slot(), INT_REFS[mnem](x, y, WIDE), 1)
+
+    # ---- count ops -----------------------------------------------------------
+    for mnem in ("POPCOUNT", "LZCOUNT"):
+        for k, x in enumerate((0, 1, a, (1 << 256) - 1, 1 << 255)):
+            ops, seq = wide_input(WA, x, 0)
+            ops.append(op(mnem, seq, [vn_unique(WA, WIDE)], vn_unique(WO, 4)))
+            wide_case(f"wide {mnem} {k}", ops, slot(), INT_REFS[mnem](x, 0, WIDE), 4)
+
+    # ---- widening / narrowing ------------------------------------------------
+    for k, v in enumerate((0x000102030405060708090A0B0C0D0E0F, 0x8001020304050607,
+                           0x08090A0B0C0D0E0F, 0xFFFEFDFCFBFAF9F8)):
+        for mnem in ("INT_ZEXT", "INT_SEXT"):
+            ops = const16(WSCR, v, 0) + [
+                op(mnem, 3, [vn_unique(WSCR, 16)], vn_unique(WO, WIDE))]
+            wide_case(f"wide {mnem} 16->32 {k}", ops, slot(),
+                      ref_expect(mnem, v, 0, 16, WIDE), WIDE)
+        for osz, pos in ((8, 0), (16, 16), (20, 12), (32, 0), (8, 30), (4, 32), (4, 40)):
+            ops = const16(WSCR, v, 0) + [
+                op("PIECE", 3, [vn_unique(WSCR, 16), vn_unique(WSCR, 16)],
+                   vn_unique(WA, WIDE)),
+                op("SUBPIECE", 4, [vn_unique(WA, WIDE), vn_const(pos, 1)],
+                   vn_unique(WO, osz))]
+            # bytes pos..pos+osz of the 32-byte source, zero past its end
+            src = ((v << 128) | v).to_bytes(WIDE, "little")
+            want = int.from_bytes(src[pos:pos + osz].ljust(osz, b"\0"), "little")
+            wide_case(f"wide SUBPIECE {pos}:{osz} {k}", ops, slot(), want, osz)
+
+    # ---- register and ram operands, ram result --------------------------------
+    xmm = 0x00112233445566778899AABBCCDDEEFF
+    ops = [op("INT_ZEXT", 0, [vn_reg(0x1200, 16)], vn_unique(WO, WIDE))]
+    wide_case("wide ZEXT from XMM0", ops, slot(), xmm, WIDE,
+              [f"d2r_reg_put128(&cpu, 0x1200u, 16u, "
+               f"(d2r_u128){u(xmm >> 64, 8):#018x}ull << 64 | {u(xmm, 8):#018x}ull);"])
+    rb = wide_bytes(b, WIDE)
+    ops, seq = wide_input(WA, a, 0)
+    ops.append(op("INT_XOR", seq, [vn_unique(WA, WIDE), vn_ram(WRAM, WIDE)],
+                  {"space": "ram", "offset": WRAM + 32, "size": WIDE}))
+    add_case("wide XOR ram operand -> ram", ops, [],
+             [(WRAM + 32, wide_bytes(a ^ b, WIDE))],
+             [f"{{ static const uint8_t rb[{WIDE}] = {{{cbytes(rb)}}}; "
+              f"d2r_storebuf(cpu.mem, {WRAM:#x}u, rb, {WIDE}u, 0); }}"])
+
+
 def float_unop_case(name, mnem, size, a_bits, expect_bits):
     addr = RES_BASE + 16 * CASE_SLOT[0]
     ops = [
@@ -1040,6 +1226,9 @@ def build_cases() -> None:
     addr = RES_BASE + 16 * CASE_SLOT[0]
     add_case("bare RETURN leaves slot 0", [], [(addr, 4, 0)])
 
+    # ---- wide (> 16-byte) integer varnodes -------------------------------------------
+    build_wide_cases()
+
 
 _CALL_ENTRIES = (0x00005000, 0x00006000)
 
@@ -1228,6 +1417,18 @@ def emit_trap_binary(kind: str) -> tuple[str, str]:
             copy_const(vn_unique(UA, 4), 0x00770000, 0, 4),
             op("BRANCHIND", 1, [vn_unique(UA, 4)]),
         ]
+    elif kind == "wide-INT_DIV":
+        # a 32-byte division: no such op in a real dump -> an explicit trap
+        ops = [op("INT_ZEXT", 0, [vn_const(7, 16)], vn_unique(WA, WIDE)),
+               op("INT_ZEXT", 1, [vn_const(2, 16)], vn_unique(WB, WIDE)),
+               op("INT_DIV", 2, [vn_unique(WA, WIDE), vn_unique(WB, WIDE)],
+                  vn_unique(WO, WIDE))]
+    elif kind == "wide-128-bytes":
+        # wider than the lifter's wide ceiling (WIDE_MAX): still a loud trap
+        ops = [op("INT_ZEXT", 0, [vn_const(7, 16)], vn_unique(WA, 128)),
+               op("INT_ZEXT", 1, [vn_const(2, 16)], vn_unique(WB, 128)),
+               op("INT_ADD", 2, [vn_unique(WA, 128), vn_unique(WB, 128)],
+                  vn_unique(WO, 128))]
     else:
         raise AssertionError(kind)
     module.functions[entry] = {"name": f"trap_{kind}", "entry": entry,
@@ -1318,15 +1519,18 @@ def jsonl_load_check(tmp: Path) -> None:
              for e in module.functions}
     tu = pl.emit_tu(module, set(module.functions), liftd)
     assert "void f_00010000" in tu
+    # no > 16-byte integer varnode: no wide helper reaches the translation unit
+    assert "d2rw_" not in tu and pl.wide_preamble(set()) == ""
     print(f"jsonl-load ok: {len(module.functions)} functions from JSONL")
 
 
 def fib_e2e(cc: str, tmp: Path) -> None:
     """Brief VERIFY 1: lift fib_pcode.json with the PE-backed harness."""
+    bdir = Path(os.environ.get("BUILD_DIR", "build"))
     outdir = tmp / "lift_fib"
     cmd = [sys.executable, "tools/recomp/pcodelift.py",
-           "build/fib_pcode.json", "-o", str(outdir),
-           "--image", "build/fib.exe",
+           str(bdir / "fib_pcode.json"), "-o", str(outdir),
+           "--image", str(bdir / "fib.exe"),
            "--entry", "0x401000", "--result", "0x402000", "--expect", "55"]
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode != 0:
@@ -1352,6 +1556,29 @@ def fib_e2e(cc: str, tmp: Path) -> None:
     print(f"fib-e2e ok: {run.stdout.strip().splitlines()[0]}")
 
 
+TRAP_CASES = (
+    ("INT_DIV-by-zero", "INT_DIV by zero"),
+    ("INT_SDIV-by-zero", "INT_SDIV by zero"),
+    ("CALLOTHER", "CALLOTHER userop_7"),
+    ("INT3", "INT 03h raises EXCEPTION_BREAKPOINT "
+     "(code 80000003) at 00001000"),
+    ("INT3-reduced", "INT 03h raises EXCEPTION_BREAKPOINT"),
+    ("INT1", "INT 01h raises EXCEPTION_SINGLE_STEP "
+     "(code 80000004) at 00001001"),
+    ("INT-01h", "INT 01h raises EXCEPTION_ACCESS_VIOLATION"),
+    ("INT-06h", "INT 06h raises EXCEPTION_ACCESS_VIOLATION "
+     "(code c0000005) at 00001000"),
+    ("INTO-taken", "INT 04h raises EXCEPTION_INT_OVERFLOW "
+     "(code c0000095) at 00001001"),
+    ("IN-port", "privileged instruction raises EXCEPTION_PRIV_INSTRUCTION "
+     "(code c0000096) at 00001000"),
+    ("INT-2Eh", "INT46-system-service"),
+    ("CALL-unlifted", "unlifted extern 0xdead0000"),
+    ("BRANCHIND-unknown", "0x00770000 not lifted"),
+    ("wide-INT_DIV", "wide-INT_DIV"),
+    ("wide-128-bytes", "value-width-128"))
+
+
 def main() -> int:
     build_cases()
     verify_case_matrix()
@@ -1365,29 +1592,7 @@ def main() -> int:
         harness_p.write_text(harness, encoding="utf-8")
         compile_and_run(cc, tmp, "batch", [lifted_p, harness_p])
 
-        for kind, why in (("INT_DIV-by-zero", "INT_DIV by zero"),
-                          ("INT_SDIV-by-zero", "INT_SDIV by zero"),
-                          ("CALLOTHER", "CALLOTHER userop_7"),
-                          ("INT3", "INT 03h raises EXCEPTION_BREAKPOINT "
-                                   "(code 80000003) at 00001000"),
-                          ("INT3-reduced", "INT 03h raises "
-                                           "EXCEPTION_BREAKPOINT"),
-                          ("INT1", "INT 01h raises EXCEPTION_SINGLE_STEP "
-                                   "(code 80000004) at 00001001"),
-                          ("INT-01h", "INT 01h raises "
-                                      "EXCEPTION_ACCESS_VIOLATION"),
-                          ("INT-06h", "INT 06h raises "
-                                      "EXCEPTION_ACCESS_VIOLATION "
-                                      "(code c0000005) at 00001000"),
-                          ("INTO-taken", "INT 04h raises "
-                                         "EXCEPTION_INT_OVERFLOW "
-                                         "(code c0000095) at 00001001"),
-                          ("IN-port", "privileged instruction raises "
-                                      "EXCEPTION_PRIV_INSTRUCTION "
-                                      "(code c0000096) at 00001000"),
-                          ("INT-2Eh", "INT46-system-service"),
-                          ("CALL-unlifted", "unlifted extern 0xdead0000"),
-                          ("BRANCHIND-unknown", "0x00770000 not lifted")):
+        for kind, why in TRAP_CASES:
             tu, tmain = emit_trap_binary(kind)
             p1 = tmp / f"trap_{kind.replace('-', '_')}_lifted.c"
             p2 = tmp / f"trap_{kind.replace('-', '_')}_main.c"
@@ -1398,8 +1603,8 @@ def main() -> int:
 
         jsonl_load_check(tmp)
         fib_e2e(cc, tmp)
-        print(f"test_pcodelift: PASS ({len(_CASES)} semantic cases + 13 trap "
-              "binaries + JSONL load + fib end-to-end)")
+        print(f"test_pcodelift: PASS ({len(_CASES)} semantic cases + "
+              f"{len(TRAP_CASES)} trap binaries + JSONL load + fib end-to-end)")
         return 0
     except SystemExit:
         raise

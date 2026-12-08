@@ -40,7 +40,10 @@ padding (DT-003); a function whose entry is not its lowest address starts
 with a goto to the entry (DT-002).
 
 Op coverage: every op of the x86:LE:32 raw stream. Values <= 8 bytes are
-uint64_t, 9..16 bytes (x87 tbyte, XMM) d2r_u128. Floats: 4 = float, 8 =
+uint64_t, 9..16 bytes (x87 tbyte, XMM) d2r_u128; integer varnodes of
+17..64 bytes (Ghidra's wider temporaries, e.g. the 32-byte ones PALIGNR is
+modelled on) are little-endian byte arrays lowered to the d2rw_* helpers
+(WIDE_PREAMBLE), so no body without such a varnode changes. Floats: 4 = float, 8 =
 double, 10 = x87 extended approximated in double by default. Opt-in
 --x87 fp80 uses the bounded integer bridge (see LIFTER.md); default
 rounding follows guest RC and arithmetic results follow x86 NaN rules
@@ -91,6 +94,7 @@ import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -251,6 +255,292 @@ def fold_const_op(mnem: str, ins: list, out_size: int) -> int | None:
 
 class LiftError(Exception):
     pass
+
+
+# --------------------------------------------------------------------------
+# Wide (> 16-byte) integer varnodes
+# --------------------------------------------------------------------------
+# The value model has no C scalar wider than d2r_u128, but Ghidra's x86
+# Sleigh models a few SSE data moves as arithmetic on wider temporaries:
+# SSSE3 `palignr xmm_d, xmm_s, n` is
+#     t = (zext(xmm_d) << 128) | zext(xmm_s);  xmm_d = t >> (8 * n)
+# over 32-byte unique varnodes. Such a value is a little-endian byte array
+# in the unique file (the big_loc/move_big byte paths already copy it) and
+# every integer op over one lowers to a d2rw_* helper. A translation unit
+# carries the helpers one of its bodies used (FuncLifter.wide_helpers,
+# wide_preamble()); a body without a > 16-byte integer varnode never takes
+# this path (FuncLifter.wide_op), so its output does not change.
+WIDE_MAX = 64                     # bytes; wider varnodes still trap
+WIDE_OPS = frozenset((
+    "INT_ZEXT", "INT_SEXT", "PIECE", "SUBPIECE",
+    "INT_ADD", "INT_SUB", "INT_MULT", "INT_AND", "INT_OR", "INT_XOR",
+    "INT_LEFT", "INT_RIGHT", "INT_SRIGHT",
+    "INT_EQUAL", "INT_NOTEQUAL", "INT_LESS", "INT_LESSEQUAL",
+    "INT_SLESS", "INT_SLESSEQUAL", "INT_CARRY", "INT_SCARRY", "INT_SBORROW",
+    "INT_NEGATE", "INT_2COMP", "POPCOUNT", "LZCOUNT",
+    "BOOL_NEGATE", "BOOL_AND", "BOOL_OR", "BOOL_XOR",
+    "INT_DIV", "INT_SDIV", "INT_REM", "INT_SREM",     # stay explicit traps
+))
+
+# name -> (helpers it calls, definition). Every helper is safe when `dst`
+# overlaps `a`/`b`: byte i is computed before byte i is written, and the
+# multi-pass ones (mul, shift) work in a private array.
+WIDE_HELPERS = (
+    ("d2rw_zext", (), r"""
+static inline void d2rw_zext(uint8_t *dst, uint32_t n, const uint8_t *src,
+                             uint32_t sn) {
+    memmove(dst, src, sn);
+    memset(dst + sn, 0, n - sn);
+}"""),
+    ("d2rw_sext", (), r"""
+static inline void d2rw_sext(uint8_t *dst, uint32_t n, const uint8_t *src,
+                             uint32_t sn) {
+    memmove(dst, src, sn);
+    memset(dst + sn, (sn && (src[sn - 1] & 0x80u)) ? 0xFFu : 0u, n - sn);
+}"""),
+    ("d2rw_subpiece", (), r"""
+static inline void d2rw_subpiece(uint8_t *dst, uint32_t n, const uint8_t *a,
+                                 uint32_t an, uint64_t pos) {
+    uint64_t k;
+    memset(dst, 0, n);
+    if (pos >= an) return;
+    k = an - pos;
+    if (k > n) k = n;
+    memmove(dst, a + pos, (size_t)k);
+}"""),
+    ("d2rw_logic", (), r"""
+static inline void d2rw_logic(uint8_t *dst, const uint8_t *a, const uint8_t *b,
+                              uint32_t n, int op) {   /* 0 and, 1 or, 2 xor */
+    uint32_t i;
+    for (i = 0; i < n; i++) {
+        uint8_t x = a[i], y = b[i];
+        dst[i] = (uint8_t)(op == 0 ? (x & y) : (op == 1 ? (x | y) : (x ^ y)));
+    }
+}"""),
+    ("d2rw_addsub", (), r"""
+static inline void d2rw_addsub(uint8_t *dst, const uint8_t *a, const uint8_t *b,
+                               uint32_t n, int sub, uint32_t cin) {
+    uint32_t i, c = cin;
+    for (i = 0; i < n; i++) {
+        uint32_t x = a[i];
+        uint32_t y = sub ? (uint32_t)(uint8_t)~b[i] : b[i];
+        uint32_t s = x + y + c;
+        dst[i] = (uint8_t)s;
+        c = s >> 8;
+    }
+}"""),
+    ("d2rw_neg", ("d2rw_addsub",), r"""
+static inline void d2rw_neg(uint8_t *dst, const uint8_t *a, uint32_t n) {
+    uint8_t z[D2RW_MAX] = {0};
+    d2rw_addsub(dst, z, a, n, 1, 1u);          /* INT_2COMP: 0 - a */
+}"""),
+    ("d2rw_not", (), r"""
+static inline void d2rw_not(uint8_t *dst, const uint8_t *a, uint32_t n) {
+    uint32_t i;
+    for (i = 0; i < n; i++) dst[i] = (uint8_t)~a[i];
+}"""),
+    ("d2rw_mul", (), r"""
+static inline void d2rw_mul(uint8_t *dst, const uint8_t *a, const uint8_t *b,
+                            uint32_t n) {
+    uint8_t t[D2RW_MAX] = {0};
+    uint32_t i, j;
+    for (i = 0; i < n; i++) {
+        uint32_t carry = 0, ai = a[i];
+        if (!ai) continue;
+        for (j = 0; i + j < n; j++) {
+            uint32_t s = t[i + j] + ai * b[j] + carry;
+            t[i + j] = (uint8_t)s;
+            carry = s >> 8;
+        }
+    }
+    memcpy(dst, t, n);
+}"""),
+    ("d2rw_shift", (), r"""
+static inline void d2rw_shift(uint8_t *dst, const uint8_t *a, uint32_t n,
+                              uint64_t bits, int kind) {
+    /* kind: 0 left, 1 logical right, 2 arithmetic right. P-code: a count
+     * at or above the width gives 0 (the sign fill for kind 2). */
+    uint8_t fill = 0, t[D2RW_MAX];
+    uint32_t i, bytes, rem;
+    if (kind == 2) fill = (a[n - 1] & 0x80u) ? 0xFFu : 0u;
+    if (bits >= (uint64_t)n * 8u) {
+        memset(dst, fill, n);
+        return;
+    }
+    bytes = (uint32_t)(bits >> 3);
+    rem = (uint32_t)(bits & 7u);
+    for (i = 0; i < n; i++) {
+        int32_t src = (kind == 0) ? (int32_t)i - (int32_t)bytes
+                                  : (int32_t)i + (int32_t)bytes;
+        int32_t nb = (kind == 0) ? src - 1 : src + 1;
+        uint32_t cur = (src >= 0 && src < (int32_t)n) ? a[src]
+                                                      : (kind == 0 ? 0u : fill);
+        uint32_t ext = 0u;
+        if (rem) ext = (nb >= 0 && nb < (int32_t)n) ? a[nb]
+                                                    : (kind == 0 ? 0u : fill);
+        if (kind == 0)
+            t[i] = (uint8_t)((cur << rem) | (rem ? (ext >> (8u - rem)) : 0u));
+        else
+            t[i] = (uint8_t)((cur >> rem) | (rem ? (ext << (8u - rem)) : 0u));
+    }
+    memcpy(dst, t, n);
+}"""),
+    ("d2rw_cmp", (), r"""
+static inline int d2rw_cmp(const uint8_t *a, const uint8_t *b, uint32_t n,
+                           int kind) {
+    /* 0 ==, 1 !=, 2 u<, 3 u<=, 4 s<, 5 s<=. Little-endian: the most
+     * significant byte decides; the signed kinds order it biased. */
+    int r = 0;
+    uint32_t i;
+    for (i = n; i-- > 0;) {
+        uint32_t x = a[i], y = b[i];
+        if (i + 1u == n && kind >= 4) { x ^= 0x80u; y ^= 0x80u; }
+        if (x != y) { r = (x > y) - (x < y); break; }
+    }
+    if (kind == 0) return r == 0;
+    if (kind == 1) return r != 0;
+    if (kind == 2 || kind == 4) return r < 0;
+    return r <= 0;
+}"""),
+    ("d2rw_carry", (), r"""
+static inline uint32_t d2rw_carry(const uint8_t *a, const uint8_t *b,
+                                  uint32_t n, int kind) {
+    /* 0 INT_CARRY (carry out of a + b), 1 INT_SCARRY (a + b overflows),
+     * 2 INT_SBORROW (a - b overflows). The subtraction runs as
+     * a + ~b + 1; an overflow is a result whose sign differs from the
+     * signs both operands agree on (or from a's when they differ). */
+    uint32_t i, c = kind == 2u, top = 0;
+    for (i = 0; i < n; i++) {
+        uint32_t y = kind == 2 ? (uint32_t)(uint8_t)~b[i] : b[i];
+        uint32_t s = a[i] + y + c;
+        if (i + 1u == n) top = s;
+        c = s >> 8;
+    }
+    if (kind == 0) return c & 1u;
+    {
+        uint32_t sa = a[n - 1] >> 7, sb = b[n - 1] >> 7;
+        uint32_t sr = (top >> 7) & 1u;
+        if (kind == 1u) return (sa == sb) && (sr != sa);
+        return (sa != sb) && (sr != sa);
+    }
+}"""),
+    ("d2rw_popcount", (), r"""
+static inline uint32_t d2rw_popcount(const uint8_t *a, uint32_t n) {
+    uint32_t i, k = 0;
+    for (i = 0; i < n; i++) k += (uint32_t)__builtin_popcount(a[i]);
+    return k;
+}"""),
+    ("d2rw_lzcount", (), r"""
+static inline uint32_t d2rw_lzcount(const uint8_t *a, uint32_t n) {
+    uint32_t i, k = 0;
+    for (i = n; i-- > 0;) {
+        if (a[i]) return k + (uint32_t)__builtin_clz((unsigned)a[i]) - 24u;
+        k += 8u;
+    }
+    return k;
+}"""),
+)
+
+
+def wide_preamble(needed) -> str:
+    """Support preamble for a translation unit that lowered wide integer
+    varnodes: exactly the named d2rw_* helpers plus the ones they call
+    ("" for an empty set)."""
+    names = set(needed or ())
+    todo = sorted(names)
+    while todo:
+        cur = todo.pop()
+        for name, calls, _text in WIDE_HELPERS:
+            if name == cur:
+                for callee in calls:
+                    if callee not in names:
+                        names.add(callee)
+                        todo.append(callee)
+                break
+    if not names:
+        return ""
+    parts = ["/* ---- wide integer temporaries (> 16 bytes), LE byte arrays ------",
+             " * Generated by tools/recomp/pcodelift.py for bodies whose P-code",
+             " * holds integer varnodes wider than d2r_u128 (e.g. Ghidra's",
+             " * 32-byte PALIGNR temporaries). */",
+             f"#define D2RW_MAX {WIDE_MAX}u"]
+    for name, _calls, text in WIDE_HELPERS:
+        if name in names:
+            parts.append(text.strip())
+    return "\n".join(parts) + "\n"
+
+
+# --------------------------------------------------------------------------
+# Link-visible names of one translated image
+# --------------------------------------------------------------------------
+# A translated image exports more than its lifted bodies (f_XXXXXXXX, named
+# by entry address): the dispatch table, the import-contract table and the
+# cooperative-certificate catalogue sit under fixed names so the host links
+# and merges them. A host that links a second image next to Game.exe (e.g.
+# Blizzard's Battle.net version module, ARCHITECTURE.md ADR-004) needs a
+# second set. image_symbols("game") is the historical set, unchanged; any
+# other name derives its own from one short identifier.
+IMAGE_NAME_RE = re.compile(r"[a-z][a-z0-9_]{0,31}")
+
+
+class ImageSymbols(NamedTuple):
+    """Every link-visible name one translated image owns."""
+    name: str                    # the --image-name
+    targets: str                 # const d2r_target []   (sorted by address)
+    target_count: str            # const uint32_t
+    contracts: str               # const d2r_import_contract []
+    contract_count: str          # const uint32_t
+    certificates: str            # const d2r_guest_certificate *const []
+    certificate_count: str       # const uint32_t       (cooperative builds)
+    validate_certificates: str   # int(void)            (cooperative builds)
+    create_guest_session: str    # d2r_guest_session *(void)
+    proto_header: str            # generated prototype header (file name)
+    proto_guard: str             # its include guard
+
+
+def image_symbols(image: str = "game") -> ImageSymbols:
+    """The link-visible names of translated image `image`. "game" is the
+    original set; a second image passes its own short lower-case name."""
+    if not IMAGE_NAME_RE.fullmatch(image or ""):
+        raise ValueError(f"invalid image name {image!r}: want {[IMAGE_NAME_RE.pattern]}")
+    if image == "game":
+        return ImageSymbols(
+            "game", "g_d2r_targets", "g_d2r_target_count",
+            "g_d2r_import_contracts", "g_d2r_import_contract_count",
+            "g_d2r_game_certificates", "g_d2r_game_certificate_count",
+            "d2r_game_validate_certificates", "d2r_game_create_guest_session",
+            "game_protos.h", "D2R_GAME_PROTOS_H")
+    p = f"g_d2r_{image}_"
+    return ImageSymbols(
+        image, f"{p}targets", f"{p}target_count",
+        f"{p}import_contracts", f"{p}import_contract_count",
+        f"{p}certificates", f"{p}certificate_count",
+        f"d2r_{image}_validate_certificates", f"d2r_{image}_create_guest_session",
+        f"{image}_protos.h", f"D2R_{image.upper()}_PROTOS_H")
+
+
+def emit_targets_tu(module: Module, selected: set[int],
+                    symbols: ImageSymbols | None = None) -> str:
+    """The {addr -> fn} dispatch table consumed by d2r_dispatch()."""
+    symbols = symbols or image_symbols()
+    parts: list[str] = []
+    parts.append("/* Generated by d2-recomp tools/recomp/pcodelift.py — do not edit.")
+    parts.append("   Dispatch table: sorted by address for d2r_find_target(). */")
+    parts.append('#include "d2r/cpu.h"')
+    parts.append("")
+    entries = module.entry_names(selected)
+    for e in entries:
+        parts.append(f"void {module.cname_of(e)}(d2r_cpu *c);")
+    parts.append("")
+    parts.append(f"const d2r_target {symbols.targets}[] = {{")
+    for e in entries:
+        parts.append(f"    {{ {e:#010x}u, {module.cname_of(e)} }},")
+    parts.append("};")
+    parts.append("")
+    parts.append(f"const uint32_t {symbols.target_count} = "
+                 f"{len(entries)}u;")
+    parts.append("")
+    return "\n".join(parts)
 
 
 # CALLOTHER ids of Ghidra 12.1.4 x86:LE:32 (index = order of the
@@ -836,6 +1126,10 @@ class FuncLifter:
         self.swi_defs: dict[tuple[int, int], tuple[int, int]] = {}
         self.flag_live_out: list[int] | None = None   # set by emit()
         self.flags_elided = 0
+        # wide (> 16-byte) integer varnodes: the d2rw_* helpers this body
+        # used (its TU carries exactly these) and its local temp counter
+        self.wide_helpers: set[str] = set()
+        self._wide_tmp = 0
 
     # ---- naming / accounting ----------------------------------------------
 
@@ -993,6 +1287,236 @@ class FuncLifter:
                               f"{self.big_fetch(s, n, 'b')} "
                               f"{self.big_store(d, n, 'b')} }}")
 
+    # ---- wide (> 16-byte) integer varnodes ---------------------------------
+
+    WIDE_BINARY = frozenset((                 # out, a, b of one width
+        "INT_ADD", "INT_SUB", "INT_MULT", "INT_AND", "INT_OR", "INT_XOR"))
+    WIDE_COMPARE = frozenset((                 # a, b of one width; out is a flag
+        "INT_EQUAL", "INT_NOTEQUAL", "INT_LESS", "INT_LESSEQUAL",
+        "INT_SLESS", "INT_SLESSEQUAL", "INT_CARRY", "INT_SCARRY",
+        "INT_SBORROW"))
+    WIDE_TRAPS = frozenset((                   # never in a real x86 dump
+        "INT_DIV", "INT_SDIV", "INT_REM", "INT_SREM",
+        "BOOL_NEGATE", "BOOL_AND", "BOOL_OR", "BOOL_XOR"))
+
+    def wide_op(self, mnem: str, out, ins) -> bool:
+        """True when `mnem` is an integer op over a varnode wider than 16
+        bytes and emit_wide lowered it; False leaves the op to the ordinary
+        paths, so a body without such a varnode is emitted as before."""
+        if mnem not in WIDE_OPS or not any(
+                v is not None and v["size"] > 16 for v in (out, *ins)):
+            return False
+        self.emit_wide(mnem, out, ins)
+        return True
+
+    def _wide_tmp_name(self, tag: str) -> str:
+        self._wide_tmp += 1
+        return f"w{tag}_{self._wide_tmp}"
+
+    def wide_ptr(self, vn: dict, helper: str) -> str:
+        """C pointer to the bytes of a wide operand: the unique file
+        itself; register, ram and constant sources are materialized in a
+        local little-endian array first."""
+        self.wide_helpers.add(helper)
+        size = vn["size"]
+        if vn["space"] == "unique":
+            return self.uniq_loc(vn["offset"])
+        name = self._wide_tmp_name("src")
+        if vn["space"] == "const":
+            data = ", ".join(f"0x{(vn['offset'] >> (8 * i)) & 0xFF:02X}u"
+                             for i in range(size))
+            self.lines.append(f"    static const uint8_t {name}[{size}u] = "
+                              f"{{{data}}};")
+        elif vn["space"] in ("register", "ram"):
+            self.lines.append(f"    uint8_t {name}[{size}u];")
+            if vn["space"] == "register":
+                self.lines.append(f"    d2r_reg_getbuf(c, {lit(vn['offset'])}, "
+                                  f"{name}, {size}u);")
+            else:
+                self.lines.append(
+                    f"    d2r_loadbuf(c->mem, {lit(vn['offset'], 4)}, {name}, "
+                    f"{size}u, {lit(self.cur['pc'])});")
+        else:
+            self.trap(f"space-{vn['space']}")
+        return name
+
+    def wide_result(self, out: dict, helper: str, call: str) -> None:
+        """Emit `call` with the token D2RW_DST replaced by a pointer to the
+        wide result: the unique varnode itself, or a local array that is
+        then copied into a register / ram destination."""
+        self.wide_helpers.add(helper)
+        n = out["size"]
+        if out["space"] == "unique":
+            self.lines.append(f"    {call.replace('D2RW_DST', self.uniq_loc(out['offset']))};")
+            return
+        tmp = self._wide_tmp_name("res")
+        self.lines.append(f"    {{ uint8_t {tmp}[{n}u]; "
+                          f"{call.replace('D2RW_DST', tmp)};")
+        if out["space"] == "register":
+            self.lines.append(
+                f"      d2r_reg_putbuf(c, {lit(out['offset'])}, {tmp}, {n}u); }}")
+        elif out["space"] == "ram":
+            self.lines.append(
+                f"      d2r_storebuf(c->mem, {lit(out['offset'], 4)}, {tmp}, "
+                f"{n}u, {lit(self.cur['pc'])}); }}")
+        else:
+            self.trap(f"write-space-{out['space']}")
+            self.lines.append("    }")
+
+    def _wide_widths(self, reason: str, *vns, same: tuple = ()) -> bool:
+        """Validation shared by emit_wide: every listed operand present and
+        no wider than WIDE_MAX, and the operands named in `same` of one
+        width (its first element; a flag output may be narrower). One trap
+        names the first broken rule."""
+        if any(v is None for v in vns):
+            self.trap("missing-operand")
+            return False
+        widest = max(v["size"] for v in vns)
+        if widest > WIDE_MAX:
+            self.trap(f"value-width-{widest}")
+            return False
+        group = [v for v in same if v is not None]
+        if len({v["size"] for v in group}) > 1:
+            self.trap(reason)
+            return False
+        return True
+
+    def emit_wide(self, mnem: str, out, ins) -> None:
+        """Lower an integer op over varnodes wider than 16 bytes to the
+        d2rw_* byte-array helpers, with P-code semantics: little-endian,
+        wrap-around arithmetic, a shift count at or above the width gives
+        0 (the sign fill for INT_SRIGHT)."""
+        get = lambda i: ins[i] if i < len(ins) else None
+        if out is None:
+            self.trap("missing-operand")
+            return
+        a, b = get(0), get(1)
+        n = out["size"]
+        if mnem in self.WIDE_TRAPS:
+            self.trap(f"wide-{mnem}")
+            return
+        if mnem in ("INT_ZEXT", "INT_SEXT"):
+            if not self._wide_widths("operand-width-mismatch", out, a):
+                return
+            if a["size"] > n:
+                self.trap("operand-width-mismatch")
+                return
+            name = "d2rw_zext" if mnem == "INT_ZEXT" else "d2rw_sext"
+            src = self.wide_ptr(a, name)
+            self.wide_result(out, name,
+                             f"{name}(D2RW_DST, {n}u, {src}, {a['size']}u)")
+            return
+        if mnem == "PIECE":                 # out = hi:a ++ lo:b
+            if not self._wide_widths("operand-width-mismatch", out, a, b):
+                return
+            if a["size"] + b["size"] != n:
+                self.trap("operand-width-mismatch")
+                return
+            hi, lo = self.wide_ptr(a, "d2rw_zext"), self.wide_ptr(b, "d2rw_zext")
+            self.wide_result(out, "d2rw_zext",
+                             f"memset(D2RW_DST, 0, {n}u); "
+                             f"memmove(D2RW_DST, {lo}, {b['size']}u); "
+                             f"memmove(D2RW_DST + {b['size']}u, {hi}, {a['size']}u)")
+            return
+        if mnem == "SUBPIECE":              # out = bytes pos.. of a
+            if not self._wide_widths("operand-width-mismatch", out, a, b):
+                return
+            if b["size"] > 16:
+                self.trap("operand-width-mismatch")
+                return
+            src = self.wide_ptr(a, "d2rw_subpiece")
+            pos = (f"{_u(b['offset'], b['size'])}u" if b["space"] == "const"
+                   else f"(uint64_t)({self.read(b)})")
+            call = f"d2rw_subpiece(D2RW_DST, {n}u, {src}, {a['size']}u, {pos})"
+            if out["space"] == "unique":   # narrow or wide: written in place
+                self.lines.append(
+                    f"    {call.replace('D2RW_DST', self.uniq_loc(out['offset']))};")
+            elif n > 16:
+                self.wide_result(out, "d2rw_subpiece", call)
+            else:
+                tmp = self._wide_tmp_name("sub")
+                self.lines.append(f"    {{ uint8_t {tmp}[{n}u]; "
+                                  f"{call.replace('D2RW_DST', tmp)};")
+                self.assign(out, (f"d2r_le_get({tmp}, {n}u)" if n <= 8
+                                  else f"d2r_le_get128({tmp}, {n}u)"))
+                self.lines.append("    }")
+            return
+        if mnem in ("INT_LEFT", "INT_RIGHT", "INT_SRIGHT"):
+            if not self._wide_widths("operand-width-mismatch", out, a, b,
+                                     same=(out, a)):
+                return
+            if b["size"] > 16:
+                self.trap("operand-width-mismatch")
+                return
+            src = self.wide_ptr(a, "d2rw_shift")
+            if b["space"] == "const":
+                count = (f"{_u(b['offset'], 8)}ull" if not (b['offset'] >> 64)
+                         else "~(uint64_t)0ull")
+            elif b["size"] <= 8:
+                count = f"(uint64_t)({self.read(b)})"
+            else:                       # 9..16-byte count: any high bit
+                tmp = self._wide_tmp_name("cnt")   # means ">= width"
+                self.lines.append(f"    d2r_u128 {tmp} = {self.read(b)};")
+                count = f"(({tmp} >> 64) ? ~(uint64_t)0u : (uint64_t){tmp})"
+            kind = {"INT_LEFT": 0, "INT_RIGHT": 1, "INT_SRIGHT": 2}[mnem]
+            self.wide_result(out, "d2rw_shift",
+                             f"d2rw_shift(D2RW_DST, {src}, {n}u, {count}, {kind})")
+            return
+        if mnem in self.WIDE_COMPARE:
+            if not self._wide_widths("operand-width-mismatch", out, a, b,
+                                     same=(a, b)):
+                return
+            if n > 8:
+                self.trap(f"value-width-{n}")
+                return
+            pa, pb = self.wide_ptr(a, "d2rw_cmp"), self.wide_ptr(b, "d2rw_cmp")
+            w = a["size"]
+            if mnem in ("INT_CARRY", "INT_SCARRY", "INT_SBORROW"):
+                kind = {"INT_CARRY": 0, "INT_SCARRY": 1, "INT_SBORROW": 2}[mnem]
+                expr = f"(uint64_t)d2rw_carry({pa}, {pb}, {w}u, {kind})"
+                self.wide_helpers.add("d2rw_carry")
+            else:
+                kind = {"INT_EQUAL": 0, "INT_NOTEQUAL": 1, "INT_LESS": 2,
+                        "INT_LESSEQUAL": 3, "INT_SLESS": 4,
+                        "INT_SLESSEQUAL": 5}[mnem]
+                expr = f"(uint64_t)d2rw_cmp({pa}, {pb}, {w}u, {kind})"
+            self.assign(out, expr)
+            return
+        if mnem in ("POPCOUNT", "LZCOUNT"):
+            if not self._wide_widths("operand-width-mismatch", out, a):
+                return
+            name = "d2rw_popcount" if mnem == "POPCOUNT" else "d2rw_lzcount"
+            src = self.wide_ptr(a, name)
+            expr = f"{name}({src}, {a['size']}u)"
+            if n <= 8:
+                self.assign(out, f"(uint64_t){expr}")
+            else:
+                self.wide_result(out, name, f"memset(D2RW_DST, 0, {n}u); "
+                                 f"D2RW_DST[0] = (uint8_t)({expr});")
+            return
+        # INT_ADD/SUB/MULT/AND/OR/XOR/2COMP/NEGATE: out and inputs of one width
+        binary = mnem in self.WIDE_BINARY
+        if not self._wide_widths("operand-width-mismatch",
+                                 *((out, a, b) if binary else (out, a)),
+                                 same=(out, a, b)):
+            return
+        if binary:
+            helper = {"INT_ADD": "d2rw_addsub", "INT_SUB": "d2rw_addsub",
+                      "INT_MULT": "d2rw_mul", "INT_AND": "d2rw_logic",
+                      "INT_OR": "d2rw_logic", "INT_XOR": "d2rw_logic"}[mnem]
+            pa, pb = self.wide_ptr(a, helper), self.wide_ptr(b, helper)
+            op = {"INT_ADD": "0, 0u", "INT_SUB": "1, 1u", "INT_MULT": None,
+                  "INT_AND": "0", "INT_OR": "1", "INT_XOR": "2"}[mnem]
+            call = (f"{helper}(D2RW_DST, {pa}, {pb}, {n}u)" if op is None
+                    else f"{helper}(D2RW_DST, {pa}, {pb}, {n}u, {op})")
+        elif mnem == "INT_2COMP":
+            helper = "d2rw_neg"
+            call = f"d2rw_neg(D2RW_DST, {self.wide_ptr(a, helper)}, {n}u)"
+        else:                               # INT_NEGATE (bitwise not)
+            helper = "d2rw_not"
+            call = f"d2rw_not(D2RW_DST, {self.wide_ptr(a, helper)}, {n}u)"
+        self.wide_result(out, helper, call)
+
     # ---- LOAD/STORE space + address -------------------------------------------
 
     def addr_expr(self, vn: dict | None) -> str:
@@ -1030,6 +1554,10 @@ class FuncLifter:
         ins = op["inputs"]
         out = op["out"][0] if op["out"] else None
         get = lambda i: ins[i] if i < len(ins) else None
+
+        if self.wide_op(mnem, out, ins):      # > 16-byte integer varnodes
+            self.finish_op(mnem)
+            return
 
         fix = self.shr_of_fixes.get(self.cur_index)
         if fix is not None and fix.get("full_record"):
@@ -3319,6 +3847,12 @@ def emit_tu(module: Module, selected: set[int],
             parts.append('#include "d2r/fp80.h"')
     if any(lf.uses_float for lf in liftd.values()):
         parts.append("#include <math.h>")
+    used: set[str] = set()
+    for lf in liftd.values():
+        used |= lf.wide_helpers
+    wide = wide_preamble(used)
+    if wide:                     # only for TUs that lowered wide varnodes
+        parts.append(wide)
     parts.append("")
     for e in protos:
         parts.append(f"void {module.cname_of(e)}(d2r_cpu *c);")

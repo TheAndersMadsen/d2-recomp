@@ -14,6 +14,7 @@ import json
 import os
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -451,6 +452,194 @@ int main(void) {
                         action()
                     link.unlink()
                     self.assertEqual(sentinel.read_text(), "unchanged")
+
+    # ---- a second translated image (--image-name, ARCHITECTURE.md ADR-004) ----
+
+    LEGACY_SYMBOLS = {"g_d2r_targets", "g_d2r_target_count",
+                      "g_d2r_import_contracts", "g_d2r_import_contract_count"}
+
+    def defined_symbols(self, lib):
+        out = subprocess.check_output(["nm", "--defined-only", str(lib)], text=True)
+        return {parts[-1] for line in out.splitlines()
+                if len(parts := line.split()) == 3}
+
+    def rebased_fixture(self):
+        """The one-function fixture as a second image: base 0x10000000,
+        function at 0x10001000 (same RVA)."""
+        _pcode, _meta, image = self.fixture()
+        function = json.loads(_pcode.read_text())
+        function["entry"] += 0x0FC00000
+        for op in function["ops"]:
+            op["pc"] += 0x0FC00000
+            op["next"] += 0x0FC00000
+        pcode = self.write(self.root / "second.jsonl", json.dumps(function) + "\n")
+        meta = self.write(self.root / "second_meta.json", '{"functions": []}')
+        data = bytearray(image.read_bytes())
+        pe_off = struct.unpack_from("<I", data, 0x3C)[0]
+        struct.pack_into("<I", data, pe_off + 24 + 28, 0x10000000)   # ImageBase
+        image2 = self.root / "second.exe"
+        image2.write_bytes(bytes(data))
+        return pcode, meta, image2
+
+    def build_fixture(self, out, *extra):
+        """Build the default fixture into `out` with `extra` options."""
+        pcode, meta, image = self.fixture()
+        with patch.dict(os.environ, {"CC": self.cc}):
+            rc, stdout, stderr = self.command([
+                "--pcode", str(pcode), "--meta", str(meta), "--image", str(image),
+                "--out", str(out), "-j", "1", "--per-tu", "1", *extra])
+        self.assertEqual(rc, 0, stdout + stderr)
+        return json.loads((out / "build_report.json").read_text())
+
+    def test_image_symbols_default_is_the_historical_set(self):
+        names = build.pl.image_symbols()
+        self.assertEqual(names._asdict(), {
+            "name": "game", "targets": "g_d2r_targets",
+            "target_count": "g_d2r_target_count",
+            "contracts": "g_d2r_import_contracts",
+            "contract_count": "g_d2r_import_contract_count",
+            "certificates": "g_d2r_game_certificates",
+            "certificate_count": "g_d2r_game_certificate_count",
+            "validate_certificates": "d2r_game_validate_certificates",
+            "create_guest_session": "d2r_game_create_guest_session",
+            "proto_header": "game_protos.h", "proto_guard": "D2R_GAME_PROTOS_H"})
+        self.assertEqual(build.PROTO_HEADER, names.proto_header)
+        # the Makefile's emitter call (no argument) is the game's table, and
+        # an explicit "game" changes nothing
+        self.assertEqual(build.emit_contracts(),
+                         build.emit_contracts(build.DEFAULT_SYMBOLS))
+        self.assertEqual(build.emit_contracts(), build.emit_contracts(
+            build.pl.image_symbols("game")))
+        self.assertEqual(build.pl.image_symbols("checkrev").targets,
+                         "g_d2r_checkrev_targets")
+        for bad in ("Game", "", "1x", "a-b", "a.b", "a b", "x" * 33, "game.exe"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                build.pl.image_symbols(bad)
+
+    def test_image_name_namespaces_every_link_symbol_and_co_links(self):
+        names = build.pl.image_symbols("checkrev")
+        game, explicit, second = (self.root / n for n in ("game", "explicit", "second"))
+        self.build_fixture(game)
+        self.build_fixture(explicit, "--image-name", "game")
+        pcode, meta, image = self.rebased_fixture()
+        with patch.dict(os.environ, {"CC": self.cc}):
+            rc, stdout, stderr = self.command([
+                "--pcode", str(pcode), "--meta", str(meta), "--image", str(image),
+                "--out", str(second), "-j", "1", "--per-tu", "1",
+                "--image-name", "checkrev", "--libname", "libcheckrev.a"])
+        self.assertEqual(rc, 0, stdout + stderr)
+
+        # the explicit default is the implicit default, file for file
+        self.assertEqual(sorted(p.name for p in (game / "src").iterdir()),
+                         sorted(p.name for p in (explicit / "src").iterdir()))
+        for name in sorted(p.name for p in (game / "src").iterdir()):
+            self.assertEqual((game / "src" / name).read_text(),
+                             (explicit / "src" / name).read_text(), name)
+        self.assertNotIn("image", json.loads((game / "build_report.json").read_text())
+                         ["provenance"])
+
+        # the second image: its own header, sources and link names
+        src = second / "src"
+        self.assertEqual(sorted(p.name for p in src.iterdir()), [
+            "checkrev_000.c", "checkrev_contracts.c", "checkrev_protos.h",
+            "checkrev_targets.c", "checkrev_thunks.c"])
+        self.assertIn(f"#ifndef {names.proto_guard}",
+                      (src / names.proto_header).read_text())
+        targets = (src / "checkrev_targets.c").read_text()
+        self.assertIn(f"const d2r_target {names.targets}[] = {{\n"
+                      "    { 0x10001000u, f_10001000 },\n};", targets)
+        self.assertIn(f"const uint32_t {names.target_count} = 1u;", targets)
+        self.assertIn(f"const d2r_import_contract {names.contracts}[] = {{",
+                      (src / "checkrev_contracts.c").read_text())
+        report = json.loads((second / "build_report.json").read_text())
+        self.assertEqual(report["provenance"]["image"]["symbols"]["targets"],
+                         "g_d2r_checkrev_targets")
+        self.assertEqual(report["provenance"]["image"]["proto_header"],
+                         "checkrev_protos.h")
+
+        # the archives: the game keeps its names, the second image owns its
+        # own, and nothing else collides, so one host links both
+        game_syms = self.defined_symbols(game / build.LIBNAME)
+        second_syms = self.defined_symbols(second / "libcheckrev.a")
+        own = {names.targets, names.target_count, names.contracts, names.contract_count}
+        self.assertTrue(self.LEGACY_SYMBOLS <= game_syms, sorted(game_syms))
+        self.assertTrue(own <= second_syms, sorted(second_syms))
+        self.assertFalse(self.LEGACY_SYMBOLS & second_syms)
+        self.assertFalse(own & game_syms)
+        self.assertEqual(game_syms & second_syms, set())
+        self.assertIn("f_00401000", game_syms)
+        self.assertIn("f_10001000", second_syms)
+
+        driver = self.write(self.root / "two_images.c", f"""
+#include "game_protos.h"
+#include "checkrev_protos.h"
+#include <stdio.h>
+extern const d2r_target g_d2r_targets[];
+extern const uint32_t g_d2r_target_count;
+extern const d2r_target {names.targets}[];
+extern const uint32_t {names.target_count};
+static uint32_t run(d2r_cpu *c, uint32_t entry) {{
+    d2r_reg_put(c, 0x0u, 4u, 0u);
+    d2r_dispatch(c, entry, 0u);
+    return (uint32_t)d2r_reg_get(c, 0x0u, 4u);
+}}
+int main(void) {{
+    /* what a host does: merge the sorted tables of both images */
+    d2r_target merged[8];
+    uint32_t n = 0u, i = 0u, j = 0u;
+    while (i < g_d2r_target_count || j < {names.target_count}) {{
+        merged[n++] = (j == {names.target_count} || (i < g_d2r_target_count &&
+            g_d2r_targets[i].addr < {names.targets}[j].addr))
+            ? g_d2r_targets[i++] : {names.targets}[j++];
+    }}
+    static d2r_cpu cpu;
+    cpu.mem = d2r_mem_create(0x1000u);
+    d2r_set_targets(merged, n);
+    printf("%u %u %u\\n", n, run(&cpu, 0x00401000u), run(&cpu, 0x10001000u));
+    return 0;
+}}
+""")
+        exe = self.root / "two_images"
+        link = subprocess.run(
+            [self.cc, "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
+             "-I", str(build.ROOT / "runtime/include"), "-I", str(game / "src"),
+             "-I", str(src), str(driver), str(game / build.LIBNAME),
+             str(second / "libcheckrev.a"),
+             str(build.ROOT / "runtime/src/cpu.c"),
+             str(build.ROOT / "runtime/src/address_space.c"), "-lm", "-o", str(exe)],
+            capture_output=True, text=True, timeout=60)
+        self.assertEqual(link.returncode, 0, link.stderr)
+        result = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30)
+        self.assertEqual((result.returncode, result.stdout), (0, "2 7 7\n"), result.stderr)
+
+    def test_image_name_rejects_what_belongs_to_the_game_only(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exc:
+            build.main(["--image-name", "Check", "--out", "unused"])
+        self.assertEqual(exc.exception.code, 2)
+        for option in (["--proof"], ["--proof-only"]):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exc:
+                build.main(["--image-name", "checkrev", "--out", "unused", *option])
+            self.assertEqual(exc.exception.code, 2)
+
+    def test_image_name_namespaces_the_cooperative_catalogue(self):
+        pcode, meta, image = self.fixture()
+        out = self.root / "coop"
+        rc, stdout, stderr = self.command([
+            "--pcode", str(pcode), "--meta", str(meta), "--image", str(image),
+            "--out", str(out), "-j", "1", "--lift-only", "--cooperative-certificates",
+            "--image-name", "checkrev"])
+        self.assertEqual(rc, 0, stdout + stderr)
+        names = build.pl.image_symbols("checkrev")
+        catalogue = (out / "src/cooperative_certificates.c").read_text()
+        self.assertIn(f"const d2r_guest_certificate *const {names.certificates}[] = {{",
+                      catalogue)
+        self.assertIn(f"int {names.validate_certificates}(void) {{", catalogue)
+        self.assertIn(f"d2r_guest_session *{names.create_guest_session}(void) {{",
+                      catalogue)
+        self.assertIn(f"extern const d2r_target {names.targets}[];", catalogue)
+        self.assertNotIn("g_d2r_game_", catalogue)
+        header = (out / "src" / names.proto_header).read_text()
+        self.assertIn(f"int {names.validate_certificates}(void);", header)
 
     def test_required_build_inputs_fail_instead_of_skip(self):
         paths = self.fixture()
