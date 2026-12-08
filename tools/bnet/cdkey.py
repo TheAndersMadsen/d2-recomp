@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
 r"""cdkey.py — the Diablo II: Lord of Destruction 1.14d CD-key file codec and installer.
 
-The retail Game.exe 1.14d keeps the player's keys in small files in the game
-folder and reads them back with its own decoder (0x5232b0 -> 0x522e10). This
-module reimplements that decoder and its inverse (the encoder 0x523060, which
-has no caller in Game.exe) in Python from the instruction listings, and
-installs, shows and verifies the files.
+The retail Game.exe 1.14d keeps the player's keys inside two of its MPQ
+archives and reads them back with its own loader (0x5234d0) and decoder
+(0x5232b0 -> 0x522e10):
 
-    docs/reversing/CDKEY_FILES.md      the format, with addresses
+    classic key (16 chars)    d2sfx.mpq  -> data\global\sfx\cursor\wavindx.wav
+    owner name  (optional)    d2sfx.mpq  -> data\global\sfx\cursor\curindx.wav
+    expansion key (26 chars)  d2char.mpq -> data\global\chars\am\cof\amblxbow.cof
+
+This module reimplements the game's decoder and its inverse (the encoder
+0x523060, which has no caller in Game.exe) in Python from the instruction
+listings, and installs, shows, verifies and uninstalls the keys in the game's
+archives via tools/mpq_write.py.
+
+    docs/reversing/CDKEY_FILES.md      the format, archives, and addresses
     tools/bnet/verify_cdkey_x86.py     proof against the original x86 (Unicorn)
     tools/bnet/verify_cdkey_lifted.py  proof against the recompiled game
 
@@ -34,22 +41,15 @@ hash is not SHA-1, although it has SHA-1's constants: 0x523af0 loads words
 little-endian, uses the unrotated message schedule and "rotates" with an
 arithmetic shift (hash_compress); hashlib cannot stand in for it.
 
-Two facts about the game folder that the file format alone does not show:
-
-  * The game's loader only looks at loose files while its MPQ archives are
-    open when D2.ini next to Game.exe has [FILEIO] DIRECT=1 (its own
-    setting, 0x405450 -> 0x415f70); otherwise it reads no key file at all.
-  * font\font.clh holds a plain string the client appends to SID_AUTH_CHECK
-    (the installer asks for an "owner name"); without the file the field is
-    empty, nothing faults.
-
 Commands (a key never appears on a command line or in a log):
 
-    install --game-dir DIR [--classic-only] [--owner] [--force]
+    install   --game-dir DIR [--classic-only] [--owner] [--loose-direct] [--force]
                                               keys from stdin: classic,
-                                              expansion, then the owner name
-    show       --game-dir DIR                 each installed string, masked
-    verify     --game-dir DIR                 compare with stdin; exit 0 or 1
+                                              expansion, optional owner name
+    uninstall --game-dir DIR                  strip added key files from the
+                                              archives and verify original SHA-256
+    show      --game-dir DIR                  each installed string, masked
+    verify    --game-dir DIR [--classic-only] compare with stdin; exit 0 or 1
     enable-direct --game-dir DIR              write D2.ini with DIRECT=1 if
                                               there is no D2.ini yet
 
@@ -59,19 +59,42 @@ No real key is stored in this repository; tests use synthetic strings.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import hashlib
+import json
 import os
+import shutil
 import struct
 import sys
+import tempfile
 from dataclasses import dataclass
+
+_TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _TOOLS_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_DIR)
+
+import mpq  # noqa: E402
+import mpq_write  # noqa: E402
 
 # ---- files the loader 0x5234d0 names -----------------------------------------
 
 CLASSIC_FILE = ("font", "font.gid")                    # classic key -> 0x882744
 OWNER_FILE = ("font", "font.clh")                      # slot 1 string -> 0x882750
 EXPANSION_FILE = ("data", "global", "chars", "am", "cof", "amblxbow.cof")  # -> 0x88274c
-# the second names tried when the first is missing or fails validation
+# the retail archive names (tried when the loose/first names are absent)
 CLASSIC_FALLBACK = "data\\global\\sfx\\cursor\\wavindx.wav"
 OWNER_FALLBACK = "data\\global\\sfx\\cursor\\curindx.wav"
+EXPANSION_ARCHIVE_PATH = "data\\global\\chars\\am\\cof\\amblxbow.cof"
+
+SFX_ARCHIVE = "d2sfx.mpq"
+CHAR_ARCHIVE = "d2char.mpq"
+RECEIPT_NAME = "cdkey.receipt.json"
+
+ARCHIVE_SLOTS = (
+    ("classic", SFX_ARCHIVE, CLASSIC_FALLBACK),
+    ("expansion", CHAR_ARCHIVE, EXPANSION_ARCHIVE_PATH),
+    ("owner", SFX_ARCHIVE, OWNER_FALLBACK),
+)
 
 # ---- constants read from the code (1.14d Game.exe virtual addresses) --------
 
@@ -564,8 +587,76 @@ def write_key_file(path: str, text: str) -> None:
         os.close(fd)
 
 
-def install(game_dir: str, classic: str, expansion: str | None,
-            owner: str | None = None) -> None:
+class InstallError(Exception):
+    """Refused: nothing was changed in the game folder."""
+
+
+def receipt_path(game_dir: str) -> str:
+    return os.path.join(game_dir, RECEIPT_NAME)
+
+
+def find_archive(game_dir: str, name: str) -> str | None:
+    """Locate `name` (e.g. 'd2sfx.mpq') in `game_dir`, case-insensitively."""
+    direct = os.path.join(game_dir, name)
+    if os.path.lexists(direct):
+        return direct
+    want = name.lower()
+    try:
+        for entry in os.listdir(game_dir):
+            if entry.lower() == want:
+                return os.path.join(game_dir, entry)
+    except OSError:
+        return None
+    return None
+
+
+def _sha256_path(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        while True:
+            chunk = fh.read(1 << 20)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _clone_to_temp(src: str, directory: str, prefix: str) -> str:
+    """Copy `src` into a new writable temp file in `directory` using FICLONE
+    when the filesystem supports it, else a plain copy. Never writes through
+    symlinks."""
+    fd, tmp_path = tempfile.mkstemp(prefix=f".{prefix}.", suffix=".tmp", dir=directory)
+    try:
+        sfd = os.open(src, os.O_RDONLY)
+        try:
+            cloned = False
+            try:
+                import fcntl
+                ficlone = getattr(fcntl, "FICLONE", 0x40049409)
+                fcntl.ioctl(fd, ficlone, sfd)
+                cloned = True
+            except (ImportError, OSError):
+                cloned = False
+            if not cloned:
+                with os.fdopen(os.dup(sfd), "rb") as fin, os.fdopen(os.dup(fd), "wb") as fout:
+                    shutil.copyfileobj(fin, fout, 1 << 20)
+        finally:
+            os.close(sfd)
+        os.fchmod(fd, 0o644)
+        os.fsync(fd)
+        os.close(fd)
+        return tmp_path
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.close(fd)
+        with contextlib.suppress(OSError):
+            os.unlink(tmp_path)
+        raise
+
+
+def install_loose(game_dir: str, classic: str, expansion: str | None,
+                  owner: str | None = None) -> None:
+    """Non-retail fallback: write loose key files with mode 0600."""
     write_key_file(key_path(game_dir, CLASSIC_FILE), classic)
     if expansion is not None:
         write_key_file(key_path(game_dir, EXPANSION_FILE), expansion)
@@ -573,17 +664,205 @@ def install(game_dir: str, classic: str, expansion: str | None,
         write_key_file(key_path(game_dir, OWNER_FILE), owner)
 
 
+def install_archives(game_dir: str, classic: str, expansion: str | None,
+                     owner: str | None = None) -> dict:
+    """Retail install: write encoded key files into copies of d2sfx.mpq and
+    d2char.mpq in `game_dir` (never writing through symlinks) and record a
+    receipt beside them with no key material."""
+    rec_path = receipt_path(game_dir)
+    if os.path.lexists(rec_path):
+        raise InstallError(
+            f"CD keys are already installed ({rec_path} exists); "
+            "run 'uninstall' before installing again")
+    sfx_path = find_archive(game_dir, SFX_ARCHIVE)
+    if not sfx_path or not os.path.isfile(sfx_path):
+        raise InstallError(f"{game_dir} has no {SFX_ARCHIVE}")
+    char_path = None
+    if expansion is not None:
+        char_path = find_archive(game_dir, CHAR_ARCHIVE)
+        if not char_path or not os.path.isfile(char_path):
+            raise InstallError(f"{game_dir} has no {CHAR_ARCHIVE} (use --classic-only for Classic)")
+
+    plan: list[tuple[str, str, list[tuple[str, bytes]]]] = []
+    sfx_files = [(CLASSIC_FALLBACK, encode(payload_for(classic)))]
+    if owner is not None:
+        sfx_files.append((OWNER_FALLBACK, encode(payload_for(owner))))
+    plan.append((os.path.basename(sfx_path), sfx_path, sfx_files))
+    if expansion is not None and char_path is not None:
+        plan.append((os.path.basename(char_path), char_path,
+                     [(EXPANSION_ARCHIVE_PATH, encode(payload_for(expansion)))]))
+
+    # Refuse before copying if any target name is already in the archive.
+    for arc_name, arc_path, pairs in plan:
+        try:
+            with open(arc_path, "rb") as fh:
+                hdr = mpq_write.read_header(fh)
+                for inner_name, _ in pairs:
+                    if mpq_write.find_file(fh, hdr, inner_name) is not None:
+                        raise InstallError(
+                            f"{inner_name!r} already exists in {arc_name}; "
+                            "run 'uninstall' first or restore the pristine archive")
+        except mpq_write.MpqWriteError as exc:
+            raise InstallError(f"{arc_name}: {exc}") from None
+
+    staged: list[tuple[str, str, str, mpq_write.Addition]] = []
+    tmp_receipt: str | None = None
+    try:
+        for arc_name, arc_path, pairs in plan:
+            tmp_arc = _clone_to_temp(arc_path, game_dir, arc_name)
+            try:
+                record = mpq_write.add_files(tmp_arc, pairs)
+                mpq_write.check_with_reader(tmp_arc, record, dict(pairs))
+            except (mpq_write.MpqWriteError, mpq.MpqError) as exc:
+                with contextlib.suppress(OSError):
+                    os.unlink(tmp_arc)
+                raise InstallError(f"{arc_name}: {exc}") from None
+            staged.append((arc_name, arc_path, tmp_arc, record))
+
+        receipt = {
+            "version": 1,
+            "archives": {
+                arc_name: record.to_dict()
+                for arc_name, _arc_path, _tmp_arc, record in staged
+            },
+        }
+        rfd, tmp_receipt = tempfile.mkstemp(prefix=f".{RECEIPT_NAME}.", suffix=".tmp",
+                                            dir=game_dir)
+        with os.fdopen(rfd, "w", encoding="utf-8") as fh:
+            json.dump(receipt, fh, indent=1)
+            fh.write("\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.chmod(tmp_receipt, 0o644)
+
+        # Commit: replace archives (replacing any symlink with the real copy), then receipt.
+        for _arc_name, arc_path, tmp_arc, _record in staged:
+            os.replace(tmp_arc, arc_path)
+        os.replace(tmp_receipt, rec_path)
+        tmp_receipt = None
+        return receipt
+    except BaseException:
+        for _arc_name, _arc_path, tmp_arc, _record in staged:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_arc)
+        if tmp_receipt is not None:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_receipt)
+        raise
+
+
+def uninstall_archives(game_dir: str) -> dict:
+    """Strip added key files from the archives named in the receipt, checking
+    that each stripped archive matches the original SHA-256 before replacing."""
+    rec_path = receipt_path(game_dir)
+    if not os.path.isfile(rec_path):
+        raise InstallError(f"no receipt at {rec_path}; nothing to uninstall")
+    try:
+        with open(rec_path, "r", encoding="utf-8") as fh:
+            receipt = json.load(fh)
+    except (OSError, ValueError) as exc:
+        raise InstallError(f"unreadable receipt {rec_path}: {exc}") from None
+
+    archives = receipt.get("archives")
+    if not isinstance(archives, dict) or not archives:
+        raise InstallError(f"malformed receipt {rec_path}: missing 'archives'")
+
+    # Parse and pre-check every archive before touching anything.
+    plan: list[tuple[str, str, mpq_write.Addition]] = []
+    for arc_name, rec_data in archives.items():
+        if os.path.basename(arc_name) != arc_name:
+            raise InstallError(f"malformed archive name in receipt: {arc_name!r}")
+        arc_path = os.path.join(game_dir, arc_name)
+        if os.path.islink(arc_path):
+            raise InstallError(f"{arc_path} is a symbolic link; refusing to modify")
+        if not os.path.isfile(arc_path):
+            raise InstallError(f"{arc_path} is missing")
+        try:
+            record = mpq_write.Addition.from_dict(arc_path, rec_data)
+            mpq_write.stripped_sha256(arc_path, record)
+        except mpq_write.MpqWriteError as exc:
+            raise InstallError(f"{arc_name}: {exc}") from None
+        plan.append((arc_name, arc_path, record))
+
+    # Strip each archive into a temp copy and verify its SHA-256 before replacing.
+    staged: list[tuple[str, str, str, mpq_write.Addition]] = []
+    try:
+        for arc_name, arc_path, record in plan:
+            tmp_arc = _clone_to_temp(arc_path, game_dir, arc_name)
+            try:
+                mpq_write.strip(tmp_arc, record)
+                got_sha = _sha256_path(tmp_arc)
+                if got_sha != record.original.sha256:
+                    raise InstallError(
+                        f"{arc_name}: stripped SHA-256 {got_sha} != original "
+                        f"{record.original.sha256}; refusing to replace")
+            except BaseException:
+                with contextlib.suppress(OSError):
+                    os.unlink(tmp_arc)
+                raise
+            staged.append((arc_name, arc_path, tmp_arc, record))
+
+        for _arc_name, arc_path, tmp_arc, _record in staged:
+            os.replace(tmp_arc, arc_path)
+        os.unlink(rec_path)
+        return receipt
+    except BaseException:
+        for _arc_name, _arc_path, tmp_arc, _record in staged:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_arc)
+        raise
+
+
+def install(game_dir: str, classic: str, expansion: str | None,
+            owner: str | None = None, loose_direct: bool = False) -> dict | None:
+    if loose_direct:
+        install_loose(game_dir, classic, expansion, owner)
+        return None
+    return install_archives(game_dir, classic, expansion, owner)
+
+
 def read_installed(game_dir: str) -> dict:
-    """Decode every installed file. Values are payload bytes or None; a file
-    that is present but does not decode adds a message to "errors"."""
-    found: dict = {"classic": None, "expansion": None, "owner": None, "errors": []}
+    """Decode every installed key from the game's archives and/or loose files.
+    Values are payload bytes or None; 'sources' records where each came from;
+    a present entry that fails to decode adds a message to 'errors'."""
+    found: dict = {
+        "classic": None, "expansion": None, "owner": None,
+        "sources": {}, "errors": [],
+    }
+    # 1. Retail archive paths (d2sfx.mpq, d2char.mpq)
+    opened: dict[str, mpq.MpqArchive | None] = {}
+    for slot, arc_name, inner_path in ARCHIVE_SLOTS:
+        if arc_name not in opened:
+            arc_path = find_archive(game_dir, arc_name)
+            if arc_path and os.path.isfile(arc_path):
+                try:
+                    with open(arc_path, "rb") as fh:
+                        opened[arc_name] = mpq.MpqArchive(fh, arc_path)
+                except (OSError, mpq.MpqError):
+                    opened[arc_name] = None
+            else:
+                opened[arc_name] = None
+        arc = opened[arc_name]
+        if arc is None or arc.find_hash(inner_path) is None:
+            continue
+        try:
+            raw = arc.read(inner_path)
+            found[slot] = decode(raw)
+            found["sources"][slot] = f"{os.path.basename(arc.name)}:{inner_path}"
+        except (OSError, mpq.MpqError, ValueError) as exc:
+            found["errors"].append(f"{arc_name}:{inner_path}: {exc}")
+
+    # 2. Loose files (fallback when not found in archives)
     for name, parts in SLOT_FILES:
+        if found[name] is not None:
+            continue
         path = key_path(game_dir, parts)
         if not os.path.isfile(path):
             continue
         try:
             with open(path, "rb") as fh:
                 found[name] = decode(fh.read())
+            found["sources"][name] = f"loose:{label(parts)}"
         except (OSError, ValueError) as exc:
             found["errors"].append(f"{label(parts)}: {exc}")
     return found
@@ -598,13 +877,17 @@ def mask(text: str) -> str:
     return "*" * max(0, len(text) - 4) + (text[-4:] if len(text) > 4 else text)
 
 
-def direct_note(game_dir: str) -> str:
+def direct_note(game_dir: str, found: dict | None = None) -> str:
+    if found is not None:
+        sources = found.get("sources", {})
+        if not any(src.startswith("loose:") for src in sources.values()):
+            return ""
     state = direct_state(game_dir)
     if state == "on":
         return ""
     what = "has no [FILEIO] DIRECT=1" if state == "off" else "is absent"
     return (f"note: {INI_NAME} {what}: while its MPQ archives are open the game reads "
-            "no key file (0x418b50 / 0x417f10); 'enable-direct' writes the setting")
+            "no loose key file (0x418b50 / 0x417f10); 'enable-direct' writes the setting")
 
 
 # ---- commands ----------------------------------------------------------------
@@ -616,10 +899,10 @@ def _noecho(prompt: str) -> str:
 
 
 def read_keys(stream, classic_only: bool, with_owner: bool = False,
-              echo_off: bool = False):
-    """classic on the first line, expansion on the second, the owner name on
-    the third when asked for. A terminal is read without echo. Returns
-    normalised strings or raises KeyShapeError."""
+              echo_off: bool = False, optional_owner: bool = True):
+    """classic on the first line, expansion on the second, and an optional
+    owner name on the third (required when with_owner=True). A terminal is
+    read without echo. Returns normalised strings or raises KeyShapeError."""
     def one(prompt: str, check):
         line = _noecho(prompt) if echo_off else stream.readline()
         if not line:
@@ -628,44 +911,77 @@ def read_keys(stream, classic_only: bool, with_owner: bool = False,
     classic = one("classic key: ", lambda s: normalise_key(s, CLASSIC_LEN))
     expansion = None if classic_only else one(
         "expansion key: ", lambda s: normalise_key(s, EXPANSION_LEN))
-    owner = one("owner name: ", normalise_owner) if with_owner else None
+    if with_owner:
+        owner = one("owner name: ", normalise_owner)
+    elif optional_owner:
+        line = _noecho("owner name (optional, Enter to skip): ") if echo_off else stream.readline()
+        stripped = line.rstrip("\r\n") if line else ""
+        owner = normalise_owner(line) if stripped else None
+    else:
+        owner = None
     return classic, expansion, owner
 
 
 def cmd_install(args) -> int:
     try:
-        if not looks_like_game_dir(args.game_dir) and not args.force:
+        if not looks_like_game_dir(args.game_dir) and not (args.loose_direct and args.force):
             raise KeyShapeError(
-                f"{args.game_dir} holds neither Game.exe nor an MPQ: not a game folder "
-                "(use --force to write here anyway)")
-        classic, expansion, owner = read_keys(sys.stdin, args.classic_only, args.owner,
-                                              echo_off=sys.stdin.isatty())
-        install(args.game_dir, classic, expansion, owner)
-    except (KeyShapeError, OSError) as exc:
+                f"{args.game_dir} holds neither Game.exe nor an MPQ: not a game folder"
+                + (" (use --loose-direct --force to write loose files anyway)"
+                   if not args.loose_direct else " (use --force to write here anyway)"))
+        classic, expansion, owner = read_keys(
+            sys.stdin, args.classic_only, args.owner,
+            echo_off=sys.stdin.isatty(), optional_owner=True)
+        install(args.game_dir, classic, expansion, owner, loose_direct=args.loose_direct)
+    except (KeyShapeError, InstallError, OSError) as exc:
         print(f"install: {exc}", file=sys.stderr)
         return 2
-    print(f"installed: classic key -> {label(CLASSIC_FILE)}")
-    if expansion is not None:
-        print(f"installed: expansion key -> {label(EXPANSION_FILE)}")
-    if owner is not None:
-        print(f"installed: owner name -> {label(OWNER_FILE)}")
-    note = direct_note(args.game_dir)
-    if note:
-        print(note, file=sys.stderr)
+    if args.loose_direct:
+        print(f"installed: classic key -> {label(CLASSIC_FILE)}")
+        if expansion is not None:
+            print(f"installed: expansion key -> {label(EXPANSION_FILE)}")
+        if owner is not None:
+            print(f"installed: owner name -> {label(OWNER_FILE)}")
+        rc, msg = enable_direct(args.game_dir)
+        if rc:
+            print(f"install: {msg}", file=sys.stderr)
+        else:
+            print(f"direct: {msg}")
+    else:
+        print(f"installed: classic key -> {SFX_ARCHIVE}:{CLASSIC_FALLBACK}")
+        if expansion is not None:
+            print(f"installed: expansion key -> {CHAR_ARCHIVE}:{EXPANSION_ARCHIVE_PATH}")
+        if owner is not None:
+            print(f"installed: owner name -> {SFX_ARCHIVE}:{OWNER_FALLBACK}")
+        print(f"receipt: {receipt_path(args.game_dir)}")
+    return 0
+
+
+def cmd_uninstall(args) -> int:
+    try:
+        receipt = uninstall_archives(args.game_dir)
+    except (InstallError, OSError) as exc:
+        print(f"uninstall: {exc}", file=sys.stderr)
+        return 2
+    for arc_name, rec in receipt["archives"].items():
+        orig = rec["original"]
+        print(f"restored: {arc_name} ({orig['size']:,} bytes, sha256 {orig['sha256'][:16]}...)")
     return 0
 
 
 def cmd_show(args) -> int:
     found = read_installed(args.game_dir)
-    for name, parts in SLOT_FILES:
+    for name, _parts in SLOT_FILES:
         text = _string(found[name])
         if found[name] is None:
-            print(f"{name}: not installed ({label(parts)} absent or unreadable)")
+            print(f"{name}: not installed")
         else:
-            print(f"{name}: " + ("empty" if not text else mask(text)))
+            src = found["sources"].get(name, "")
+            suffix = f" ({src})" if src else ""
+            print(f"{name}: " + ("empty" if not text else mask(text)) + suffix)
     for msg in found["errors"]:
         print(f"error: {msg}")
-    note = direct_note(args.game_dir)
+    note = direct_note(args.game_dir, found)
     if note:
         print(note)
     return 1 if found["errors"] else 0
@@ -673,18 +989,21 @@ def cmd_show(args) -> int:
 
 def cmd_verify(args) -> int:
     try:
-        classic, expansion, _ = read_keys(sys.stdin, False)
+        classic, expansion, _ = read_keys(
+            sys.stdin, args.classic_only, with_owner=False,
+            echo_off=sys.stdin.isatty(), optional_owner=False)
     except KeyShapeError as exc:
         print(f"verify: {exc}", file=sys.stderr)
         return 2
     found = read_installed(args.game_dir)
     ok = True
-    for name, want, parts in (("classic", classic, CLASSIC_FILE),
-                              ("expansion", expansion, EXPANSION_FILE)):
+    checks = [("classic", classic)]
+    if expansion is not None:
+        checks.append(("expansion", expansion))
+    for name, want in checks:
         have = _string(found[name])
         if found[name] is None:
-            if not any(msg.startswith(label(parts)) for msg in found["errors"]):
-                print(f"{name}: NOT INSTALLED")
+            print(f"{name}: NOT INSTALLED")
             ok = False
         elif have == want:
             print(f"{name}: OK {mask(want)}")
@@ -694,7 +1013,7 @@ def cmd_verify(args) -> int:
     for msg in found["errors"]:
         print(f"error: {msg}")
         ok = False
-    note = direct_note(args.game_dir)
+    note = direct_note(args.game_dir, found)
     if note:
         print(note)
     return 0 if ok else 1
@@ -707,21 +1026,26 @@ def cmd_enable_direct(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Diablo II 1.14d CD-key files")
+    ap = argparse.ArgumentParser(description="Diablo II 1.14d CD-key installer")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("install", "show", "verify", "enable-direct"):
+    for name in ("install", "uninstall", "show", "verify", "enable-direct"):
         p = sub.add_parser(name)
         p.add_argument("--game-dir", required=True)
         if name == "install":
             p.add_argument("--classic-only", action="store_true",
-                           help="write only the classic key file")
+                           help="install only the classic key (into d2sfx.mpq)")
             p.add_argument("--owner", action="store_true",
-                           help="also write the owner name (third input line) to "
-                                + label(OWNER_FILE))
+                           help="require the owner name (third input line)")
+            p.add_argument("--loose-direct", action="store_true",
+                           help="non-retail fallback: write loose files and D2.ini DIRECT=1")
             p.add_argument("--force", action="store_true",
-                           help="write even if the folder holds no Game.exe or MPQ")
+                           help="with --loose-direct, write even if the folder holds no Game.exe or MPQ")
+        elif name == "verify":
+            p.add_argument("--classic-only", action="store_true",
+                           help="verify only the classic key")
     args = ap.parse_args(argv)
-    return {"install": cmd_install, "show": cmd_show, "verify": cmd_verify,
+    return {"install": cmd_install, "uninstall": cmd_uninstall,
+            "show": cmd_show, "verify": cmd_verify,
             "enable-direct": cmd_enable_direct}[args.cmd](args)
 
 

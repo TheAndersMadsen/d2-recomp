@@ -25,7 +25,9 @@ Run:  python3 tests/w95/cdkey_test.py
 
 from __future__ import annotations
 
+import hashlib
 import io
+import json
 import os
 import random
 import stat
@@ -38,9 +40,11 @@ from pathlib import Path
 from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / "tools"))
 sys.path.insert(0, str(REPO_ROOT / "tools" / "bnet"))
 
 import cdkey  # noqa: E402
+import mpq  # noqa: E402
 
 CDKEY_PY = REPO_ROOT / "tools" / "bnet" / "cdkey.py"
 X86_VERIFY = REPO_ROOT / "tools" / "bnet" / "verify_cdkey_x86.py"
@@ -186,58 +190,160 @@ class KeyShapeTests(unittest.TestCase):
                 cdkey.normalise_owner(bad)
 
 
+def _make_synthetic_game_dir(base: Path, *, symlink_archives: bool = False) -> tuple[Path, Path | None]:
+    """Create a synthetic game folder with minimal v1 d2sfx.mpq and d2char.mpq.
+    When symlink_archives=True, the pristine archives live in a separate
+    read-only directory and the game folder holds symlinks to them."""
+    game = base / "game"
+    game.mkdir(parents=True, exist_ok=True)
+    (game / "Game.exe").write_bytes(b"MZ placeholder, never executed")
+    # 4 files + (listfile) = 5 entries -> build_mpq allocates 8 hash slots (3 free)
+    sfx_bytes = mpq.build_mpq([
+        ("data\\global\\sfx\\click.wav", b"RIFF-sfx-placeholder"),
+        ("data\\global\\sfx\\pad1.wav", b"RIFF-sfx-pad1"),
+        ("data\\global\\sfx\\pad2.wav", b"RIFF-sfx-pad2"),
+        ("data\\global\\sfx\\pad3.wav", b"RIFF-sfx-pad3"),
+    ], version=1, header_at=0)
+    char_bytes = mpq.build_mpq([
+        ("data\\global\\chars\\am\\am.cof", b"COF-char-placeholder"),
+        ("data\\global\\chars\\am\\pad1.cof", b"COF-char-pad1"),
+        ("data\\global\\chars\\am\\pad2.cof", b"COF-char-pad2"),
+        ("data\\global\\chars\\am\\pad3.cof", b"COF-char-pad3"),
+    ], version=1, header_at=0)
+    if symlink_archives:
+        pristine = base / "pristine"
+        pristine.mkdir(parents=True, exist_ok=True)
+        sfx_src = pristine / "d2sfx.mpq"
+        char_src = pristine / "d2char.mpq"
+        sfx_src.write_bytes(sfx_bytes)
+        char_src.write_bytes(char_bytes)
+        os.chmod(sfx_src, 0o444)
+        os.chmod(char_src, 0o444)
+        os.symlink(sfx_src, game / "d2sfx.mpq")
+        os.symlink(char_src, game / "d2char.mpq")
+        return game, pristine
+    (game / "d2sfx.mpq").write_bytes(sfx_bytes)
+    (game / "d2char.mpq").write_bytes(char_bytes)
+    return game, None
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 class InstallerTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory(prefix="d2r-cdkey-test-")
         self.base = Path(self._tmp.name)
-        self.game = self.base / "game"
-        (self.game / "font").mkdir(parents=True)          # a stale, world-readable file
-        (self.game / "patch_d2.mpq").write_bytes(b"")
-        (self.game / "font" / "font.gid").write_bytes(b"stale")
-        os.chmod(self.game / "font" / "font.gid", 0o644)
 
     def tearDown(self):
+        # Ensure read-only pristine files can be cleaned up
+        pristine = self.base / "pristine"
+        if pristine.is_dir():
+            for f in pristine.iterdir():
+                os.chmod(f, 0o644)
         self._tmp.cleanup()
 
-    def paths(self):
-        return {name: self.game.joinpath(*parts) for name, parts in cdkey.SLOT_FILES}
+    def test_retail_archive_install_replaces_symlinks_and_uninstall_restores_sha256(self):
+        game, pristine = _make_synthetic_game_dir(self.base, symlink_archives=True)
+        sfx_pristine = pristine / "d2sfx.mpq"
+        char_pristine = pristine / "d2char.mpq"
+        sfx_orig_sha = _sha256(sfx_pristine)
+        char_orig_sha = _sha256(char_pristine)
 
-    def test_install_writes_the_two_files_with_mode_0600(self):
-        cdkey.install(str(self.game), SYNTHETIC_CLASSIC, SYNTHETIC_EXPANSION)
-        p = self.paths()
+        receipt = cdkey.install(str(game), SYNTHETIC_CLASSIC, SYNTHETIC_EXPANSION, SYNTHETIC_OWNER)
+        self.assertIsNotNone(receipt)
+
+        # Symlinks were replaced by real files; pristine targets untouched!
+        self.assertFalse((game / "d2sfx.mpq").is_symlink())
+        self.assertFalse((game / "d2char.mpq").is_symlink())
+        self.assertEqual(_sha256(sfx_pristine), sfx_orig_sha)
+        self.assertEqual(_sha256(char_pristine), char_orig_sha)
+
+        # Receipt exists beside archives and contains NO key material.
+        rec_file = Path(cdkey.receipt_path(str(game)))
+        self.assertTrue(rec_file.is_file())
+        rec_text = rec_file.read_text()
+        for secret in (SYNTHETIC_CLASSIC, SYNTHETIC_EXPANSION, SYNTHETIC_OWNER):
+            self.assertNotIn(secret, rec_text)
+        rec_json = json.loads(rec_text)
+        self.assertEqual(rec_json["archives"]["d2sfx.mpq"]["original"]["sha256"], sfx_orig_sha)
+        self.assertEqual(rec_json["archives"]["d2char.mpq"]["original"]["sha256"], char_orig_sha)
+
+        # No loose key files and no D2.ini were written.
+        self.assertFalse((game / "font").exists())
+        self.assertFalse((game / "data").exists())
+        self.assertFalse((game / "D2.ini").exists())
+
+        # read_installed decodes all three from the archives.
+        found = cdkey.read_installed(str(game))
+        self.assertEqual(found["classic"], cdkey.payload_for(SYNTHETIC_CLASSIC))
+        self.assertEqual(found["expansion"], cdkey.payload_for(SYNTHETIC_EXPANSION))
+        self.assertEqual(found["owner"], cdkey.payload_for(SYNTHETIC_OWNER))
+        self.assertEqual(found["errors"], [])
+        self.assertTrue(found["sources"]["classic"].startswith("d2sfx.mpq:"))
+        self.assertTrue(found["sources"]["expansion"].startswith("d2char.mpq:"))
+        self.assertTrue(found["sources"]["owner"].startswith("d2sfx.mpq:"))
+
+        # Double-install is refused without uninstall.
+        with self.assertRaisesRegex(cdkey.InstallError, "already installed"):
+            cdkey.install(str(game), SYNTHETIC_CLASSIC, SYNTHETIC_EXPANSION)
+
+        # Uninstall strips and restores exact original SHA-256.
+        cdkey.uninstall_archives(str(game))
+        self.assertFalse(rec_file.exists())
+        self.assertEqual(_sha256(game / "d2sfx.mpq"), sfx_orig_sha)
+        self.assertEqual(_sha256(game / "d2char.mpq"), char_orig_sha)
+        found_after = cdkey.read_installed(str(game))
+        self.assertIsNone(found_after["classic"])
+        self.assertIsNone(found_after["expansion"])
+        self.assertIsNone(found_after["owner"])
+
+    def test_uninstall_refuses_tampered_archive(self):
+        game, _ = _make_synthetic_game_dir(self.base, symlink_archives=False)
+        cdkey.install(str(game), SYNTHETIC_CLASSIC, SYNTHETIC_EXPANSION)
+        sfx = game / "d2sfx.mpq"
+        data = bytearray(sfx.read_bytes())
+        data[0x22] ^= 0xFF
+        sfx.write_bytes(bytes(data))
+        tampered = sfx.read_bytes()
+        with self.assertRaisesRegex(cdkey.InstallError, "SHA-256"):
+            cdkey.uninstall_archives(str(game))
+        self.assertEqual(sfx.read_bytes(), tampered)
+        self.assertTrue(Path(cdkey.receipt_path(str(game))).is_file())
+
+    def test_loose_install_writes_files_with_mode_0600(self):
+        game = self.base / "loose"
+        (game / "font").mkdir(parents=True)
+        (game / "patch_d2.mpq").write_bytes(b"")
+        (game / "font" / "font.gid").write_bytes(b"stale")
+        os.chmod(game / "font" / "font.gid", 0o644)
+
+        cdkey.install(str(game), SYNTHETIC_CLASSIC, SYNTHETIC_EXPANSION, loose_direct=True)
+        p = {name: game.joinpath(*parts) for name, parts in cdkey.SLOT_FILES}
         want = {p["classic"], p["expansion"]}
-        got = {f for f in self.game.rglob("*") if f.is_file()} - {self.game / "patch_d2.mpq"}
+        got = {f for f in game.rglob("*") if f.is_file()} - {game / "patch_d2.mpq"}
         self.assertEqual(got, want)
         for f in want:
             self.assertEqual(stat.S_IMODE(f.stat().st_mode), 0o600, f)
         self.assertEqual(p["classic"].read_bytes(), cdkey.encode(cdkey.payload_for(SYNTHETIC_CLASSIC)))
         self.assertEqual(p["expansion"].read_bytes(),
                          cdkey.encode(cdkey.payload_for(SYNTHETIC_EXPANSION)))
-        self.assertNotIn(SYNTHETIC_CLASSIC.encode(), p["classic"].read_bytes())   # never plain
-        found = cdkey.read_installed(str(self.game))
+        self.assertNotIn(SYNTHETIC_CLASSIC.encode(), p["classic"].read_bytes())
+        found = cdkey.read_installed(str(game))
         self.assertEqual(found["classic"], cdkey.payload_for(SYNTHETIC_CLASSIC))
         self.assertEqual(found["expansion"], cdkey.payload_for(SYNTHETIC_EXPANSION))
         self.assertIsNone(found["owner"])
         self.assertEqual(found["errors"], [])
-
-    def test_install_owner_and_classic_only(self):
-        cdkey.install(str(self.game), SYNTHETIC_CLASSIC, SYNTHETIC_EXPANSION, SYNTHETIC_OWNER)
-        owner = cdkey.read_installed(str(self.game))["owner"]
-        self.assertEqual(owner.split(b"\0", 1)[0].decode("ascii"), SYNTHETIC_OWNER)
-        other = self.base / "classic-only"
-        cdkey.install(str(other), SYNTHETIC_CLASSIC, None)
-        self.assertTrue((other / "font" / "font.gid").is_file())
-        self.assertFalse((other / "data").exists())
 
 
 class CommandLineTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory(prefix="d2r-cdkey-test-")
         self.base = Path(self._tmp.name)
-        self.game = self.base / "game"
-        self.game.mkdir()
-        (self.game / "Game.exe").write_bytes(b"MZ placeholder, never executed")
+        self.game, _ = _make_synthetic_game_dir(self.base, symlink_archives=False)
         self.keys = f"{SYNTHETIC_CLASSIC}\n{SYNTHETIC_EXPANSION}\n{SYNTHETIC_OWNER}\n"
+        self.keys_no_owner = f"{SYNTHETIC_CLASSIC}\n{SYNTHETIC_EXPANSION}\n"
 
     def tearDown(self):
         self._tmp.cleanup()
@@ -249,28 +355,36 @@ class CommandLineTests(unittest.TestCase):
             rc = cdkey.main([*args, "--game-dir", str(self.game)])
         return rc, out.getvalue(), err.getvalue()
 
-    def test_install_show_verify(self):
-        self.assertFalse(self.game.joinpath("font").exists())
-        rc, out, err = self.run_cli(["install", "--owner"], self.keys)
+    def test_retail_install_show_verify_uninstall(self):
+        sfx_orig = _sha256(self.game / "d2sfx.mpq")
+        char_orig = _sha256(self.game / "d2char.mpq")
+
+        # Optional 3rd line (owner) works even without --owner
+        rc, out, err = self.run_cli(["install"], self.keys)
         self.assertEqual(rc, 0, err)
         for secret in (SYNTHETIC_CLASSIC, SYNTHETIC_EXPANSION, SYNTHETIC_OWNER):
             self.assertNotIn(secret, out + err)
-        self.assertIn("font/font.gid", out)
-        self.assertIn("data/global/chars/am/cof/amblxbow.cof", out)
-        self.assertIn("font/font.clh", out)
-        self.assertIn("D2.ini is absent", err)          # the visibility warning
-        for name, parts in cdkey.SLOT_FILES:
-            self.assertEqual(stat.S_IMODE(self.game.joinpath(*parts).stat().st_mode), 0o600)
+        self.assertIn("d2sfx.mpq:", out)
+        self.assertIn("d2char.mpq:", out)
+        self.assertNotIn("D2.ini", out + err)
 
+        # Double-install refused
+        rc, out, err = self.run_cli(["install"], self.keys)
+        self.assertEqual(rc, 2)
+        self.assertIn("already installed", err)
+
+        # show reads from archives without D2.ini warning
         rc, out, _ = self.run_cli(["show"])
         self.assertEqual(rc, 0)
         self.assertIn("classic: ************G8FN", out)
         self.assertIn("expansion: **********************6RG7", out)
         self.assertIn("owner: ***********wner", out)
+        self.assertNotIn("D2.ini", out)
         for secret in (SYNTHETIC_CLASSIC, SYNTHETIC_EXPANSION, SYNTHETIC_OWNER):
             self.assertNotIn(secret, out)
 
-        rc, out, _ = self.run_cli(["verify"], self.keys)
+        # verify reads from archives
+        rc, out, _ = self.run_cli(["verify"], self.keys_no_owner)
         self.assertEqual(rc, 0)
         self.assertIn("classic: OK", out)
         self.assertIn("expansion: OK", out)
@@ -279,14 +393,50 @@ class CommandLineTests(unittest.TestCase):
         self.assertIn("expansion: MISMATCH", out)
         self.assertNotIn(_key(26, 99), out)
 
-    def test_classic_only_writes_one_file(self):
+        # uninstall restores original archives
+        rc, out, err = self.run_cli(["uninstall"])
+        self.assertEqual(rc, 0, err)
+        self.assertIn("restored: d2sfx.mpq", out)
+        self.assertIn("restored: d2char.mpq", out)
+        self.assertEqual(_sha256(self.game / "d2sfx.mpq"), sfx_orig)
+        self.assertEqual(_sha256(self.game / "d2char.mpq"), char_orig)
+
+        # Second uninstall refused
+        rc, _, err = self.run_cli(["uninstall"])
+        self.assertEqual(rc, 2)
+        self.assertIn("no receipt", err)
+
+    def test_classic_only_archive_install(self):
+        char_orig = _sha256(self.game / "d2char.mpq")
         rc, out, err = self.run_cli(["install", "--classic-only"], SYNTHETIC_CLASSIC + "\n")
         self.assertEqual(rc, 0, err)
-        self.assertTrue((self.game / "font" / "font.gid").is_file())
-        self.assertFalse((self.game / "data").exists())
-        self.assertFalse((self.game / "font" / "font.clh").exists())
+        self.assertIn("d2sfx.mpq:", out)
+        self.assertNotIn("d2char.mpq", out)
+        self.assertEqual(_sha256(self.game / "d2char.mpq"), char_orig)
+        rc, out, _ = self.run_cli(["verify", "--classic-only"], SYNTHETIC_CLASSIC + "\n")
+        self.assertEqual(rc, 0)
+        self.assertIn("classic: OK", out)
+
+    def test_loose_direct_fallback(self):
+        rc, out, err = self.run_cli(["install", "--loose-direct", "--owner"], self.keys)
+        self.assertEqual(rc, 0, err)
+        for secret in (SYNTHETIC_CLASSIC, SYNTHETIC_EXPANSION, SYNTHETIC_OWNER):
+            self.assertNotIn(secret, out + err)
+        self.assertIn("font/font.gid", out)
+        self.assertIn("data/global/chars/am/cof/amblxbow.cof", out)
+        self.assertIn("font/font.clh", out)
+        self.assertEqual((self.game / "D2.ini").read_text(), "[FILEIO]\nDIRECT=1\n")
+        for _name, parts in cdkey.SLOT_FILES:
+            self.assertEqual(stat.S_IMODE(self.game.joinpath(*parts).stat().st_mode), 0o600)
+
+        rc, out, _ = self.run_cli(["show"])
+        self.assertEqual(rc, 0)
+        self.assertIn("classic: ************G8FN", out)
+        self.assertNotIn("D2.ini", out)
 
     def test_bad_input_writes_nothing(self):
+        sfx_orig = _sha256(self.game / "d2sfx.mpq")
+        char_orig = _sha256(self.game / "d2char.mpq")
         before = sorted(str(p) for p in self.game.rglob("*"))
         for stdin in ("", "SHORT\nx\n", f"{SYNTHETIC_CLASSIC}\n", "Y82294NK8BCFG8FN\nx\n",
                       f"{SYNTHETIC_CLASSIC}\n{SYNTHETIC_EXPANSION}\n\n"):
@@ -294,9 +444,11 @@ class CommandLineTests(unittest.TestCase):
             rc, out, err = self.run_cli(args, stdin)
             self.assertEqual(rc, 2, (stdin, err))
         self.assertEqual(sorted(str(p) for p in self.game.rglob("*")), before)
+        self.assertEqual(_sha256(self.game / "d2sfx.mpq"), sfx_orig)
+        self.assertEqual(_sha256(self.game / "d2char.mpq"), char_orig)
 
     def test_verify_without_files(self):
-        rc, out, _ = self.run_cli(["verify"], self.keys)
+        rc, out, _ = self.run_cli(["verify"], self.keys_no_owner)
         self.assertEqual(rc, 1)
         self.assertIn("classic: NOT INSTALLED", out)
         self.assertIn("expansion: NOT INSTALLED", out)
@@ -315,8 +467,8 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(list(empty.iterdir()), [])
         with mock.patch("sys.stdin", io.StringIO(self.keys)), \
                 redirect_stdout(out), redirect_stderr(err):
-            rc = cdkey.main(["install", "--game-dir", str(empty), "--force"])
-        self.assertEqual(rc, 0, err.getvalue())         # explicit --force writes
+            rc = cdkey.main(["install", "--game-dir", str(empty), "--loose-direct", "--force"])
+        self.assertEqual(rc, 0, err.getvalue())
         self.assertTrue((empty / "font" / "font.gid").is_file())
 
     def test_enable_direct(self):
@@ -326,14 +478,12 @@ class CommandLineTests(unittest.TestCase):
         rc, out, _ = self.run_cli(["enable-direct"])
         self.assertEqual(rc, 0)
         self.assertIn("already", out)
-        rc, out, _ = self.run_cli(["show"])
-        self.assertNotIn("D2.ini", out)                # no warning once it is on
         (self.game / "D2.ini").write_text("[VIDEO]\nWINDOW=1\n")
         before = (self.game / "D2.ini").read_text()
         rc, _, err = self.run_cli(["enable-direct"])
         self.assertEqual(rc, 2)
         self.assertIn("by hand", err)
-        self.assertEqual((self.game / "D2.ini").read_text(), before)   # never rewritten
+        self.assertEqual((self.game / "D2.ini").read_text(), before)
 
 
 class AgainstTheGameTests(unittest.TestCase):

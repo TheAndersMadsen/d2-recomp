@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""verify_cdkey_lifted.py — the recompiled 1.14d game reads the files cdkey.py writes.
+r"""verify_cdkey_lifted.py — the recompiled 1.14d game reads the keys cdkey.py installs.
 
 The oracle here is the lifted game itself: libgame114d.a (build/w94-100pct/
 lift100/game/libgame114d.a, read-only) linked into the boot probe that
@@ -8,25 +8,22 @@ in a sandbox install (C:\Diablo II\ staged from priv/game/1.14d) and driven
 through the probe's live command stream (--input-fd: call / callf / read /
 write). Nothing in the game's code is replaced or patched.
 
-Two boots, each with the files cdkey.install() wrote carried into the
-sandbox game folder through a run_boot state directory:
-
-  control  no D2.ini. The game's own loader 0x5234d0 is called; it must
-           find nothing, because Storm's open mode is 0 and archives are
-           open (0x418b50 / 0x417f10).
-  direct   D2.ini with [FILEIO] DIRECT=1, the game's own setting. The same
-           call to 0x5234d0 must return the classic key, the expansion key
-           and the slot-1 string, read back with the game's getters
-           (0x523ab0, 0x523aa0). Then, in memory, the lifted decoder
-           0x522e10 and encoder 0x523060 are compared with cdkey.py.
-
-The third file (font\font.clh) holds a synthetic string; what a retail
-installer put there is not known here, this only shows the game loads it.
+Modes:
+  archive  (default, retail) cdkey.install() writes the three key files into
+           copies of d2sfx.mpq and d2char.mpq inside the sandbox, with NO
+           loose key files and NO D2.ini. Storm open mode stays 0; lifted
+           0x5234d0 must load classic, expansion and owner from the archives,
+           and cdkey.uninstall_archives() must restore both archives byte for
+           byte.
+  direct   legacy loose-file fallback (D2.ini [FILEIO] DIRECT=1), plus an
+           optional control boot without D2.ini.
 
 No network: --winsock offline is passed to the probe. Synthetic keys only.
 
-  python3 tools/bnet/verify_cdkey_lifted.py [--work build/bnet/w95-cdkey/lifted]
-                                            [--lib LIB] [--skip-build] [--json OUT]
+  python3 tools/bnet/verify_cdkey_lifted.py [--work build/bnet/w95-keympq/lifted]
+                                            [--lib LIB] [--exe PROBE] [--skip-build]
+                                            [--mode archive|direct] [--keep-sandbox]
+                                            [--json OUT]
 """
 
 from __future__ import annotations
@@ -56,7 +53,7 @@ except ImportError as exc:  # pragma: no cover
     _import_error = exc
 
 DEF_LIB = os.path.join(ROOT, "build", "w94-100pct", "lift100", "game", "libgame114d.a")
-DEF_WORK = os.path.join(ROOT, "build", "bnet", "w95-cdkey", "lifted")
+DEF_WORK = os.path.join(ROOT, "build", "bnet", "w95-keympq", "lifted")
 PLAN = "entry114d"
 # scratch inside the main guest stack, far below ESP (the menu runs near
 # 0x2FF000): the codec functions use a few hundred bytes of stack
@@ -271,11 +268,10 @@ def write_direct_ini(game_dir: str) -> str:
     return path
 
 
-def stage(work: str, tag: str, classic: str, expansion: str, with_owner: bool,
-          with_ini: bool) -> tuple[str, list[str]]:
-    """A fresh sandbox install plus the key files cdkey.py writes, carried in
-    through a run_boot state directory (its files/ tree is copied onto the
-    sandbox root before the guest starts)."""
+def stage_loose(work: str, tag: str, classic: str, expansion: str, with_owner: bool,
+                with_ini: bool) -> tuple[str, list[str]]:
+    """A fresh sandbox install plus loose key files, carried in through a
+    run_boot state directory (legacy non-retail mode)."""
     base = os.path.join(work, "run", tag)
     if os.path.isdir(base):
         shutil.rmtree(base)
@@ -283,9 +279,7 @@ def stage(work: str, tag: str, classic: str, expansion: str, with_owner: bool,
     state = os.path.join(base, "state")
     os.makedirs(root)
     guest_dir = os.path.join(state, "files", rb.INSTALL_SUBDIR)
-    cdkey.install(guest_dir, classic, expansion)
-    if with_owner:
-        cdkey.write_key_file(os.path.join(guest_dir, *cdkey.OWNER_FILE), OWNER_TEXT)
+    cdkey.install_loose(guest_dir, classic, expansion, OWNER_TEXT if with_owner else None)
     if with_ini:
         write_direct_ini(guest_dir)
     install_dir = rb.INSTALL_BASE_SRC
@@ -297,14 +291,53 @@ def stage(work: str, tag: str, classic: str, expansion: str, with_owner: bool,
     return root, planted
 
 
+def stage_archive(work: str, tag: str, classic: str, expansion: str,
+                  with_owner: bool) -> tuple[str, str, dict]:
+    """A fresh sandbox install with NO loose key files and NO D2.ini:
+    cdkey.install() writes the keys into copies of d2sfx.mpq and d2char.mpq
+    inside the sandbox."""
+    base = os.path.join(work, "run", tag)
+    if os.path.isdir(base):
+        shutil.rmtree(base)
+    root = os.path.join(base, "sandbox", PLAN)
+    state = os.path.join(base, "state")
+    os.makedirs(root)
+    os.makedirs(state)
+    install_dir = rb.INSTALL_BASE_SRC
+    rb.install_data(Path(root), Path(install_dir), Path(install_dir, "Game.exe"), Path(state))
+    game_dir = os.path.join(root, rb.INSTALL_SUBDIR)
+    receipt = cdkey.install(game_dir, classic, expansion, OWNER_TEXT if with_owner else None)
+    return root, game_dir, receipt
+
+
 def boot_once(work: str, exe: str, tag: str, classic: str, expansion: str,
-              with_owner: bool, with_ini: bool, ck: Checker, codec: bool) -> dict:
-    """One offline boot of the recompiled game to its menu, then the checks."""
-    root, planted = stage(work, tag, classic, expansion, with_owner, with_ini)
-    ck.check(f"[{tag}] files in the sandbox game folder", bool(planted), ", ".join(planted))
+              with_owner: bool, mode: str, ck: Checker, codec: bool,
+              keep_sandbox: bool = False) -> dict:
+    """One offline boot of the recompiled game to its menu, then the checks.
+    mode is 'archive', 'direct', or 'control'."""
+    game_dir = None
+    if mode == "archive":
+        root, game_dir, receipt = stage_archive(work, tag, classic, expansion, with_owner)
+        loose = sorted(
+            os.path.relpath(os.path.join(dp, f), root)
+            for dp, _, fs in os.walk(game_dir)
+            for f in fs if f in (cdkey.CLASSIC_FILE[-1], cdkey.OWNER_FILE[-1],
+                                 cdkey.EXPANSION_FILE[-1], INI_NAME)
+        )
+        ck.check(f"[{tag}] no loose key files and no D2.ini in sandbox",
+                 not loose, "none" if not loose else ", ".join(loose))
+        ck.check(f"[{tag}] d2sfx.mpq and d2char.mpq are real files (not symlinks)",
+                 not os.path.islink(os.path.join(game_dir, cdkey.SFX_ARCHIVE)) and
+                 not os.path.islink(os.path.join(game_dir, cdkey.CHAR_ARCHIVE)),
+                 f"receipt archives={sorted(receipt['archives'])}")
+    else:
+        root, planted = stage_loose(work, tag, classic, expansion, with_owner,
+                                    with_ini=(mode == "direct"))
+        ck.check(f"[{tag}] files in the sandbox game folder", bool(planted), ", ".join(planted))
+
     p = Probe(exe, root, os.path.join(work, "run", tag, "out"),
               os.path.join(rb.INSTALL_BASE_SRC, "Game.exe"))
-    info: dict = {}
+    info: dict = {"mode": mode}
     try:
         # the proven way to the menu; later commands queue behind this wait
         p.send("wait presents 300")
@@ -318,7 +351,7 @@ def boot_once(work: str, exe: str, tag: str, classic: str, expansion: str,
         info["storm_mode"] = int.from_bytes(p.read_mem(0x779058, 4), "little")
         info["archive_list"] = int.from_bytes(p.read_mem(0x70835C, 4), "little")
 
-        # the game's own loader, on the files in the game folder
+        # the game's own loader, on the sandbox game folder
         p.call(0x5234D0)
         p0 = p.callf(0x523AB0, 0)
         p1 = p.callf(0x523AB0, 1)
@@ -329,7 +362,21 @@ def boot_once(work: str, exe: str, tag: str, classic: str, expansion: str,
         info["pointers"] = [p0, p1, p2]
         info["loaded"] = {k: (v.decode("ascii", "replace") if v is not None else None)
                           for k, v in got.items()}
-        if with_ini:
+        if mode == "archive":
+            ck.check(f"[{tag}] Storm open mode is 0 (no D2.ini, retail archive mode)",
+                     info["storm_mode"] == 0 and info["archive_list"] != 0,
+                     f"0x779058={info['storm_mode']} list={info['archive_list']:#x}")
+            ck.check(f"[{tag}] lifted 0x5234d0 loaded classic key from d2sfx.mpq "
+                     f"({cdkey.CLASSIC_FALLBACK})",
+                     got["classic"] == classic.encode(), f"ptr={p0:#x}")
+            ck.check(f"[{tag}] lifted 0x5234d0 loaded expansion key from d2char.mpq "
+                     f"({cdkey.EXPANSION_ARCHIVE_PATH})",
+                     got["expansion"] == expansion.encode(), f"ptr={p1:#x}")
+            if with_owner:
+                ck.check(f"[{tag}] lifted 0x5234d0 loaded owner string from d2sfx.mpq "
+                         f"({cdkey.OWNER_FALLBACK})",
+                         got["owner"] == OWNER_TEXT.encode(), f"ptr={p2:#x}")
+        elif mode == "direct":
             ck.check(f"[{tag}] Storm open mode is 1 (D2.ini [FILEIO] DIRECT=1)",
                      info["storm_mode"] == 1, f"0x779058={info['storm_mode']}")
             ck.check(f"[{tag}] lifted 0x5234d0 loaded the classic key from font\\font.gid",
@@ -341,7 +388,7 @@ def boot_once(work: str, exe: str, tag: str, classic: str, expansion: str,
                 ck.check(f"[{tag}] lifted 0x5234d0 loaded the slot-1 string from font\\font.clh",
                          got["owner"] == OWNER_TEXT.encode(), f"ptr={p2:#x}")
         else:
-            # the control: the same files, no D2.ini -> the loader sees nothing
+            # the control: loose files, no D2.ini -> the loader sees nothing
             ck.check(f"[{tag}] control: Storm open mode is 0 and lifted 0x5234d0 finds "
                      "no key file although they are in the game folder",
                      info["storm_mode"] == 0 and info["archive_list"] != 0 and
@@ -373,6 +420,18 @@ def boot_once(work: str, exe: str, tag: str, classic: str, expansion: str,
                          xenc == mine)
     finally:
         rc = p.finish()
+        if mode == "archive" and game_dir is not None:
+            try:
+                cdkey.uninstall_archives(game_dir)
+                ck.check(f"[{tag}] cdkey.uninstall_archives restores exact original SHA-256",
+                         not os.path.exists(cdkey.receipt_path(game_dir)))
+            except Exception as exc:
+                ck.check(f"[{tag}] cdkey.uninstall_archives restores exact original SHA-256",
+                         False, str(exc))
+        if not keep_sandbox:
+            sandbox_dir = os.path.join(work, "run", tag, "sandbox")
+            if os.path.isdir(sandbox_dir):
+                shutil.rmtree(sandbox_dir)
     info["probe_rc"] = rc
     info["stdout"] = os.path.join(p.out, f"{PLAN}.stdout.txt")
     info["paths"] = os.path.join(p.out, f"{PLAN}.paths.txt")
@@ -380,14 +439,16 @@ def boot_once(work: str, exe: str, tag: str, classic: str, expansion: str,
 
 
 def run(work: str, lib: str, skip_build: bool, with_owner: bool = True,
-        control: bool = True) -> dict:
+        control: bool = True, mode: str = "archive", exe_override: str | None = None,
+        keep_sandbox: bool = False) -> dict:
     t0 = time.time()
     ck = Checker()
-    if skip_build:
-        b = {"exe": os.path.join(work, "boot", "boot_probe")}
+    if exe_override:
+        exe = exe_override
+    elif skip_build:
+        exe = os.path.join(work, "boot", "boot_probe")
     else:
-        b = build(work, lib)
-    exe = b["exe"]
+        exe = build(work, lib)["exe"]
     if not os.path.isfile(exe):
         raise RuntimeError(f"no probe at {exe}; run without --skip-build")
     ck.check("build/probe linked with the lifted libgame114d.a", os.path.isfile(exe), exe)
@@ -396,11 +457,15 @@ def run(work: str, lib: str, skip_build: bool, with_owner: bool = True,
     classic = cdkey.synthetic_key(cdkey.CLASSIC_LEN, rng)
     expansion = cdkey.synthetic_key(cdkey.EXPANSION_LEN, rng)
     info: dict = {"keys": {"classic": classic, "expansion": expansion}}
-    if control:
-        info["control"] = boot_once(work, exe, "control", classic, expansion, with_owner,
-                                    False, ck, codec=False)
-    info["direct"] = boot_once(work, exe, "direct", classic, expansion, with_owner,
-                               True, ck, codec=True)
+    if mode == "archive":
+        info["archive"] = boot_once(work, exe, "archive", classic, expansion, with_owner,
+                                    "archive", ck, codec=True, keep_sandbox=keep_sandbox)
+    else:
+        if control:
+            info["control"] = boot_once(work, exe, "control", classic, expansion, with_owner,
+                                        "control", ck, codec=False, keep_sandbox=keep_sandbox)
+        info["direct"] = boot_once(work, exe, "direct", classic, expansion, with_owner,
+                                   "direct", ck, codec=True, keep_sandbox=keep_sandbox)
     ck.dump()
     return {"rows": ck.rows, "failed": ck.failed, "runs": info,
             "seconds": round(time.time() - t0, 1)}
@@ -410,20 +475,25 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--work", default=DEF_WORK)
     ap.add_argument("--lib", default=DEF_LIB)
+    ap.add_argument("--exe", help="use an already-built boot_probe binary")
     ap.add_argument("--skip-build", action="store_true")
+    ap.add_argument("--mode", choices=("archive", "direct"), default="archive")
     ap.add_argument("--no-owner", action="store_true")
     ap.add_argument("--no-control", action="store_true",
-                    help="skip the boot without D2.ini that shows the loader finding nothing")
+                    help="with --mode direct, skip the boot without D2.ini")
+    ap.add_argument("--keep-sandbox", action="store_true",
+                    help="keep the ~1.9 GB staged sandbox after the run")
     ap.add_argument("--json", help="write the full report here")
     args = ap.parse_args(argv)
     if rb is None:
         print(f"verify_cdkey_lifted: run_boot.py not importable: {_import_error}", file=sys.stderr)
         return 2
-    if not os.path.isfile(args.lib):
+    if not args.exe and not args.skip_build and not os.path.isfile(args.lib):
         print(f"verify_cdkey_lifted: no lifted library at {args.lib}", file=sys.stderr)
         return 2
     os.makedirs(args.work, exist_ok=True)
-    rep = run(args.work, args.lib, args.skip_build, not args.no_owner, not args.no_control)
+    rep = run(args.work, args.lib, args.skip_build, not args.no_owner, not args.no_control,
+              mode=args.mode, exe_override=args.exe, keep_sandbox=args.keep_sandbox)
     print(f"{rep['failed']} failed  {rep['seconds']} s  logs " +
           ", ".join(v["stdout"] for v in rep["runs"].values() if isinstance(v, dict) and "stdout" in v))
     if args.json:

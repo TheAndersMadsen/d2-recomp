@@ -1,7 +1,7 @@
 # CDKEY_FILES — the CD-key files of Diablo II: Lord of Destruction 1.14d
 
-Lane w95-cdkey, 2026-12-08. Addresses are virtual addresses in the retail
-`Game.exe` 1.14d (`631066c1…`). Every statement below says how it was
+Lane w95-cdkey + w95-keympq, 2026-12-08. Addresses are virtual addresses in the
+retail `Game.exe` 1.14d (`631066c1…`). Every statement below says how it was
 established:
 
 - **listing** — read from the instruction listing of the named function;
@@ -9,34 +9,36 @@ established:
   (22 checks, 0 failed; log in `build/bnet/w95-cdkey/evidence/x86_verify.log`);
 - **lifted** — executed: the recompiled game itself (`libgame114d.a`) booted
   offline to its main menu, `tools/bnet/verify_cdkey_lifted.py`
-  (21 checks, 0 failed; logs in `build/bnet/w95-cdkey/lifted/run/`).
+  (archive mode: 18 checks, 0 failed, `build/bnet/w95-keympq/evidence/lifted_archive.log`;
+  loose/direct mode: 21 checks, 0 failed, `build/bnet/w95-cdkey/lifted/run/`).
 
 No game bytes are in this document and no real key is in the repository; the
 keys used by the tools are synthetic and say so.
 
 ## 1. What matters
 
-The client keeps up to three strings in its game folder, each in its own
-file, encoded with one codec:
+The retail installation does **not** use loose files or `D2.ini`: it stores
+the encoded key files inside two of the game's MPQ v1 archives (lifted, §3b):
 
-| slot | global | first name tried | second name tried | content |
-|---|---|---|---|---|
-| classic key | `0x882744` | `font\font.gid` | `data\global\sfx\cursor\wavindx.wav` | 16-character key |
-| owner string | `0x882750` | `font\font.clh` | `data\global\sfx\cursor\curindx.wav` | plain text, see §7 |
-| expansion key | `0x88274c` | `data\global\chars\am\cof\amblxbow.cof` | — | 26-character key |
+| slot | global | retail archive | archive path | loose/first name tried | content |
+|---|---|---|---|---|---|
+| classic key | `0x882744` | `d2sfx.mpq` | `data\global\sfx\cursor\wavindx.wav` | `font\font.gid` | 16-character key |
+| owner string | `0x882750` | `d2sfx.mpq` | `data\global\sfx\cursor\curindx.wav` | `font\font.clh` | plain text, see §7 |
+| expansion key | `0x88274c` | `d2char.mpq` | `data\global\chars\am\cof\amblxbow.cof` | `data\global\chars\am\cof\amblxbow.cof` | 26-character key |
 
 A file is `64·k + 8` bytes: `k` ciphertext blocks of 64 bytes and then an
 8-byte trailer. The game's own encoder `0x523060` produces exactly these
 bytes, so it is the inverse of the decoder `0x522e10` (x86: byte for byte on
 26 payloads; lifted: on 16-, 26- and 65-character payloads).
 
-Two things decide whether the client ever reads the files:
+Two things decide how the client reads the keys:
 
 1. The loader `0x5234d0` runs when the SID_AUTH_CHECK packet is built.
-2. The game's file layer looks at loose files while its MPQ archives are
-   open only if `D2.ini` next to the game has `[FILEIO] DIRECT=1`. Without
-   it the loader reads nothing, although the files are in place (lifted:
-   control boot versus direct boot, §3).
+2. In retail mode (Storm open mode `0`, no `D2.ini`), Storm opens the game's
+   MPQ archives and resolves the three retail archive paths directly from
+   `d2sfx.mpq` and `d2char.mpq` (lifted, §3b). Loose files are only visible
+   while archives are open if `D2.ini` next to the game has `[FILEIO] DIRECT=1`
+   (lifted: control boot versus direct boot, §3).
 
 ## 2. The loader `0x5234d0`
 
@@ -135,13 +137,13 @@ Called from the SID_AUTH_CHECK sender `0x521dc0` (at `0x521e75`) and from
   through a table at `0x705091` (stride 0x5c); entry 47 maps `+0x204` to
   `[FILEIO] DIRECT` (boolean, default 0). `D2.ini` is read from the
   executable's directory (`0x406b60` → `GetModuleFileNameA`).
-- **Evidence in the recompiled game** (lifted, two offline boots with the
-  three files in `C:\Diablo II\`):
+- **Evidence in the recompiled game** (lifted, offline boots):
 
   | boot | `0x779058` | archives | lifted `0x5234d0` result |
   |---|---|---|---|
-  | no `D2.ini` | 0 | list `0x7ed807c0`, 10+ entries | 0, 0, 0; no request for any key file in the path log |
-  | `D2.ini` = `[FILEIO]` / `DIRECT=1` | 1 | same | the three buffers, each decoding to the planted string |
+  | **retail archive** (no `D2.ini`, no loose files; keys added to `d2sfx.mpq` & `d2char.mpq`) | 0 | list `0x7ed807c0` | **all three buffers**, each decoding to the planted synthetic string (`0x7e3902a0`, `0x7e390350`, `0x7e3902f8`) |
+  | control (loose files, no `D2.ini`) | 0 | list `0x7ed807c0`, 10+ entries | 0, 0, 0; no request for any key file in the path log |
+  | direct (loose files + `D2.ini` `[FILEIO] DIRECT=1`) | 1 | same | the three buffers, each decoding to the planted string |
 
   Pressing **BATTLE.NET** on the menu (offline: "Unable to connect to
   Battle.net") left the mode at 0 and the list unchanged (lifted, third
@@ -150,13 +152,46 @@ Called from the SID_AUTH_CHECK sender `0x521dc0` (at `0x521e75`) and from
   handle closed is a local that the same function opened with `0x41ba60`
   for a downloaded archive (decompiles); none closes an archive of the
   game's own list.
-- **Side effect of `DIRECT=1`:** the boot's path log grows from 396 to 1763
-  lines (50 to 732 `GetFileAttributesA`): Storm then probes the disk for
-  every file it opens before it opens an archive. In a folder that holds
-  only the installed files nothing changes but the probes.
-- The retail `Installer.exe` of the 1.14b pack contains neither `D2.ini` nor
-  `FILEIO` nor `DIRECT` as an ASCII or UTF-16 string; how a retail
-  installation meets this condition is **not established** (§9).
+
+### 3b. The archives (`d2sfx.mpq` and `d2char.mpq`)
+
+Both archives are MPQ v1 with the header at offset `0` and the encrypted hash
+and block tables at the very end of the file:
+
+- `d2sfx.mpq`: 48,928,963 bytes, hash table at `0x2E80733` (8,192 entries),
+  block table at `0x2EA0733` (2,329 entries).
+- `d2char.mpq`: 263,369,609 bytes, hash table at `0xFAC41B9` (16,384 entries),
+  block table at `0xFB041B9` (10,013 entries).
+
+`tools/mpq_write.py` appends the new key block(s) at the start of the old
+tables, rewrites the encrypted hash and block tables immediately after them
+in their original order, and updates the 32-byte header (table positions,
+archive size, block count). Every pre-existing block stays byte-identical at
+its original offset. `strip` is the exact byte-identical inverse, verified by
+SHA-256 against the pristine archive before writing.
+
+New files are stored with `EXISTS | ENCRYPTED | KEY_ADJUSTED | COMPRESS`
+(default `sectored`: an encrypted `(n + 1)`-dword sector offset table followed
+by encrypted sectors stored without compression since 72 bytes of cipher output
+do not compress — matching the shape of retail `d2sfx.mpq` blocks; `raw`
+without `COMPRESS` is also supported). Both `tools/mpq.py` (Python),
+`runtime/src/mpq.c` (native C, via `tests/w95/mpq_write_reader.c`), and the
+recompiled 1.14d game's Storm lifts (`0x4192f0` / `0x416ad0`) read the added
+files identically (`build/bnet/w95-keympq/evidence/real_archives.log` and
+`lifted_archive.log`).
+
+Why `(listfile)`, `(attributes)`, and `(signature)` are left untouched:
+- `(listfile)`: the game opens files strictly by name through the hash table
+  (`0x4155d0`) and never enumerates `(listfile)`.
+- `(attributes)`: blocks beyond the recorded attribute count have no CRC
+  entry and are not checked by Storm or the game.
+- `(signature)`: the game does not verify archive signatures on open.
+
+- **Side effect of `DIRECT=1` (non-retail fallback only):** the boot's path
+  log grows from 396 to 1763 lines (50 to 732 `GetFileAttributesA`): Storm
+  then probes the disk for every file it opens before it opens an archive. In
+  retail archive mode (`DIRECT=0`), no `D2.ini` is present and no extra disk
+  probes occur.
 
 ## 4. The codec
 
@@ -404,16 +439,18 @@ contradicts: the hash is not SHA-1 (§4.3), and the IDEA key schedule of
 
 ## 9. Not established
 
-1. How a retail installation makes the loader see the files (§3). The
-   installer and patchers on hand carry no `D2.ini` strings; the installer
-   tomes are not readable on this tree.
-2. Whether the archive list is still non-empty when a **successful** logon
+1. Whether the archive list is still non-empty when a **successful** logon
    reaches `0x5234d0`. Offline the list survives pressing BATTLE.NET and
    the loader call, and no code read here closes the game's archives; the
    live moment itself was not observed.
-3. The 26-character key decoder (§6).
-4. What the server does with the owner string and with a zeroed key record.
-5. The live SID_AUTH_CHECK build and send: never executed here.
+2. The 26-character key decoder (§6).
+3. What the server does with the owner string and with a zeroed key record.
+4. The live SID_AUTH_CHECK build and send: never executed here.
+
+(Earlier item 1 — how a retail installation makes the loader see the keys —
+is now **established**: the retail installer writes them into `d2sfx.mpq` and
+`d2char.mpq`, proven end-to-end in the recompiled game with Storm open mode
+`0`, no loose files, and no `D2.ini`, §3b.)
 
 ## 10. Reproduce
 
@@ -421,11 +458,11 @@ contradicts: the hash is not SHA-1 (§4.3), and the IDEA key schedule of
 # the retail x86 under Unicorn (needs a venv with unicorn, see the tool's header)
 build/<round>/venv/bin/python tools/bnet/verify_cdkey_x86.py --count 8
 
-# the recompiled game: builds the probe, boots it twice offline
+# the recompiled game: retail archive mode (no loose files, no D2.ini)
 python3 tools/bnet/verify_cdkey_lifted.py
 
-# unit tests; with D2R_CDKEY_VENV set the x86 oracle runs as a 28th test
-python3 tests/w95/cdkey_test.py
+# unit tests (MPQ writer + native C reader + CD-key codec & installer)
+python3 -m unittest -v tests/w95/mpq_write_test.py tests/w95/cdkey_test.py
 ```
 
 The tools are described in `tools/bnet/README.md`.
