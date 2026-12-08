@@ -80,6 +80,20 @@ may be written elsewhere under `build/` — see `AGENTS.md`).
   game's pipeline to a complete, separately named second image, and prove
   it against the original x86 under Unicorn (whole-export run and a
   per-function sample). Brief: `build/bnet/briefs/w95-modlift.md`.
+- **w95-crypto** — RUNNING (2026-12-08 root launch): a real Authenticode
+  trust check (WINTRUST `WinVerifyTrust`, the CRYPT32 signer-name path the
+  game's `0x517c30` uses) and the crypto and version functions the module
+  imports (CRYPT32, ADVAPI32 CryptoAPI hashing, VERSION), with Win32
+  semantics; synthetic signed fixtures for the committed tests, the real
+  signed files for local evidence. Brief: `build/bnet/briefs/w95-crypto.md`.
+- **w95-modload** — RUNNING (2026-12-08 root launch): the runtime side of
+  ADR-004 — `LoadLibraryA` of the extracted module loads the translated
+  second image only when the file's sha256 is a build that was translated,
+  binds its imports, runs its entry point on the calling guest thread, and
+  `GetProcAddress` answers with the translated export; `FreeLibrary`
+  detaches. Tested with a synthetic module. Brief:
+  `build/bnet/briefs/w95-modload.md`. Root wires the host with the real
+  library at fold.
 
 Root (parallel): the exe-info time-stamp rule and the install tool;
 the host opt-in (`--battlenet`) and the key-install entry point once the

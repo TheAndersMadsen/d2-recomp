@@ -88,7 +88,8 @@ never passed on a command line, logged, or committed.
 | The missing-key warning appears without key files and stays quiet with them | `build/bnet/host/run-c.stderr.txt`, `run-d.stderr.txt` |
 | With `--battlenet`, a retail `Game.exe` that lost its time gets it back (content unchanged), the next run is silent, and without the flag the file is not touched | `build/bnet/host/run-e.stderr.txt` (set, time then `2016-05-31 19:02:24.807491200 UTC`), `run-f.stderr.txt`, `run-g.stderr.txt`; `make BUILD_DIR=… test-retail-time test-retail-time-sanitize`; SHA-256 by `runtime/src/sha256_test.c` |
 | The four official gateways accept TCP on port 6112 from this machine | bare connect/close probes, no data sent |
-| The game reaches Blizzard's gateway and exchanges the first logon packets with its own code (the `live-01` probe); the server then sends `CheckRevision.mpq`, a signed 290 KB x86 module the retail game loads — see "What blocks the logon" | `build/bnet/w95-bncs/live-01/entry114d.winsock-events.txt`; `docs/fleet/FLEET_WAVE95.md` "Root finding" |
+| The game reaches Blizzard's gateway and exchanges the first logon packets with its own code (the `live-01` probe); the server then sends `CheckRevision.mpq`, a signed 290 KB x86 module the retail game loads — see "What blocks the logon" | `build/bnet/w95-bncs/live-01…03/`; `docs/fleet/status/w95-bncs.md` |
+| The real install carries the patcher's dates: `Game.exe` reads `2016-05-31 19:02:24 UTC`, digest unchanged; the probe sandbox stages the temp folder and keeps file times; the host creates the temp folder at launch | `python3 tools/first_run/restore_game_data.py --cd --verify-only` → no differing time; `boot_runner_test` 19 tests; `build/bnet/host/run-h.stderr.txt` |
 
 ## What blocks the logon (found 2026-12-08)
 
@@ -100,16 +101,36 @@ its `CheckRevision` to compute the version hash it reports. This is
 Blizzard's own version check, and it is where a faithful client has to run
 code that this project has never run: d2-recomp executes no x86.
 
-Also found: the game saves that download and extracts the program into the
-temp folder, which the runtime names `C:\Temp\` but never creates. That is a
-plain gap, fixed on the runtime side.
+Also found, and fixed since: the game saves that download and extracts the
+program into the temp folder, which the runtime names `C:\Temp\` but never
+created. The probe sandbox now stages that folder and the host creates it
+at launch; the sandbox also keeps the install's file times now, and
+`restore_game_data.py --cd` has been re-run on the real install, so
+`Game.exe` there carries the patcher's date.
 
-Running the module faithfully needs three things: the temp folder; a real
-check of Blizzard's signature before anything runs; and a way to execute the
-signed module with the 90 Windows functions it uses (file access, hashing,
-signature and version checks) behaving as they do on Windows. How that is
-done is an architecture decision; `docs/fleet/FLEET_WAVE95.md` records the
-facts and the options.
+## The decision (ADR-004, owner, 2026-12-08)
+
+Running the module faithfully needs three things: the temp folder (done); a
+real check of Blizzard's signature before anything runs; and a way to
+execute the signed module with the 90 Windows functions it uses behaving as
+they do on Windows. The last is new to d2-recomp, which executes no x86.
+The owner chose: **translate the module ahead of time with the game's own
+pipeline and run it natively, as a second translated image** — not emulated
+(Unicorn is GPL-2 and JIT-only, so no iPhone), not reimplemented (that
+would be our code instead of Blizzard's). A first probe already translates
+it: 99.97 % of its operations lift, and every generated file compiles
+unchanged.
+
+Binding conditions, recorded in `docs/ARCHITECTURE.md` §2a: only a module
+whose bytes hash to a translated build ever runs; the signature is verified
+for real, with no shortcut; the translated module derives from Blizzard's
+code like the game does and is never committed; it runs only under
+`--battlenet`; and it is proved against the original x86 and by the
+server's answer.
+
+In progress: the complete translation and its proof; the trust check and
+the module's crypto and version functions; loading the translated module
+behind `LoadLibraryA`. Facts and lane reports: `docs/fleet/FLEET_WAVE95.md`.
 
 ## Not verified yet
 
