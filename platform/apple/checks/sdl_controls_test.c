@@ -90,7 +90,7 @@ static void routing(SDL_Window *window) {
     event.gbutton.button = SDL_GAMEPAD_BUTTON_LEFT_SHOULDER;
     d2r_apple_sdl_input_event(&input, &event);
     assert(r.buttons_down == 2 && r.last_button == D2R_APPLE_SDL_BUTTON_L1 && !f.keys['1']);
-    /* Triggers are buttons past a quarter of their travel. */
+    /* Triggers are buttons past a good third of their travel. */
     event.type = SDL_EVENT_GAMEPAD_AXIS_MOTION; event.gaxis.which = id;
     event.gaxis.axis = SDL_GAMEPAD_AXIS_LEFT_TRIGGER; event.gaxis.value = 20000;
     d2r_apple_sdl_input_event(&input, &event);
@@ -101,9 +101,28 @@ static void routing(SDL_Window *window) {
     event.gaxis.axis = SDL_GAMEPAD_AXIS_RIGHT_TRIGGER; event.gaxis.value = 30000;
     d2r_apple_sdl_input_event(&input, &event);
     assert(r.buttons_down == 4 && r.last_button == D2R_APPLE_SDL_BUTTON_R2);
+    /* ...and stay down until they are under a fifth: a finger that rests
+     * half way, or shakes there, is one press and not a string of them. */
+    for (int i = 0; i < 6; ++i) {
+        event.gaxis.value = (Sint16)(i % 2 ? 11000 : 7000);
+        d2r_apple_sdl_input_event(&input, &event);
+        assert(r.buttons_down == 4 && r.buttons_up == 0);
+    }
     event.gaxis.value = 100;
     d2r_apple_sdl_input_event(&input, &event);
     assert(r.buttons_up == 1 && r.last_button == D2R_APPLE_SDL_BUTTON_R2);
+    /* Coming up from rest, the same shaking presses nothing. */
+    for (int i = 0; i < 6; ++i) {
+        event.gaxis.value = (Sint16)(i % 2 ? 11000 : 7000);
+        d2r_apple_sdl_input_event(&input, &event);
+        assert(r.buttons_down == 4 && r.buttons_up == 1);
+    }
+    event.gaxis.value = 12000;
+    d2r_apple_sdl_input_event(&input, &event);
+    assert(r.buttons_down == 5 && r.last_button == D2R_APPLE_SDL_BUTTON_R2);
+    event.gaxis.value = 5999;
+    d2r_apple_sdl_input_event(&input, &event);
+    assert(r.buttons_up == 2 && r.last_button == D2R_APPLE_SDL_BUTTON_R2);
     /* Both sticks reach the route every tick. */
     assert(SDL_SetJoystickVirtualAxis(SDL_GetGamepadJoystick(input.gamepad), SDL_GAMEPAD_AXIS_LEFTX, 32767));
     assert(SDL_SetJoystickVirtualAxis(SDL_GetGamepadJoystick(input.gamepad), SDL_GAMEPAD_AXIS_RIGHTY, -32768));
@@ -117,7 +136,7 @@ static void routing(SDL_Window *window) {
      * centred stick. */
     event.type = SDL_EVENT_GAMEPAD_REMOVED; event.gdevice.which = id;
     d2r_apple_sdl_input_event(&input, &event);
-    assert(!input.gamepad && r.buttons_up == 4 && r.buttons_down == 4);
+    assert(!input.gamepad && r.buttons_up == 5 && r.buttons_down == 5 && !input.triggers);
     assert(r.stick_calls == 2 && r.lx == 0 && r.ry == 0);
     assert(SDL_DetachVirtualJoystick(id));
     /* Without a route again the old mapping is back. */

@@ -1,0 +1,255 @@
+# lab_cave_tour.script -- a controller alone, and the way into a cave and out
+# of it, by script. Written for the Linux playhost at D2R_WINDOW=951x669
+# (docs/platform/apple.md, "Looking at it without a phone"); add a last line
+# `quit`. apple_script.c has the commands.
+#
+# It plays the checks' own level 1 barbarian and no other hero (see
+# phone_field_tour.script for him and for --saves): the walk across the Blood
+# Moor is by his map, which is the same in every game of his. The script
+# checks the window and the spot his game begins on, and stops if either is
+# not what it expects; every later stage does the same.
+#
+# In the camp a push of a stick takes the thumbs' keys off the picture. Back,
+# held, shows what it reaches, laid out as the controller is, and its buttons
+# open the character sheet, the skill tree, the quest log and the inventory,
+# switch running and the other weapons and open the skill list; Back by
+# itself is the map. Then the left stick walks out of the camp and across
+# the moor to the Den of Evil, South for whoever is in the way. At the cave's
+# mouth the cursor rests on it, the game names it, and East goes in. Inside,
+# the way back is not at hand until the hero has left the stairs; then South
+# goes out. A finger brings the keys back, and the main button, which says
+# Enter by then, goes in again.
+#
+# The fights on the way are real ones: the hero can lose them, and a monster
+# that reaches the cave's mouth at the wrong moment makes South or the main
+# button fight instead of going in. The run then stops at the wait that
+# follows; run it again.
+
+until looks 250 240000
+until mode front 5000
+stop-if-failed
+# The trademark screen takes the first tap for itself on a phone.
+tap 60 60
+wait 3000
+until mode front 5000
+until window 951 669 1000
+stop-if-failed
+shot f01-title
+# Single Player, the only hero of this set, OK (the front end is 800 x 600)
+tap 400 307
+until looks 150 60000
+wait 1500
+until mode front 5000
+stop-if-failed
+shot f02-heroes
+tap 170 130
+wait 700
+tap 690 555
+until mode world 45000
+stop-if-failed
+until looks 60 60000
+wait 2500
+# This hero and no other: where his game begins.
+until level 1 2000
+until herox 3993 2000
+until heroy 5228 2000
+stop-if-failed
+log world
+hud world
+shot f03-world
+
+
+# --- a controller takes over: the thumbs' keys step aside
+sticks 0.8 0
+wait 300
+sticks 0 0
+wait 500
+hud pad
+log pad
+shot f20-pad
+# --- Back held: the sheet, and what it reaches
+pad back down
+wait 400
+hud sheet
+shot f21-sheet
+pad north tap
+until mode panel 5000
+stop-if-failed
+until ui 2 1 3000
+wait 500
+hud sheet-panel
+shot f22-hero
+pad west tap
+until ui 4 1 3000
+# The game stops for a second the first time it opens the quest log.
+pad east tap
+until ui 15 1 6000
+pad south tap
+until ui 1 1 3000
+stop-if-failed
+wait 500
+log panels
+shot f23-panels
+pad back up
+wait 300
+pad east tap
+until mode world 5000
+stop-if-failed
+wait 500
+# --- running, and the other weapons
+pad back down
+wait 100
+pad r1 tap
+wait 500
+pad l1 tap
+wait 700
+pad back up
+wait 500
+shot f24-run-swap
+# --- Back by itself is the map
+pad back tap
+until ui 10 1 3000
+pad back tap
+until ui 10 0 3000
+stop-if-failed
+# --- Back and R2: the skill list; East closes it
+pad back down
+wait 100
+pad r2 tap
+until mode picker 5000
+pad back up
+stop-if-failed
+wait 600
+shot f25-picker
+pad east tap
+until mode world 5000
+stop-if-failed
+wait 500
+
+# --- out of the camp and across the moor, by the left stick
+go 4068 5223 20000
+go 4068 5245 12000
+go 4124 5245 15000
+until level 2 5000
+stop-if-failed
+wait 500
+# A fight takes the hero to the monster, which can be a dozen tiles off the
+# way: after each he goes back to the spot the next leg begins on.
+maybe go 4171 5245 9000
+pad south down
+wait 1500
+pad south up
+wait 250
+maybe go 4171 5245 7000
+maybe go 4204 5262 9000
+pad south down
+wait 1500
+pad south up
+wait 250
+maybe go 4204 5262 7000
+maybe go 4251 5276 9000
+pad south down
+wait 1500
+pad south up
+wait 250
+maybe go 4251 5276 7000
+maybe go 4264 5280 9000
+pad south down
+wait 1500
+pad south up
+wait 250
+maybe go 4264 5280 7000
+maybe go 4309 5280 9000
+pad south down
+wait 1500
+pad south up
+wait 250
+maybe go 4309 5280 7000
+maybe go 4334 5298 9000
+pad south down
+wait 1500
+pad south up
+wait 250
+maybe go 4334 5298 7000
+maybe go 4379 5298 9000
+pad south down
+wait 1500
+pad south up
+wait 250
+maybe go 4379 5298 7000
+maybe go 4424 5298 9000
+pad south down
+wait 1500
+pad south up
+wait 250
+maybe go 4424 5298 7000
+# Whoever followed, while there is nothing else at hand.
+pad south down
+wait 4000
+pad south up
+wait 400
+maybe go 4424 5298 7000
+log before-cave
+
+# --- at the cave's mouth: the cursor on it, the game's name for it, Enter
+maybe go 4460 5273 9000
+until ctx enter 8000
+stop-if-failed
+wait 900
+until hover 5 3000
+log mouth
+hud mouth
+shot f30-mouth
+# --- East: in
+pad east down
+wait 300
+pad east up
+until level 8 15000
+stop-if-failed
+wait 1500
+# The stairs he stands on are not at hand yet.
+until ctx none 1000
+log den
+hud den
+shot f31-den
+# A few steps off, they are.
+maybe go 7527 5022 8000
+until ctx enter 6000
+stop-if-failed
+wait 600
+log den-away
+hud den-away
+# --- South: out
+pad south down
+wait 300
+pad south up
+until level 2 15000
+stop-if-failed
+wait 1500
+log out
+
+# --- a finger: the keys again. The cave he came out of is not at hand, so
+# the main button fights whoever is there.
+tap 60 60
+wait 600
+hud keys-back
+press attack down
+wait 3000
+press attack up
+wait 400
+# A few steps off, the main button says Enter, and goes in.
+walk 4461 5268 8000
+until ctx enter 6000
+stop-if-failed
+wait 900
+log touch-mouth
+hud touch-mouth
+shot f32-touch-mouth
+press attack down
+wait 300
+press attack up
+until level 8 15000
+stop-if-failed
+wait 1500
+log den-again
+shot f33-den-again

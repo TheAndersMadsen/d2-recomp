@@ -34,7 +34,8 @@ enum {
     EDGE_SOON_MS = 250, /* this soon after it had begun */
     FINGER = 26,        /* a tap this near something is meant for it */
     ENEMY_RANGE = 30, ITEM_RANGE = 16, NPC_RANGE = 18, OBJECT_RANGE = 12,
-    LOOT_RANGE = 26,
+    LOOT_RANGE = 26, EXIT_RANGE = 14,
+    CAME_STEPS = 4,     /* tiles from where the hero came into an area before its doorway is offered */
     BAR = 48            /* game pixels: the game's own bar under the playfield */
 };
 enum { ROLE_NONE, ROLE_ITEM, ROLE_STICK, ROLE_PICTURE, ROLE_SECOND, ROLE_DEAD, ROLE_HOT, ROLE_GAP, ROLE_EDGE };
@@ -280,7 +281,7 @@ static void stick_now(const d2r_apple_play *p, float *x, float *y) {
  * leaning toward the one already fought (so two at the same distance do not
  * take turns) and, more strongly, toward where the stick points: with Attack
  * held the stick does not walk, it chooses. */
-static const d2r_game_unit *pick_enemy(d2r_apple_play *p) {
+static const d2r_game_unit *likely_enemy(const d2r_apple_play *p) {
     const d2r_game_snapshot *s = &p->snap;
     const d2r_game_unit *best = NULL;
     int best_score = 0;
@@ -301,14 +302,25 @@ static const d2r_game_unit *pick_enemy(d2r_apple_play *p) {
         if (u->id == p->attack_id) score -= 64;
         if (!best || score < best_score) { best = u; best_score = score; }
     }
+    return best;
+}
+static const d2r_game_unit *pick_enemy(d2r_apple_play *p) {
+    const d2r_game_unit *best = likely_enemy(p);
     p->attack_id = best ? best->id : 0;
     return best;
 }
 /* What is at hand. The context (a controller's buttons, and where the game's
- * own cursor rests): loot first, then people, then things to operate. The
- * pick-up key: the nearest piece of loot whose label shows. The main button:
- * whoever or whatever stands next to the hero, while there is nobody to
- * fight. */
+ * own cursor rests): loot first, then people, then things to operate, then
+ * the way into a cave or down a stair. The pick-up key: the nearest piece of
+ * loot whose label shows. The main button: whoever or whatever stands next
+ * to the hero, while there is nobody to fight.
+ *
+ * The hero comes into an area standing in its doorway, so the way back is at
+ * hand at once, and the press after the one that brought him takes him back
+ * (in the lab, 2026-12-08: in and out of the Den of Evil five times in one
+ * run that meant to go in once). A doorway is therefore not offered until he
+ * has taken a few steps from where he came in; a finger on it still is a
+ * click on it. */
 static void update_context(d2r_apple_play *p) {
     const d2r_game_snapshot *s = &p->snap;
     const d2r_game_unit *best = NULL, *loot = NULL, *act = NULL;
@@ -329,6 +341,7 @@ static void update_context(d2r_apple_play *p) {
             score = u->dist * 16 - 32;
         } else if (u->role == D2R_GAME_ROLE_NPC && u->dist <= NPC_RANGE) score = u->dist * 16;
         else if (u->role == D2R_GAME_ROLE_OBJECT && u->dist <= OBJECT_RANGE) score = u->dist * 16 + 16;
+        else if (u->role == D2R_GAME_ROLE_EXIT && u->dist <= EXIT_RANGE && !p->just_came) score = u->dist * 16 + 48;
         else continue;
         if (!best || score < best_score) { best = u; best_score = score; }
         if (u->role != D2R_GAME_ROLE_ITEM && (!act || score < act_score)) { act = u; act_score = score; }
@@ -850,6 +863,61 @@ static int picture_touched(const d2r_apple_play *p) {
             return 1;
     return 0;
 }
+/* What a controller's player is shown. With Back held, a sheet of what Back
+ * reaches, laid out as the controller is: the four face buttons as their
+ * diamond at the right, the shoulder buttons in the upper corners with the
+ * triggers above the bumpers. Where a key lies says which button it is,
+ * whatever is printed on the controller in hand (A is at the bottom of one
+ * maker's diamond and at the right of another's). Only what does something on
+ * this screen is there. Without Back, the bottom of the diamond says what its
+ * button would do now, when that is not to fight: the game lights up the one
+ * it is for, under the cursor that rests on it (rest_unit). */
+static int enemy_close(const d2r_apple_play *p, int range);
+static void place_pad(const d2r_apple_play *p, d2r_apple_hud *hud) {
+    enum { M = 8, KEY_W = 64, KEY_H = 40, GAP = 6, R = 28, STEP = 56, CAPTION = 22 };
+    d2r_apple_rect s = hud->layout.safe;
+    int world = p->mode == D2R_APPLE_PLAY_WORLD, panels = world || p->mode == D2R_APPLE_PLAY_PANEL;
+    int left = s.x + M, right = s.x + s.w - M - KEY_W, top = s.y + M;
+    int cx = s.x + s.w - M - R - STEP, cy = s.y + s.h / 2;
+    int high = top + 2 * KEY_H + GAP + M + R + STEP, low = s.y + s.h - M - R - STEP;
+    /* Above a button of the game's and what the game writes over it. */
+    d2r_apple_rect shut[3];
+    int shuts = game_buttons(p, hud->layout.game, globes_of(p, hud->layout.game), shut);
+    for (int i = 0; i < shuts; ++i) {
+        d2r_apple_rect over = rect_of(shut[i].x, shut[i].y - CAPTION, shut[i].w, shut[i].h + CAPTION);
+        if (rects_meet(square(cx, cy + STEP, R), over) || rects_meet(square(cx + STEP, cy, R), over) ||
+            rects_meet(square(cx - STEP, cy, R), over))
+            cy = over.y - 2 - R - STEP;
+    }
+    if (cy < high) cy = high; /* clear of the shoulder keys */
+    if (cy > low) cy = low;   /* and on the screen first of all */
+    d2r_apple_hud_item *item;
+    if (!p->pad_more) {
+        int role = world && !enemy_close(p, 10) ? p->ctx_role : 0;
+        if (!role || !(item = add_round(hud, D2R_APPLE_HUD_ATTACK, square(cx, cy + STEP, R)))) return;
+        item->glyph = D2R_APPLE_GLYPH_HAND;
+        item->faint = 1;
+        snprintf(item->label, sizeof item->label, "%s",
+                 role == D2R_GAME_ROLE_ITEM ? "Pick up" : role == D2R_GAME_ROLE_NPC ? "Talk" :
+                 role == D2R_GAME_ROLE_EXIT ? "Enter" : "Use");
+        return;
+    }
+    if ((item = add(hud, D2R_APPLE_HUD_KEYS, rect_of(left, top, KEY_W, KEY_H))) != NULL) {
+        snprintf(item->label, sizeof item->label, "L2 Keys");
+        item->lit = p->keyboard != 0;
+    }
+    if (world && (item = add(hud, D2R_APPLE_HUD_BIND, rect_of(right, top, KEY_W, KEY_H))) != NULL)
+        snprintf(item->label, sizeof item->label, "R2 Bind");
+    if (!panels) return;
+    if ((item = add(hud, D2R_APPLE_HUD_SWAP, rect_of(left, top + KEY_H + GAP, KEY_W, KEY_H))) != NULL)
+        snprintf(item->label, sizeof item->label, "L1 Swap");
+    if ((item = add(hud, D2R_APPLE_HUD_RUN, rect_of(right, top + KEY_H + GAP, KEY_W, KEY_H))) != NULL)
+        snprintf(item->label, sizeof item->label, "R1 Run");
+    add_round(hud, D2R_APPLE_HUD_HERO, square(cx, cy - STEP, R));
+    add_round(hud, D2R_APPLE_HUD_SKILLS, square(cx - STEP, cy, R));
+    add_round(hud, D2R_APPLE_HUD_QUESTS, square(cx + STEP, cy, R));
+    add_round(hud, D2R_APPLE_HUD_ITEMS, square(cx, cy + STEP, R));
+}
 static void build(d2r_apple_play *p, d2r_apple_hud *hud) {
     memset(hud, 0, sizeof *hud);
     hud->shown = p->touch_ui && p->attached;
@@ -951,7 +1019,8 @@ static void build(d2r_apple_play *p, d2r_apple_hud *hud) {
             item->lit = p->attack.held != 0 || p->main_took != 0;
             if (role) {
                 item->glyph = D2R_APPLE_GLYPH_HAND;
-                snprintf(item->label, sizeof item->label, "%s", role == D2R_GAME_ROLE_NPC ? "Talk" : "Use");
+                snprintf(item->label, sizeof item->label, "%s",
+                         role == D2R_GAME_ROLE_NPC ? "Talk" : role == D2R_GAME_ROLE_EXIT ? "Enter" : "Use");
             }
             break;
         }
@@ -989,6 +1058,15 @@ static void build(d2r_apple_play *p, d2r_apple_hud *hud) {
                 item->lit = p->cast_slot == item->id - D2R_APPLE_HUD_CAST1 && p->cast.held;
             break;
         }
+    }
+    if (p->by_pad) {
+        /* A controller plays: the keys for thumbs step aside and leave the
+         * picture clear (where they are stays as it was, for the finger that
+         * brings them back). */
+        memset(hud->items, 0, sizeof hud->items);
+        hud->count = 0;
+        hud->knob_x = hud->knob_y = hud->knob_r = 0;
+        place_pad(p, hud);
     }
 }
 static void refresh(d2r_apple_play *p) {
@@ -1143,6 +1221,19 @@ static void aim_at_unit(const d2r_apple_play *p, const d2r_game_unit *u, want *w
     w->has_point = 1;
     target_words(D2R_GAME_TARGET_UNIT, u->type, u->id, w);
 }
+/* Whom the cursor rests on with nothing in hand: whoever the next press of
+ * the main button would be for. The game lights up and names what is under
+ * its cursor, a monster with its life, so this is how a player sees the
+ * target before the press. With a finger that is the enemy Attack would
+ * take, or else what is at hand; a controller's South takes what is at hand
+ * unless something is close enough to bite. */
+static const d2r_game_unit *rest_unit(const d2r_apple_play *p) {
+    const d2r_game_unit *near = p->ctx_role ? d2r_game_find(&p->snap, p->ctx_type, p->ctx_id) : NULL;
+    const d2r_game_unit *foe = likely_enemy(p);
+    if (!foe) return near;
+    if (p->by_pad && near && !enemy_close(p, 10)) return near;
+    return foe;
+}
 static int touch_want(const d2r_apple_play *p, want *w) {
     if (p->gesture != G_DIRECT && !p->pic_owed) return 0;
     w->owner = OWNER_TOUCH;
@@ -1234,7 +1325,7 @@ static void world_want(d2r_apple_play *p, want *w) {
      * after the key. A cursor that followed a townsperson through those
      * frames left the menu on Save and Exit Game (in the lab, 2026-12-08).
      * An Esc pressed in the world has put it in a corner by then (parked). */
-    const d2r_game_unit *near = p->ctx_role ? d2r_game_find(&p->snap, p->ctx_type, p->ctx_id) : NULL;
+    const d2r_game_unit *near = rest_unit(p);
     if (near && !(p->aim_at && p->now - p->aim_at < AIM_MS) && !(p->esc_at && p->now - p->esc_at < ESC_MS)) {
         d2r_game_unit_aim(near, &w->x, &w->y);
         if (on_field(p, w->x, w->y)) w->has_point = 1;
@@ -1257,7 +1348,7 @@ static int parked(const d2r_apple_play *p) {
 }
 static void compute_want(d2r_apple_play *p, want *w) {
     memset(w, 0, sizeof *w);
-    w->shift = (uint8_t)(p->latch_shift || p->pad[D2R_APPLE_PAD_L2]);
+    w->shift = (uint8_t)(p->latch_shift || (p->pad[D2R_APPLE_PAD_L2] && !p->pad_more));
     if (parked(p)) { w->has_point = 1; w->x = PARK_X; w->y = PARK_Y; return; }
     if (p->click_count) {
         const d2r_apple_play_click *c = &p->clicks[0];
@@ -1676,7 +1767,13 @@ void d2r_apple_play_touch(d2r_apple_play *p, int64_t finger, int phase, int x, i
         t->x0 = t->x = x; t->y0 = t->y = y;
         t->t0 = now;
         t->edge = (uint8_t)edge_of(p, y);
-        if (t->edge && p->attached && !starts_stick(p, x, y)) { take(t, ROLE_EDGE); t->waits = 1; }
+        if (p->by_pad && p->attached) {
+            /* The controls had stepped aside for a controller. This touch
+             * brings them back; it cannot have been meant for one of them. */
+            p->by_pad = 0;
+            take(t, ROLE_DEAD);
+        }
+        else if (t->edge && p->attached && !starts_stick(p, x, y)) { take(t, ROLE_EDGE); t->waits = 1; }
         else touch_begin(p, t);
     } else if (!t) {
         return;
@@ -1723,12 +1820,17 @@ static int enemy_close(const d2r_apple_play *p, int range) {
 static void pad_key(d2r_apple_play *p, int action, int down) {
     if (down) key_down(p, action); else key_up(p, action);
 }
-static void pad_world(d2r_apple_play *p, d2r_apple_pad_button b, int down) {
+/* The cast buttons: 1 to 5 for F1 to F5, 0 for any other button. */
+static int pad_slot(d2r_apple_pad_button b) {
     static const int8_t slots[D2R_APPLE_PAD_COUNT] = {
         [D2R_APPLE_PAD_WEST] = 1, [D2R_APPLE_PAD_NORTH] = 2, [D2R_APPLE_PAD_R1] = 3,
         [D2R_APPLE_PAD_R2] = 4, [D2R_APPLE_PAD_L1] = 5};
-    if (slots[b]) {
-        if (down) cast_begin(p, slots[b] - 1, BY_PAD, NULL); else cast_end(p, slots[b] - 1, BY_PAD);
+    return slots[b];
+}
+static void pad_world(d2r_apple_play *p, d2r_apple_pad_button b, int down) {
+    int slot = pad_slot(b);
+    if (slot) {
+        if (down) cast_begin(p, slot - 1, BY_PAD, NULL); else cast_end(p, slot - 1, BY_PAD);
         return;
     }
     switch (b) {
@@ -1747,11 +1849,53 @@ static void pad_world(d2r_apple_play *p, d2r_apple_pad_button b, int down) {
     case D2R_APPLE_PAD_RIGHT: pad_key(p, D2R_APPLE_POTION3, down); break;
     case D2R_APPLE_PAD_DOWN: pad_key(p, D2R_APPLE_POTION4, down); break;
     case D2R_APPLE_PAD_START: pad_key(p, D2R_APPLE_ESCAPE, down); break;
-    case D2R_APPLE_PAD_BACK: pad_key(p, D2R_APPLE_MAP, down); break;
     case D2R_APPLE_PAD_R3: pad_key(p, D2R_APPLE_INVENTORY, down); break;
     case D2R_APPLE_PAD_L3: if (down) p->latch_loot = !p->latch_loot; break;
     default: break; /* L2 is Shift for as long as it is held (compute_want) */
     }
+}
+/* Back, held, is a second set of buttons: everything the More list holds for
+ * a thumb. A controller has no button to spare for the character sheet, the
+ * skill tree, the quest log, the other weapons, running or the skill list,
+ * and without these a player who holds only a controller could not reach
+ * them at all. Let go with nothing else pressed, Back is the map as before. */
+static const uint8_t k_more_keys[] = {D2R_APPLE_INVENTORY, D2R_APPLE_QUESTS, D2R_APPLE_SKILLTREE,
+                                      D2R_APPLE_CHARACTER, D2R_APPLE_SWAP, D2R_APPLE_RUN};
+static int pad_more(d2r_apple_play *p, d2r_apple_pad_button b, int down) {
+    int panels = p->mode == D2R_APPLE_PLAY_WORLD || p->mode == D2R_APPLE_PLAY_PANEL;
+    if (b == D2R_APPLE_PAD_BACK) {
+        if (down) { p->pad_more = 1; p->pad_chord = 0; return 1; }
+        if (!p->pad_more) return 1;
+        p->pad_more = 0;
+        for (unsigned i = 0; i < sizeof k_more_keys; ++i) key_up(p, k_more_keys[i]);
+        if (!p->pad_chord && p->mode == D2R_APPLE_PLAY_WORLD) {
+            key_down(p, D2R_APPLE_MAP);
+            key_up(p, D2R_APPLE_MAP);
+        }
+        return 1;
+    }
+    if (!p->pad_more) return 0;
+    int action = -1;
+    switch (b) {
+    case D2R_APPLE_PAD_SOUTH: action = D2R_APPLE_INVENTORY; break;
+    case D2R_APPLE_PAD_EAST: action = D2R_APPLE_QUESTS; break;
+    case D2R_APPLE_PAD_WEST: action = D2R_APPLE_SKILLTREE; break;
+    case D2R_APPLE_PAD_NORTH: action = D2R_APPLE_CHARACTER; break;
+    case D2R_APPLE_PAD_L1: action = D2R_APPLE_SWAP; break;
+    case D2R_APPLE_PAD_R1: action = D2R_APPLE_RUN; break;
+    case D2R_APPLE_PAD_L2:
+        if (down) { p->pad_chord = 1; set_keyboard(p, !p->keyboard, 0); }
+        return 1;
+    case D2R_APPLE_PAD_R2:
+        /* The right-hand skill icon on the game's bar opens its list. */
+        if (down && p->mode == D2R_APPLE_PLAY_WORLD) click(p, field_w(p) / 2 + 179, field_h(p) - 24, 0);
+        if (down) p->pad_chord = 1;
+        return 1;
+    default: return 0; /* the belt, the sticks' buttons and Start are what they are */
+    }
+    if (down) p->pad_chord = 1;
+    if (panels) pad_key(p, action, down);
+    return 1;
 }
 void d2r_apple_play_pad_button(d2r_apple_play *p, d2r_apple_pad_button b, int down, uint64_t now) {
     follow_cancel(p);
@@ -1761,7 +1905,14 @@ void d2r_apple_play_pad_button(d2r_apple_play *p, d2r_apple_pad_button b, int do
     if (p->pad[b] == down) return;
     p->pad[b] = (uint8_t)down;
     if (!p->attached) return;
+    if (down) p->by_pad = 1;
+    if (pad_more(p, b, down)) { refresh(p); return; }
     if (p->mode == D2R_APPLE_PLAY_WORLD) pad_world(p, b, down);
+    else if (p->mode == D2R_APPLE_PLAY_PICKER && pad_slot(b)) {
+        /* In the skill list a cast button is its F key, as it is under a
+         * thumb: it binds the skill the cursor is on. */
+        pad_key(p, skill_action(pad_slot(b) - 1), down);
+    }
     else if (b == D2R_APPLE_PAD_EAST) pad_key(p, D2R_APPLE_ESCAPE, down);
     else if (b == D2R_APPLE_PAD_START)
         pad_key(p, p->mode == D2R_APPLE_PLAY_FRONT ? D2R_APPLE_ENTER : D2R_APPLE_ESCAPE, down);
@@ -1782,6 +1933,7 @@ void d2r_apple_play_pad_sticks(d2r_apple_play *p, float lx, float ly, float rx, 
     if (!p->attached) return;
     if (!isfinite(lx) || !isfinite(ly)) lx = ly = 0;
     if (!isfinite(rx) || !isfinite(ry)) rx = ry = 0;
+    if (!p->by_pad && (lx * lx + ly * ly > 0.25f || rx * rx + ry * ry > 0.25f)) { p->by_pad = 1; refresh(p); }
     float cx = rx, cy = ry;
     if (p->mode == D2R_APPLE_PLAY_WORLD) {
         float mag = sqrtf(lx * lx + ly * ly);
@@ -1843,6 +1995,7 @@ void d2r_apple_play_snapshot(d2r_apple_play *p, const d2r_game_snapshot *snapsho
     follow_cancel(p);
     if (!snapshot) {
         memset(&p->snap, 0, sizeof p->snap);
+        p->seen_level = 0;
         update_context(p);
         set_mode(p, D2R_APPLE_PLAY_FRONT);
         refresh(p);
@@ -1850,6 +2003,16 @@ void d2r_apple_play_snapshot(d2r_apple_play *p, const d2r_game_snapshot *snapsho
     }
     p->snap = *snapshot;
     p->snaps++;
+    {
+        int32_t hx = snapshot->hero.wx >> 16, hy = snapshot->hero.wy >> 16;
+        if (!snapshot->in_game) p->seen_level = 0;
+        else if (snapshot->level != p->seen_level) {
+            p->seen_level = snapshot->level;
+            p->came_x = hx; p->came_y = hy;
+            p->just_came = 1;
+        } else if (p->just_came && (abs(hx - p->came_x) >= CAME_STEPS || abs(hy - p->came_y) >= CAME_STEPS))
+            p->just_came = 0;
+    }
     uint64_t panels = snapshot->in_game ? (snapshot->ui & PANEL_BITS) : 0;
     if (panels != p->panel_ui) {
         p->panel_ui = panels;

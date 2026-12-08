@@ -57,6 +57,16 @@ static void route_button(d2r_apple_sdl_input *in, int button, int down) {
     in->route_buttons ^= bit;
     in->route.button(in->route.user, button, down);
 }
+/* A trigger is a button: down past a good third of its travel, up again
+ * under a fifth. With one line to cross, a finger resting at it would be a
+ * string of presses. */
+enum { TRIGGER_DOWN = 12000, TRIGGER_UP = 6000 };
+static int trigger_down(d2r_apple_sdl_input *in, int right, int value) {
+    uint8_t bit = (uint8_t)(1u << (right != 0));
+    if (value >= TRIGGER_DOWN) in->triggers |= bit;
+    else if (value < TRIGGER_UP) in->triggers &= (uint8_t)~bit;
+    return (in->triggers & bit) != 0;
+}
 static void route_release(d2r_apple_sdl_input *in) {
     if (!in->route.button) return;
     for (int button = 0; button < D2R_APPLE_SDL_BUTTON_COUNT; ++button)
@@ -122,6 +132,7 @@ int d2r_apple_sdl_input_event(d2r_apple_sdl_input *in, const SDL_Event *event) {
             if (in->route.sticks) in->route.sticks(in->route.user, 0, 0, 0, 0, 0);
             d2r_apple_controls_release(c, D2R_APPLE_SOURCE_GAMEPAD);
             SDL_CloseGamepad(in->gamepad); in->gamepad = NULL; in->gamepad_id = 0;
+            in->triggers = 0;
             SDL_Log("d2r-apple: controller disconnected");
         }
         return 1;
@@ -141,13 +152,14 @@ int d2r_apple_sdl_input_event(d2r_apple_sdl_input *in, const SDL_Event *event) {
     }
     case SDL_EVENT_GAMEPAD_AXIS_MOTION:
         if (event->gaxis.which != in->gamepad_id) return 1;
-        if (in->route.button) {
-            if (event->gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER)
-                route_button(in, D2R_APPLE_SDL_BUTTON_L2, event->gaxis.value > 8192);
-            else if (event->gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)
-                route_button(in, D2R_APPLE_SDL_BUTTON_R2, event->gaxis.value > 8192);
-        } else if (event->gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER)
-            d2r_apple_controls_action(c, D2R_APPLE_SHIFT, D2R_APPLE_SOURCE_GAMEPAD, event->gaxis.value > 8192);
+        if (event->gaxis.axis != SDL_GAMEPAD_AXIS_LEFT_TRIGGER && event->gaxis.axis != SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)
+            return 1;
+        {
+            int right = event->gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
+            int down = trigger_down(in, right, event->gaxis.value);
+            if (in->route.button) route_button(in, right ? D2R_APPLE_SDL_BUTTON_R2 : D2R_APPLE_SDL_BUTTON_L2, down);
+            else if (!right) d2r_apple_controls_action(c, D2R_APPLE_SHIFT, D2R_APPLE_SOURCE_GAMEPAD, down);
+        }
         return 1;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
     case SDL_EVENT_WILL_ENTER_BACKGROUND:

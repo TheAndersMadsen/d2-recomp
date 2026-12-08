@@ -47,8 +47,9 @@
  *   point KIND [MS]               steer the cursor with the controller's right
  *                                 stick onto the nearest npc, enemy, item or
  *                                 object and let go there; presses nothing
- *   go X Y [MS]                   walk the hero to that tile of the world with the
- *                                 controller's left stick; the next line waits
+ *   go X Y [MS]                   walk the hero to within two or three tiles of that
+ *                                 tile of the world with the controller's left
+ *                                 stick; the next line waits
  *   go KIND DX DY [MS]            ... to that many tiles from the nearest npc, enemy,
  *                                 item or object, following it if it moves
  *   walk X Y [MS]                 the same two with the touch stick, as a thumb
@@ -106,6 +107,7 @@ struct d2r_apple_script {
     unsigned go_type;            /* or that many tiles from this unit, wherever it goes */
     uint32_t go_id;
     uint64_t go_deadline;
+    int forgiven;                /* the walk or the steering under way began with `maybe` */
 };
 
 static void say(const d2r_apple_script *s, const char *what, const char *detail) {
@@ -115,6 +117,13 @@ static void say(const d2r_apple_script *s, const char *what, const char *detail)
 static void fail(d2r_apple_script *s, const char *what, const char *detail) {
     s->failed = 1;
     say(s, what, detail);
+}
+/* A walk or a steering ends some time after its line was read: what `maybe`
+ * forgave when it began is forgiven when it ends. */
+static void fail_later(d2r_apple_script *s, const char *what, const char *detail) {
+    if (!s->forgiven) { fail(s, what, detail); return; }
+    say(s, what, detail);
+    say(s, "(which is all right here)", NULL);
 }
 static void defer(d2r_apple_script *s, uint64_t at, int kind, int a, int b) {
     for (int i = 0; i < LATER_MAX; ++i)
@@ -133,7 +142,7 @@ static int control_id(const char *name) {
 }
 static const char *ctx_name(int role) {
     return role == D2R_GAME_ROLE_ITEM ? "pickup" : role == D2R_GAME_ROLE_NPC ? "talk" :
-           role == D2R_GAME_ROLE_OBJECT ? "use" : "none";
+           role == D2R_GAME_ROLE_OBJECT ? "use" : role == D2R_GAME_ROLE_EXIT ? "enter" : "none";
 }
 const char *d2r_apple_script_describe(const d2r_apple_play *p, char *out, size_t size) {
     const d2r_game_snapshot *g = &p->snap;
@@ -343,7 +352,7 @@ static int point_step(d2r_apple_script *s) {
     int lift = s->point_role == D2R_GAME_ROLE_ITEM ? 0 : 28;
     float dx = to ? (float)(to->sx - p->out.x) : 0, dy = to ? (float)(to->sy - lift - p->out.y) : 0;
     if (!to || s->now >= s->point_deadline) {
-        fail(s, to ? "the cursor did not get there" : "nothing of that kind to point at", NULL);
+        fail_later(s, to ? "the cursor did not get there" : "nothing of that kind to point at", NULL);
     } else if (dx * dx + dy * dy > 9) {
         /* A stick gives 550 pixels a second at the end of its travel and
          * nothing inside 0.18 of it: ask for a speed that takes a tenth of a
@@ -366,8 +375,8 @@ static int point_step(d2r_apple_script *s) {
  * the picture shows the world (a tile east is 16 pixels right and 8 down, a
  * tile south 16 left and 8 down): all the way while it is far off, and only
  * just far enough to walk at all when it is near, since the hero walks on to
- * where the stick last pointed. Let go within a tile of it, and over once he
- * stands there. Returns 0 when it is over. */
+ * where the stick last pointed. Let go within two or three tiles of it, and
+ * over once he stands. Returns 0 when it is over. */
 static void go_push(d2r_apple_script *s, float x, float y) {
     if (s->go_touch) stick(s, x, y);
     else set_sticks(s, x, y, 0, 0);
@@ -381,9 +390,12 @@ static int go_step(d2r_apple_script *s) {
     /* Walking or running, in town or out of it. */
     int moving = hero->mode == 2 || hero->mode == 3 || hero->mode == 6;
     if (!g->in_game || (s->go_id && !by) || s->now >= s->go_deadline) {
-        fail(s, s->go_id && !by ? "whom the hero was to stand by is gone" : "the hero did not get there", NULL);
-    } else if (dx * dx + dy * dy > (s->go_touch ? 6.25f : 1.0f)) {
-        /* (the touch stick's shortest step is two tiles or so: near enough is nearer than that) */
+        fail_later(s, s->go_id && !by ? "whom the hero was to stand by is gone" : "the hero did not get there", NULL);
+    } else if (dx * dx + dy * dy > 6.25f) {
+        /* (a stick's shortest step is two tiles or so, three where the
+         * picture squeezes the world: near enough is nearer than that. Asked
+         * for the very tile, a controller's stick stepped over it and back
+         * until the time was up, in the lab, 2026-12-08) */
         float push = far > 90.0f ? 1.0f : 0.36f;
         go_push(s, sx / far * push, sy / far * push);
         return 1;
@@ -406,14 +418,17 @@ static void run_line(d2r_apple_script *s, char *line) {
     for (char *tok = strtok(line, " \t\r"); tok && n < 7; tok = strtok(NULL, " \t\r")) w[n++] = tok;
     if (!n) return;
     if (!strcmp(w[0], "maybe") && n >= 2) {
-        /* What the command fails at here and now is no failure of the run. */
+        /* What the command fails at is no failure of the run: here and now,
+         * or when the walk or the steering it began comes to its end. */
         int before = s->failed;
         run_words(s, w + 1, n - 1);
         if (s->failed && !before) say(s, "(which is all right here)", NULL);
         s->failed = before;
+        s->forgiven = s->point_role || s->going;
         return;
     }
     run_words(s, w, n > 6 ? 6 : n);
+    s->forgiven = 0;
 }
 static void run_words(d2r_apple_script *s, char **w, int n) {
     const char *pads[D2R_APPLE_PAD_COUNT];

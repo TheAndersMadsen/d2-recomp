@@ -163,6 +163,31 @@ neither is checked out under `reference/`.
   here against this project's own layout and tests; no source file, layout
   file or image of d2r-mobile is copied.
 
+### Controller mapping and state reader: two projects read for comparison (no third-party code)
+
+Two projects that work from the same `Game.exe` were read on 2026-12-08;
+[RELATED_PROJECTS.md](RELATED_PROJECTS.md) has the comparison. Neither
+contributes code, artwork or any other file to this repository, and neither
+is checked out under `reference/`.
+
+- **D2Decomp**, <https://github.com/psi29a/d2decomped>, GPL-3.0-or-later
+  (read at commit `bf2909aa`). Its README's description of a gamepad layout
+  showed what a controller could not reach here. Ideas only: the second set
+  of buttons, the on-screen sheet, the prompt and the handling of exits in
+  `platform/apple/apple_play.c` are written against this project's own layer
+  and tests. No source file and no text of D2Decomp is copied or adapted.
+- **d2-recon**, <https://github.com/igorkonovalov/diablo-2-recompilation>,
+  "Copyright (c) 2026 Igor Konovalov", documentation under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), tools MIT (read
+  at commit `afb4ce44`). Two documented facts are restated in this
+  repository's own words, with this attribution: the layout of a room's
+  collision grid and of a level's warp points (used only by a throwaway lab
+  aid that is not in the repository, to plan the walk in
+  `platform/apple/scripts/lab_cave_tour.script`), and that the server's copy
+  of a monster keeps unit flag `0x02` on a usable corpse (a comment in
+  `platform/host/game_control.h`). No file, table or passage of d2-recon is
+  copied, and none of its tools is used.
+
 `extra/CMakeDMGSetup.scp` is tracked in this MIT-root commit but still references
 OpenDiablo2, and its inherited provenance is unresolved. It is **not copied or
 adapted**. Our CPack configuration uses the generator's standard Applications

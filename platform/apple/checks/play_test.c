@@ -1627,13 +1627,13 @@ static void controller(void) {
     run(30);
     assert(!key_state[D2R_VK_MENU]);
     /* The right stick moves the cursor; for a while after, the cursor is the
-     * player's: it is not put back on the townsman, and a cast goes where it
-     * points with the game choosing by cursor. */
+     * player's: it is not put back on the monster South would hit, and a cast
+     * goes where it points with the game choosing by cursor. */
     run(100);
-    assert(cur_x == 300 && cur_y == 170); /* resting on the townsman */
+    assert(cur_x == 400 && cur_y == 170); /* resting on the monster, which is close enough to bite */
     for (int i = 0; i < 10; ++i) { sticks(0, 0, 1, 0); run(10); }
     int aimed_x = cur_x;
-    assert(aimed_x > 300 + 60 && cur_y == 170);
+    assert(aimed_x > 400 + 60 && cur_y == 170);
     run(500);
     assert(cur_x == aimed_x);
     from = mark();
@@ -1643,7 +1643,15 @@ static void controller(void) {
     pad(PAD(WEST), 0);
     run(300);
     run(2600);
-    assert(cur_x == 300 && cur_y == 170); /* left alone long enough: back to resting */
+    assert(cur_x == 400 && cur_y == 170); /* left alone long enough: back to resting */
+    /* With the monster further off, South is for the townsman, and so is the rest. */
+    foe->dist = 20;
+    look();
+    run(100);
+    assert(cur_x == 300 && cur_y == 170);
+    foe->dist = 8;
+    look();
+    run(100);
 
     /* A button still down from the world does not click on the panel that
      * opened under it. */
@@ -1735,6 +1743,416 @@ static void controller(void) {
     pad(PAD(SOUTH), 0);
     run(300);
     assert(!cur_buttons);
+}
+
+/* A player who holds nothing but a controller: Back, held, reaches what the
+ * More list holds for a thumb; the thumbs' keys step aside while it plays;
+ * and the way into a cave is at hand like a chest. */
+static void controller_alone(void) {
+    opened_out();
+    world();
+    look();
+    const d2r_apple_hud *hud = d2r_apple_play_hud(&play);
+    assert(hud->count > 10 && item(HUD(STICK)) && item(HUD(ATTACK)));
+    d2r_apple_rect picture = hud->layout.game, attack = item(HUD(ATTACK))->rect;
+    /* The first push of a stick takes the keys off the picture, which stays where it is. */
+    sticks(1, 0, 0, 0);
+    run(20);
+    sticks(0, 0, 0, 0);
+    run(200);
+    hud = d2r_apple_play_hud(&play);
+    assert(hud->shown && hud->count == 0 && hud->knob_r == 0 && !cur_buttons);
+    assert(!memcmp(&hud->layout.game, &picture, sizeof picture));
+
+    /* Back held: what it reaches, laid out as the controller is, and nothing else. */
+    pad(PAD(BACK), 1);
+    run(20);
+    hud = d2r_apple_play_hud(&play);
+    static const struct { int id; const char *label; } sheet[] = {
+        {HUD(ITEMS), "Items"}, {HUD(QUESTS), "Quests"}, {HUD(SKILLS), "Skills"}, {HUD(HERO), "Hero"},
+        {HUD(SWAP), "L1 Swap"}, {HUD(RUN), "R1 Run"}, {HUD(KEYS), "L2 Keys"}, {HUD(BIND), "R2 Bind"}};
+    assert(hud->count == (int)(sizeof sheet / sizeof sheet[0]) && hud->knob_r == 0);
+    for (unsigned i = 0; i < sizeof sheet / sizeof sheet[0]; ++i) {
+        const d2r_apple_hud_item *key = item(sheet[i].id);
+        assert(key && !strcmp(key->label, sheet[i].label) && !key->pressed && !key->faint && !key->icon);
+        assert(key->rect.x >= 0 && key->rect.y >= 0 && key->rect.x + key->rect.w <= 890 &&
+               key->rect.y + key->rect.h <= 626);
+        for (unsigned j = 0; j < i; ++j) {
+            d2r_apple_rect a = key->rect, b = item(sheet[j].id)->rect;
+            assert(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+        }
+    }
+    {
+        /* The face buttons are their diamond: North over South, West left of
+         * East, each as far from the middle as the others, and round. */
+        d2r_apple_rect n = item(HUD(HERO))->rect, so = item(HUD(ITEMS))->rect;
+        d2r_apple_rect w = item(HUD(SKILLS))->rect, e = item(HUD(QUESTS))->rect;
+        int mx = n.x + n.w / 2, my = w.y + w.h / 2;
+        assert(so.x + so.w / 2 == mx && e.y + e.h / 2 == my);
+        assert(n.y + n.h / 2 < my && my < so.y + so.h / 2 && w.x + w.w / 2 < mx && mx < e.x + e.w / 2);
+        assert(my - (n.y + n.h / 2) == (so.y + so.h / 2) - my && mx - (w.x + w.w / 2) == (e.x + e.w / 2) - mx);
+        assert(my - (n.y + n.h / 2) == mx - (w.x + w.w / 2));
+        assert(item(HUD(HERO))->shape == D2R_APPLE_SHAPE_ROUND && item(HUD(ITEMS))->shape == D2R_APPLE_SHAPE_ROUND &&
+               item(HUD(SKILLS))->shape == D2R_APPLE_SHAPE_ROUND && item(HUD(QUESTS))->shape == D2R_APPLE_SHAPE_ROUND);
+        assert(mx > 890 / 2); /* at the right, where they are in the hand */
+        /* The shoulders in the upper corners, the triggers above the bumpers. */
+        d2r_apple_rect l2 = item(HUD(KEYS))->rect, l1 = item(HUD(SWAP))->rect;
+        d2r_apple_rect r2 = item(HUD(BIND))->rect, r1 = item(HUD(RUN))->rect;
+        assert(l2.x == l1.x && r2.x == r1.x && l2.y == r2.y && l1.y == r1.y && l2.y < l1.y);
+        assert(l2.x + l2.w < 890 / 2 && r2.x > 890 / 2 && l1.y + l1.h < n.y);
+        assert(item(HUD(KEYS))->shape != D2R_APPLE_SHAPE_ROUND && item(HUD(RUN))->shape != D2R_APPLE_SHAPE_ROUND);
+    }
+    /* Each of them is its key: no cast, no attack, nothing taken from the ground. */
+    static const struct { d2r_apple_pad_button b; uint32_t vk; } chords[] = {
+        {PAD(SOUTH), 'I'}, {PAD(EAST), 'Q'}, {PAD(WEST), 'T'}, {PAD(NORTH), 'C'}, {PAD(L1), 'W'}, {PAD(R1), 'R'}};
+    for (unsigned i = 0; i < sizeof chords / sizeof chords[0]; ++i) {
+        int from = mark();
+        pad(chords[i].b, 1);
+        run(20);
+        pad(chords[i].b, 0);
+        run(200);
+        assert(key_tapped(from, chords[i].vk, 80) && count_keys(from, chords[i].vk, 1) == 1);
+        assert(find_press(from, LB) < 0 && find_press(from, RB) < 0);
+        for (uint32_t vk = D2R_VK_F1; vk < D2R_VK_F1 + 8; ++vk) assert(find_key(from, vk, 1) < 0);
+    }
+    /* Let go after that, Back is not the map as well. */
+    int from = mark();
+    pad(PAD(BACK), 0);
+    run(200);
+    assert(find_key(from, D2R_VK_TAB, 1) < 0 && d2r_apple_play_hud(&play)->count == 0);
+    /* By itself it is the map, when it comes up. */
+    from = mark();
+    pad(PAD(BACK), 1);
+    run(100);
+    assert(find_key(from, D2R_VK_TAB, 1) < 0);
+    pad(PAD(BACK), 0);
+    run(200);
+    assert(key_tapped(from, D2R_VK_TAB, 80) && count_keys(from, D2R_VK_TAB, 1) == 1);
+    /* A button still down when Back comes up lets go of its key. */
+    from = mark();
+    pad(PAD(BACK), 1);
+    pad(PAD(NORTH), 1);
+    run(100);
+    assert(key_state['C']);
+    pad(PAD(BACK), 0);
+    run(200);
+    assert(!key_state['C'] && find_key(from, D2R_VK_TAB, 1) < 0);
+    pad(PAD(NORTH), 0);
+    run(200);
+    assert(find_key(from, D2R_VK_F1 + 1, 1) < 0 && !cur_buttons);
+    /* With Back, L2 is the keyboard and not Shift. */
+    pad(PAD(BACK), 1);
+    pad(PAD(L2), 1);
+    run(30);
+    assert(keyboard_shown && !key_state[D2R_VK_SHIFT]);
+    pad(PAD(L2), 0);
+    pad(PAD(L2), 1);
+    run(30);
+    assert(!keyboard_shown && !key_state[D2R_VK_SHIFT]);
+    pad(PAD(L2), 0);
+    pad(PAD(BACK), 0);
+    run(200);
+    /* With Back, R2 opens the skill list: a click on the game's right-hand skill icon. */
+    from = mark();
+    pad(PAD(BACK), 1);
+    pad(PAD(R2), 1);
+    run(300);
+    int icon = find_press(from, LB);
+    assert(icon >= 0 && events[icon].a == 320 + 179 && events[icon].b == 480 - 24);
+    assert(find_key(from, D2R_VK_F1 + 3, 1) < 0 && find_press(from, RB) < 0);
+    pad(PAD(R2), 0);
+    pad(PAD(BACK), 0);
+    run(300);
+    assert(!cur_buttons && find_key(from, D2R_VK_TAB, 1) < 0);
+    /* In that list a cast button is its F key, which binds the skill under the cursor. */
+    game.ui |= BIT(SKILL_PICKER);
+    look();
+    assert(play.mode == MODE(PICKER));
+    from = mark();
+    pad(PAD(NORTH), 1);
+    run(20);
+    pad(PAD(NORTH), 0);
+    run(200);
+    assert(key_tapped(from, D2R_VK_F1 + 1, 80) && find_press(from, LB) < 0 && find_press(from, RB) < 0);
+    game.ui &= ~BIT(SKILL_PICKER);
+    look();
+    run(100);
+
+    /* A finger brings the thumbs' keys back, and that touch is for none of them. */
+    assert(d2r_apple_play_hud(&play)->count == 0);
+    from = mark();
+    finger(1, 1, attack.x + attack.w / 2, attack.y + attack.h / 2);
+    run(100);
+    assert(d2r_apple_play_hud(&play)->count > 10 && !item(HUD(ATTACK))->pressed);
+    lift(1);
+    run(200);
+    assert(find_press(from, LB) < 0 && find_press(from, RB) < 0);
+    press(HUD(ATTACK), 1);
+    run(100);
+    assert(cur_buttons == LB);
+    lift(1);
+    run(300);
+
+    /* A button takes the keys off as a stick does. */
+    opened_out();
+    world();
+    look();
+    assert(d2r_apple_play_hud(&play)->count > 10);
+    pad(PAD(L3), 1);
+    pad(PAD(L3), 0);
+    run(30);
+    assert(d2r_apple_play_hud(&play)->count == 0);
+    {
+        /* With nobody to fight, the bottom of the diamond says what its button
+         * would do with what is at hand, see-through on the picture. */
+        pad(PAD(BACK), 1);
+        run(20);
+        d2r_apple_rect south = item(HUD(ITEMS))->rect;
+        pad(PAD(BACK), 0);
+        run(300); /* the map this was, and off again */
+        pad(PAD(BACK), 1);
+        pad(PAD(BACK), 0);
+        run(300);
+        d2r_game_unit *who = unit(D2R_GAME_UNIT_MONSTER, D2R_GAME_ROLE_NPC, 9, 300, 200, 5);
+        look();
+        run(100);
+        const d2r_apple_hud *shown = d2r_apple_play_hud(&play);
+        const d2r_apple_hud_item *says = item(HUD(ATTACK));
+        assert(shown->count == 1 && says && !strcmp(says->label, "Talk") && says->faint && !says->icon &&
+               says->shape == D2R_APPLE_SHAPE_ROUND && says->glyph == D2R_APPLE_GLYPH_HAND);
+        assert(!memcmp(&says->rect, &south, sizeof south));
+        static const struct { unsigned type; d2r_game_role role; const char *label; } hands[] = {
+            {D2R_GAME_UNIT_OBJECT, D2R_GAME_ROLE_OBJECT, "Use"},
+            {D2R_GAME_UNIT_TILE, D2R_GAME_ROLE_EXIT, "Enter"},
+            {D2R_GAME_UNIT_ITEM, D2R_GAME_ROLE_ITEM, "Pick up"}};
+        for (unsigned i = 0; i < sizeof hands / sizeof hands[0]; ++i) {
+            who->type = (uint8_t)hands[i].type;
+            who->role = (uint8_t)hands[i].role;
+            look();
+            run(40);
+            assert(d2r_apple_play_hud(&play)->count == 1 && !strcmp(item(HUD(ATTACK))->label, hands[i].label));
+        }
+        /* It is what South then does. */
+        int before = mark();
+        pad(PAD(SOUTH), 1);
+        run(200);
+        assert(cur_buttons == LB && target_is(D2R_GAME_TARGET_UNIT, D2R_GAME_UNIT_ITEM, 9) && find_press(before, LB) >= 0);
+        pad(PAD(SOUTH), 0);
+        run(300);
+        /* Something close enough to bite: South fights, and says nothing. */
+        d2r_game_unit *biter = unit(D2R_GAME_UNIT_MONSTER, D2R_GAME_ROLE_ENEMY, 77, 400, 200, 8);
+        look();
+        run(40);
+        assert(d2r_apple_play_hud(&play)->count == 0);
+        biter->dist = 20;
+        look();
+        run(40);
+        assert(d2r_apple_play_hud(&play)->count == 1);
+        /* A panel open: four of the six keys stay what they were, Bind has no
+         * list to open; the game's menu: the keyboard and no more. */
+        game.ui |= BIT(INVENTORY);
+        game.panel_side = D2R_GAME_SIDE_RIGHT;
+        look();
+        run(40);
+        assert(play.mode == MODE(PANEL) && d2r_apple_play_hud(&play)->count == 0);
+        pad(PAD(BACK), 1);
+        run(20);
+        assert(d2r_apple_play_hud(&play)->count == 7 && !item(HUD(BIND)) && item(HUD(KEYS)) && item(HUD(SWAP)) &&
+               item(HUD(RUN)) && item(HUD(HERO)) && item(HUD(ITEMS)) && item(HUD(SKILLS)) && item(HUD(QUESTS)));
+        pad(PAD(NORTH), 1); /* so that Back is not the map when it comes up */
+        pad(PAD(NORTH), 0);
+        pad(PAD(BACK), 0);
+        run(300);
+        game.ui = BIT(GAME) | BIT(ESC_MENU);
+        game.panel_side = 0;
+        look();
+        run(40);
+        assert(play.mode == MODE(MENU) && d2r_apple_play_hud(&play)->count == 0);
+        pad(PAD(BACK), 1);
+        run(20);
+        assert(d2r_apple_play_hud(&play)->count == 1 && !strcmp(item(HUD(KEYS))->label, "L2 Keys"));
+        pad(PAD(BACK), 0);
+        run(300);
+    }
+    {
+        /* The prompt and the sheet keep off a button of the game's and off
+         * what the game writes over it. */
+        static const d2r_apple_rect game_button[2] = {{569, 342, 32, 32}, {567, 287, 32, 32}};
+        static const uint64_t game_bit[2] = {BIT(NEW_SKILL), BIT(HELP_BUTTON)};
+        d2r_apple_rect usual = {0, 0, 0, 0};
+        for (int showing = 0; showing < 4; ++showing) {
+            start(951, 669, (d2r_apple_rect){0, 0, 951, 635}, 640, 480);
+            world();
+            for (int b = 0; b < 2; ++b)
+                if (showing & (1 << b)) game.ui |= game_bit[b];
+            unit(D2R_GAME_UNIT_MONSTER, D2R_GAME_ROLE_NPC, 9, 300, 200, 5);
+            look();
+            sticks(0, 0, 1, 0);
+            run(20);
+            sticks(0, 0, 0, 0);
+            run(60);
+            const d2r_apple_hud *shown = d2r_apple_play_hud(&play);
+            assert(shown->count == 1 && item(HUD(ATTACK)) && !strcmp(item(HUD(ATTACK))->label, "Talk"));
+            d2r_apple_rect says = item(HUD(ATTACK))->rect;
+            if (!showing) usual = says;
+            pad(PAD(BACK), 1);
+            run(20);
+            shown = d2r_apple_play_hud(&play);
+            assert(shown->count == 8 && !memcmp(&item(HUD(ITEMS))->rect, &says, sizeof says));
+            for (int b = 0; b < 2; ++b) {
+                if (!(showing & (1 << b))) continue;
+                int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+                assert(d2r_apple_play_to_window(&play, game_button[b].x, game_button[b].y, &x0, &y0));
+                assert(d2r_apple_play_to_window(&play, game_button[b].x + game_button[b].w - 1,
+                                                game_button[b].y + game_button[b].h - 1, &x1, &y1));
+                y0 -= 20; /* its caption */
+                for (int i = 0; i < shown->count; ++i) {
+                    d2r_apple_rect r = shown->items[i].rect;
+                    assert(r.x + r.w <= x0 || x1 < r.x || r.y + r.h <= y0 || y1 < r.y);
+                }
+            }
+            /* With none of them showing it is where it always is; with Help up it had to move. */
+            if (showing & 2) assert(memcmp(&says, &usual, sizeof says));
+            pad(PAD(NORTH), 1);
+            pad(PAD(NORTH), 0);
+            pad(PAD(BACK), 0);
+            run(300);
+        }
+    }
+    {
+        /* Come into an area, the hero stands in its doorway, and the way back
+         * is at hand at once. It is not offered until he has left the spot. */
+        opened_out();
+        world();
+        game.level = 8;
+        game.hero.wx = 7517 * 65536; game.hero.wy = 5020 * 65536;
+        unit(D2R_GAME_UNIT_TILE, D2R_GAME_ROLE_EXIT, 7, 330, 230, 3);
+        look();
+        run(100);
+        assert(!strcmp(item(HUD(ATTACK))->label, "Attack"));
+        press(HUD(ATTACK), 1);
+        run(200);
+        assert(cur_buttons == LB && !target_is(D2R_GAME_TARGET_UNIT, D2R_GAME_UNIT_TILE, 7));
+        lift(1);
+        run(300);
+        pad(PAD(SOUTH), 1);
+        run(200);
+        assert(d2r_apple_play_hud(&play)->count == 0 && !target_is(D2R_GAME_TARGET_UNIT, D2R_GAME_UNIT_TILE, 7));
+        pad(PAD(SOUTH), 0);
+        pad(PAD(EAST), 1);
+        run(200);
+        assert(!cur_buttons);
+        pad(PAD(EAST), 0);
+        run(300);
+        finger(1, 1, 400, 300); /* the keys again */
+        lift(1);
+        run(100);
+        game.hero.wy = 5023 * 65536; /* three tiles off: not yet */
+        look();
+        run(100);
+        assert(!strcmp(item(HUD(ATTACK))->label, "Attack"));
+        game.hero.wy = 5024 * 65536;
+        look();
+        run(100);
+        assert(!strcmp(item(HUD(ATTACK))->label, "Enter"));
+        game.hero.wy = 5020 * 65536; /* and it stays offered where he came in: he has been away */
+        look();
+        run(100);
+        assert(!strcmp(item(HUD(ATTACK))->label, "Enter"));
+        game.level = 2; /* through it: the same on the other side */
+        game.hero.wx = 4455 * 65536; game.hero.wy = 5260 * 65536;
+        look();
+        run(100);
+        assert(!strcmp(item(HUD(ATTACK))->label, "Attack"));
+        game.hero.wx = 4460 * 65536;
+        look();
+        run(100);
+        assert(!strcmp(item(HUD(ATTACK))->label, "Enter"));
+    }
+    {
+        /* A window lower than a phone's: the sheet is still all on it. */
+        start(568, 320, (d2r_apple_rect){0, 0, 568, 299}, 640, 480);
+        world();
+        look();
+        pad(PAD(BACK), 1);
+        run(20);
+        const d2r_apple_hud *low = d2r_apple_play_hud(&play);
+        assert(low->count == 8);
+        for (int i = 0; i < low->count; ++i) {
+            d2r_apple_rect r = low->items[i].rect;
+            assert(r.x >= 0 && r.y >= 0 && r.x + r.w <= 568 && r.y + r.h <= 299);
+            for (int j = 0; j < i; ++j) { /* and no key on another */
+                d2r_apple_rect o = low->items[j].rect;
+                assert(r.x + r.w <= o.x || o.x + o.w <= r.x || r.y + r.h <= o.y || o.y + o.h <= r.y);
+            }
+        }
+        pad(PAD(NORTH), 1);
+        pad(PAD(NORTH), 0);
+        pad(PAD(BACK), 0);
+        run(300);
+        /* Lower still, the diamond keeps to the screen before it keeps clear of the shoulders. */
+        start(480, 240, (d2r_apple_rect){0, 0, 480, 240}, 640, 480);
+        world();
+        look();
+        pad(PAD(BACK), 1);
+        run(20);
+        low = d2r_apple_play_hud(&play);
+        assert(low->count == 8);
+        for (int i = 0; i < low->count; ++i) {
+            d2r_apple_rect r = low->items[i].rect;
+            assert(r.x >= 0 && r.y >= 0 && r.x + r.w <= 480 && r.y + r.h <= 240);
+        }
+        pad(PAD(NORTH), 1);
+        pad(PAD(NORTH), 0);
+        pad(PAD(BACK), 0);
+        run(300);
+    }
+
+    /* The way into a cave, nine steps off: the cursor rests on it, the main
+     * button says Enter and names it to the game. */
+    opened_out();
+    world();
+    d2r_game_unit *cave = unit(D2R_GAME_UNIT_TILE, D2R_GAME_ROLE_EXIT, 31, 380, 200, 9);
+    look();
+    run(100);
+    assert(!strcmp(item(HUD(ATTACK))->label, "Enter") && cur_x == 380 && cur_y == 190 && !cur_buttons);
+    press(HUD(ATTACK), 1);
+    run(200);
+    assert(cur_buttons == LB && target_is(D2R_GAME_TARGET_UNIT, D2R_GAME_UNIT_TILE, 31));
+    lift(1);
+    run(300);
+    assert(!cur_buttons);
+    /* A controller's East, and its South. */
+    pad(PAD(EAST), 1);
+    run(200);
+    assert(cur_buttons == LB && target_is(D2R_GAME_TARGET_UNIT, D2R_GAME_UNIT_TILE, 31));
+    pad(PAD(EAST), 0);
+    run(300);
+    pad(PAD(SOUTH), 1);
+    run(200);
+    assert(cur_buttons == LB && target_is(D2R_GAME_TARGET_UNIT, D2R_GAME_UNIT_TILE, 31));
+    pad(PAD(SOUTH), 0);
+    run(300);
+    finger(1, 1, 400, 300); /* the keys again */
+    lift(1);
+    run(100);
+    /* Too far to be meant, it is not offered. */
+    cave->dist = 20;
+    look();
+    run(100);
+    assert(!strcmp(item(HUD(ATTACK))->label, "Attack"));
+    /* A chest nearer by comes first; with a monster in sight the main button fights. */
+    cave->dist = 9;
+    unit(D2R_GAME_UNIT_OBJECT, D2R_GAME_ROLE_OBJECT, 17, 300, 220, 4);
+    look();
+    run(100);
+    assert(!strcmp(item(HUD(ATTACK))->label, "Use") && cur_x == 300 && cur_y == 210);
+    unit(D2R_GAME_UNIT_MONSTER, D2R_GAME_ROLE_ENEMY, 77, 420, 260, 12);
+    look();
+    run(100);
+    assert(!strcmp(item(HUD(ATTACK))->label, "Attack"));
+    /* And there the cursor rests on that monster, so the game names it before the press. */
+    assert(cur_x == 420 && cur_y == 230 && !cur_buttons && by_cursor());
 }
 
 /* ---- where the controls are --------------------------------------------------- */
@@ -2838,6 +3256,38 @@ static void scripted_tries(const char *dir) {
     assert(scripted_host.keys_down == 1 && scripted_host.keys_up == 1);
     d2r_apple_script_close(script);
     remove(path);
+
+    /* A walk ends long after its line was read. One begun with `maybe` that
+     * never arrives is forgiven then too; one begun without is not. */
+    for (int plain = 0; plain < 2; ++plain) {
+        f = fopen(path, "wb");
+        assert(f);
+        fprintf(f, "%sgo 900 900 200\n"
+                   "key 0x20 tap\n"
+                   "wait 100\n"
+                   "stop-if-failed\n"
+                   "key 0x20 tap\n"
+                   "quit\n", plain ? "" : "maybe ");
+        fclose(f);
+        phone();
+        script = d2r_apple_script_open(path, &play, &host);
+        assert(script);
+        memset(&scripted_host, 0, sizeof scripted_host);
+        world();
+        look();
+        alive = 1;
+        for (int step = 0; step < 200 && alive; ++step) {
+            now_ms += 10;
+            if (now_ms % 40 == 0) look();
+            alive = d2r_apple_script_tick(script, now_ms);
+            d2r_apple_play_tick(&play, now_ms);
+        }
+        assert(!alive && !cur_buttons);
+        if (plain) assert(d2r_apple_script_failed(script) && !scripted_host.quit && scripted_host.keys_down == 1);
+        else assert(!d2r_apple_script_failed(script) && scripted_host.quit && scripted_host.keys_down == 2);
+        d2r_apple_script_close(script);
+        remove(path);
+    }
 }
 /* `walk` steers the touch stick towards a tile of the world and lets go there. */
 static void scripted_walk(const char *dir) {
@@ -3418,6 +3868,7 @@ int main(int argc, char **argv) {
     text_entry();
     changes();
     controller();
+    controller_alone();
     unsigned long reached = hud_geometry();
     over_the_picture();
     on_the_picture();

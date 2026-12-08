@@ -117,7 +117,12 @@ enum { D2R_GAME_BELT_EMPTY = 0, D2R_GAME_BELT_LIFE, D2R_GAME_BELT_MANA,
 
 /* Unit flags the roles rest on. The game sets SELECTABLE on what the cursor
  * can pick (townspeople, live monsters, loot on the ground, the stash) and
- * clears it at death; ATTACKABLE is on monsters and not on townspeople. */
+ * clears it at death; ATTACKABLE is on monsters and not on townspeople.
+ * That is the client's copy of a unit, the one this reads and the one that
+ * was measured. The server's copy is another matter: there a corpse that can
+ * still be used keeps the bit (d2-recon's notes on the monsters' AI, see
+ * docs/RELATED_PROJECTS.md), so the bit by itself is never taken for
+ * "alive": death is the mode and DEAD. */
 #define D2R_GAME_FLAG_SELECTABLE 0x00000002u
 #define D2R_GAME_FLAG_ATTACKABLE 0x00000004u
 #define D2R_GAME_FLAG_DEAD       0x00010000u

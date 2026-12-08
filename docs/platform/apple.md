@@ -180,6 +180,17 @@ under Options have no line, and sends Esc a tenth of a second later. The
 cursor stays there while the menu is up, and for half a second after an Esc
 it does not go back to rest on anybody.
 
+The way out of an area is at hand like a chest is. The game keeps stairs
+and cave mouths as units of their own; within 14 tiles of one, with nobody
+to fight and nobody nearer to talk to, the main button says **Enter**, the
+cursor rests on it and the game writes where it leads ("To The Den of
+Evil"). Coming through a doorway the hero stands in it, so that doorway is
+not offered until he has gone four tiles from where he came in. The first
+version offered it at once, and a press still held as he arrived took him
+straight back: one lab run passed a cave's doorway five times where it
+meant to go in once and come out once. A finger on the doorway itself is
+still a click on it.
+
 The keys do not depend on what lies under the cursor. Each press of the main
 button, a skill key, the pick-up key or a controller's buttons names its
 target to the game (`d2r_game_target_install` answers the game's "what is
@@ -202,7 +213,7 @@ either.
 | control | what the game gets |
 | --- | --- |
 | stick | the left button held on the ground that way from the hero. The push is measured from where the thumb comes down, anywhere in the left part of the screen; the ring stays where it rests and a knob in it shows the direction. A tap in its part of the screen is a click there |
-| main button | the left button held on the nearest enemy on screen, the stick choosing among several. With nobody to fight it talks to or opens what stands next to the hero and is captioned so; with nothing there either, an attack on the spot (Shift) |
+| main button | the left button held on the nearest enemy on screen, the stick choosing among several. With nobody to fight it talks to or opens what stands next to the hero, or takes the way out of the area that is at hand (stairs, a cave's mouth), and is captioned so: **Talk**, **Use**, **Enter**; with nothing there either, an attack on the spot (Shift) |
 | **F1**–**F4** (**5–8** turns them into F5–F8) | that skill's hotkey, then the right button held on that enemy; drag off the key to aim by hand |
 | pick-up | the left button on the nearest piece of loot, and on the next for as long as it is held. Loot labels (Alt) show by themselves while loot lies near. The key stays a second after the last piece is gone, dim and without effect, so the tap that follows does not land on the ground |
 | belt **1**–**4** | the belt keys, tinted by what each would drink. A tap on a slot of the game's own belt does the same, and one on the life or mana globe drinks the first potion of that kind |
@@ -211,13 +222,49 @@ either.
 | a finger on the image, in the world | a click there; one that lands beside something small (a chest, a townsperson, loot) is given to it |
 | a finger on the image, in a panel | moves the cursor, so the game shows what is under it. A tap clicks, except on an item, where it only reads: tap it again to lift it, drag to move it, press long to use it (right click). An item that was just put down is under the cursor already, and the next tap lifts it |
 
-A controller (SDL names; South is A on an Xbox pad) in the world: the left
-stick walks and the right stick moves the cursor; South is the main button,
-East acts on what is at hand, West, North, R1, R2 and L1 are F1 to F5, L2
-holds Shift, the D-pad is the belt, Start is Esc, Back the map, R3 the
-inventory and L3 latches the loot labels. On other screens the sticks move
-the cursor, South and West are the two mouse buttons, East is Esc, and lists
-take Up, Down and South.
+A controller's buttons are named by where they are (SDL's names: South is
+the lower face button, A on an Xbox pad and the cross on a PlayStation one).
+In the world the left stick walks and the right stick moves the cursor.
+South is the main button; with nobody within ten tiles to fight it acts on
+what is at hand instead (picks up, talks, opens, enters), and East does that
+whoever is near. West, North, R1, R2 and L1 are F1 to F5, L2 holds Shift,
+the D-pad is the belt, Start is Esc, R3 the inventory and L3 latches the
+loot labels. On other screens the sticks move the cursor, South and West are
+the two mouse buttons, East is Esc, North latches Shift, and lists take Up,
+Down and South. In the skill list the five cast buttons are their F keys, as
+they are under a thumb: each binds the skill the cursor is on.
+
+Back is two things. Pressed and let go in the world, it is the map. Held, it
+is a second set of buttons, which reach what **More** holds for a thumb:
+
+| with Back held | |
+| --- | --- |
+| North, West, East, South | the character sheet, the skill tree, the quest log, the inventory |
+| L1, R1 | the other weapons; run or walk |
+| L2 | the on-screen keyboard |
+| R2 | the skill list (in the world) |
+
+While Back is held the screen shows those keys laid out as the controller
+is: the face buttons as a diamond at the right, the shoulder keys in the
+upper corners with the triggers above the bumpers. The sheet goes by place
+and not by letter, so it reads the same whatever a maker prints on the
+buttons. It shows only what would do something: with a panel open the same
+buttons change panels and R2 is left out; on a list, or in the skill list,
+only L2 is there.
+
+The thumbs' keys step aside for a controller: a stick pushed half way, or
+any button, takes them off the picture. The first touch after that brings
+them back and presses nothing. While they are away a faint round prompt at
+South's place in that diamond says what South would do with what is at hand
+(**Pick up**, **Talk**, **Use**, **Enter**); when South would fight there is
+none. The sheet and the prompt stay above the game's New Stats, New Skill and
+Help buttons and what the game writes over them.
+
+A trigger counts as pressed past a good third of its travel and as let go
+under a fifth, so a finger resting on one is one press.
+
+There is one layout. Nothing can be remapped, the sticks cannot be swapped,
+and no physical controller has been connected yet (see Not verified).
 
 The controls give a light haptic tap, carry VoiceOver labels and release
 everything when the app goes to the background.
@@ -242,9 +289,9 @@ A script (`apple_script.c`) is one command a line:
 | `walk X Y [MS]`, `walk KIND DX DY [MS]` | walks the hero with the touch stick to within two or three tiles of a tile of the world, or of that many tiles from the nearest unit of a kind |
 | `pad NAME down\|up\|tap` | a controller button by its SDL name (`south`, `east`, `l1`, `start`, ...) |
 | `point KIND [MS]` | steers the cursor with the right stick onto the nearest `npc`, `enemy`, `item` or `object` |
-| `go X Y [MS]`, `go KIND DX DY [MS]` | walks the hero with the left stick to a tile of the world, or to that many tiles from the nearest unit of a kind |
+| `go X Y [MS]`, `go KIND DX DY [MS]` | the same with a controller's left stick |
 | `until WHAT ... [MS]` | waits for the game: `mode`, `ctx`, `looks`, `carry`, `reads 0\|1`, `enemies`, `near`, `level`, `ui N 0\|1`, `items N`, `hover TYPE\|none`, `herox`/`heroy`, `outx`/`outy`, `stands KIND X Y`; and `window W H`, for a script written for one way of holding a device |
-| `try WHAT ... [MS]`, `maybe COMMAND ...` | the same waits, and any command, whose failing is no failure of the run: "walk this way until somebody is near, six seconds at most", "press pick-up if there is loot" |
+| `try WHAT ... [MS]`, `maybe COMMAND ...` | the same waits, and any command, whose failing is no failure of the run: "walk this way until somebody is near, six seconds at most", "press pick-up if there is loot". A walk or a steering begun with `maybe` is forgiven when it ends without arriving as well |
 | `units`, `hud`, `log [TEXT]` | print the units around the hero, every control as placed, one line of state |
 | `key VK down\|up\|tap`, `shot PATH`, `wait MS`, `stop-if-failed`, `quit` | a keyboard key, a picture (PPM), a pause, the end |
 
@@ -490,8 +537,39 @@ SDL against the real game on Linux: the front end with the right stick and
 South, Start into the world, Back for the map, R3 and the right stick in the
 inventory, the pause menu with the D-pad, the left stick out of the camp, and
 in the Blood Moor eight rounds of South on the nearest monster with South and
-East picking up what dropped, L2, L3, the cast buttons and the D-pad belt. No
-physical controller has been connected to anything.
+East picking up what dropped, L2, L3, the cast buttons and the D-pad belt.
+
+The second set of buttons and the way into a cave were run the same way on
+2026-12-08 (`scripts/lab_cave_tour.script`, window 951 × 669). With Back
+held, North, West, East and South opened the character sheet, the skill
+tree, the quest log and the inventory, each read back from the game's own
+record of what is open; R1 and L1 were pressed with it; R2 opened the skill
+list and East closed it; Back alone switched the map on and off. The left
+stick then walked the lab's hero out of the camp and across the Blood Moor,
+South fighting on the way. At the cave's mouth the layer reported the way in
+as at hand, the game's cursor was on it and the game wrote "To The Den of
+Evil"; East went in. Inside, the stairs were not offered where he arrived
+and were offered ten tiles on; South went out. A tap brought the thumbs'
+keys back, the main button read **Enter** a few steps from the mouth, and a
+press of it went in again. That is one hero, one cave and one seed. The
+route is by that hero's map, a fight can pull him off it and a monster at
+the mouth makes a press fight instead, so a run can fail honestly: of three
+runs of earlier versions of the route two reached the cave and went in, and
+the one run of this version did all of it.
+
+Not seen in any of this: a cast button binding a skill in the skill list
+(the list was opened and closed, nothing bound); the other weapons and the
+run switch having their effect (the keys were sent; nothing was read back);
+the on-screen keyboard from L2 in a game; a town portal or a waypoint taken
+with South; stairs inside a building; the hero's corpse, which the layer
+does not offer at all. The sheet and the prompt have been seen only as the
+lab draws them, which is lettering in a frame: the phone draws round keys
+with a picture and a caption, and that drawing of them has not been looked
+at on a device. Two thresholds for a trigger have been tried only with made
+events. No physical controller has been connected to anything.
+
+[PLAYTEST.md](PLAYTEST.md) lists what a person with the phone, and one with
+a controller, would try first to settle these.
 
 Not verified at all: the macOS app beyond building it (never launched, so
 its window, its import flow and the game in it are unseen); the Import picker

@@ -36,6 +36,7 @@ typedef struct d2r_apple_sdl_input {
     Uint64 last_tick;
     d2r_apple_sdl_route route;
     uint32_t route_buttons;      /* bit n: the route holds d2r_apple_sdl_button n down */
+    uint8_t triggers;            /* bit 0: the left trigger counts as down; bit 1: the right */
 } d2r_apple_sdl_input;
 /* Main-thread only. SDL's Apple gamepad driver uses GameController. */
 int d2r_apple_sdl_input_init(d2r_apple_sdl_input *input, d2r_apple_controls *controls,

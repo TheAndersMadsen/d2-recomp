@@ -277,6 +277,12 @@ typedef struct d2r_apple_play {
     } out;
     /* controller */
     uint8_t pad[D2R_APPLE_PAD_COUNT];
+    uint16_t seen_level;             /* the area the hero was last seen in, and where he came into it: */
+    uint8_t just_came;               /* until he has left that spot, its doorway is not offered */
+    int32_t came_x, came_y;
+    uint8_t by_pad;                  /* a controller was used last: the touch controls step aside */
+    uint8_t pad_more;                /* its Back is held: the buttons reach what the More list holds */
+    uint8_t pad_chord;               /* and one of them has been pressed since */
     uint8_t pad_click;               /* bit 0 left, bit 1 right: a mouse button the
                                         controller holds on the screen that is up */
     uint64_t aim_at;                 /* last time the right stick moved the cursor */
