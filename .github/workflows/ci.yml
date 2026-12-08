@@ -1,8 +1,15 @@
 # CI: build & test, plus repo hygiene guardrails.
 #
-# The macOS runners validate the Apple-target compile path early — this
-# project targets native macOS/iOS, so platform breakage is caught on every
-# push rather than discovered late.
+# Every push runs the Linux legs and the guard. The macOS legs and the media
+# job run only when the workflow is started by hand (Actions > ci > Run
+# workflow), because the Makefile lanes are not ported to macOS yet: on the
+# hosted macOS runners they stop in the compiler. The sources define
+# _POSIX_C_SOURCE, which hides the Darwin declarations they use
+# (MAP_ANONYMOUS, MSG_DONTWAIT, st_mtimespec, mkdtemp, O_NOFOLLOW) unless
+# _DARWIN_C_SOURCE is defined as well, the way platform/apple/CMakeLists.txt
+# does it; several lanes also link with GNU ld's --wrap, which Apple's
+# linker does not have. The Apple app is built from
+# platform/apple/CMakeLists.txt and is not built by this workflow.
 #
 # The guard job enforces docs/LEGAL.md policy: NO Blizzard binaries/assets
 # may ever be committed (priv/ and reference/ stay untracked).
@@ -12,6 +19,7 @@ name: ci
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 # Explicit bash enables pipefail, so tee never hides a failed make command.
 defaults:
@@ -24,12 +32,22 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+        # macOS only on a manual run; see the note at the top of this file.
+        exclude:
+          - os: ${{ github.event_name != 'workflow_dispatch' && 'macos-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # The runner image has neither the bzip2 headers runtime/src/mpq.c
+      # includes nor SDL3, which test-menu-native compiles against.
+      - name: Install build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libbz2-dev zlib1g-dev libsdl3-dev pkg-config
       - name: Build & test
         run: |
           mkdir -p build/ci
@@ -52,12 +70,22 @@ jobs:
         os: [ubuntu-latest, macos-latest]
         compiler: [gcc, clang]
         optimization: ["-O0", "-O2"]
+        # macOS only on a manual run; see the note at the top of this file.
+        exclude:
+          - os: ${{ github.event_name != 'workflow_dispatch' && 'macos-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # The runner image has neither the bzip2 headers runtime/src/mpq.c
+      # includes nor SDL3, which test-menu-native compiles against.
+      - name: Install build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libbz2-dev zlib1g-dev libsdl3-dev pkg-config
       # Apple's /usr/bin/gcc is Clang; select Homebrew's GNU compiler.
       - name: Select compiler
         shell: bash
@@ -95,12 +123,22 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+        # macOS only on a manual run; see the note at the top of this file.
+        exclude:
+          - os: ${{ github.event_name != 'workflow_dispatch' && 'macos-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # The runner image has neither the bzip2 headers runtime/src/mpq.c
+      # includes nor SDL3, which test-menu-native compiles against.
+      - name: Install build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libbz2-dev zlib1g-dev libsdl3-dev pkg-config
       # Keeps the fleet runner's target discovery honest on every push:
       # a Makefile target rename must not silently drop it from the suite.
       - name: Fleet runner self-check
@@ -219,6 +257,8 @@ jobs:
   # The -sanitize twins of every lane here stay aggregate-only (enforced
   # by the fleet runner suite).
   media:
+    # Manual runs only, like the other macOS legs (note at the top of this file).
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4

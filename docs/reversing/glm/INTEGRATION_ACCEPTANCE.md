@@ -326,7 +326,14 @@ comparisons. It does **not** request the actual-instruction Unicorn oracle.
 The driver admits only logical argv `tools/recomp/test_shift_flags.py` and
 executes exactly `[sys.executable, "-I", "-B", "tools/recomp/test_shift_flags.py"]`.
 The reviewed script SHA256 is
-`d0c795de08d5bae40ab4d9b3e4d2358e5606badc959d5ce5fc258b3b425a0507`.
+`5154093ec51b1b2b8dec5c0d775b1d9b5985cbf76937c0ef01a9cc58c6592472`
+(re-pinned 2026-12-08; until then
+`d0c795de08d5bae40ab4d9b3e4d2358e5606badc959d5ce5fc258b3b425a0507`, the script
+as it stood before commit `27c8a6d1`. That commit changed eleven lines of
+fixture expectations for the shift-flag fixes: `expect_correction` and the
+`shr_of_snapshots` counts. The pin was not moved with it, so this gate failed
+from then until the re-pin. The argument parser, `main` and both import sites
+are as reviewed).
 That digest binds argparse's `store_true` default, `parse_args`, and main entry.
 AST checks additionally require the two original imports inside `unicorn_check`
 and its sole reference in `unicorn_check(fixtures, cases) if args.unicorn else None`.

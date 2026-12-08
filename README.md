@@ -158,6 +158,7 @@ started on. 1.14d is the target, and everything dated December refers to it.
 
 - The newest control changes on a phone. They are checked on Linux and not yet installed.
 - The macOS app beyond building it. It has never been launched.
+- The Makefile build and its tests on macOS. On GitHub's macOS runners they do not compile yet.
 - iPad. The app is universal, but the repository records no run on one.
 - A physical game controller. Only a scripted one has played.
 - The in-app import picker, and the skill fly-out and **Bind** in play.
@@ -273,6 +274,11 @@ Build output goes under `build/`. Give each round of work its own directory ther
 (`BUILD_DIR=build/<round-name>` for `make`) and read [AGENTS.md](AGENTS.md) before building on a
 shared machine. A few older tests also expect generated fixtures; [docs/BUILD.md](docs/BUILD.md)
 lists them.
+
+On GitHub, every push runs the Linux lanes of [the workflow](.github/workflows/ci.yml) and the
+repository guard. Its macOS lanes are started by hand, because the Makefile build is not ported to
+macOS: it does not compile there yet. The Apple app is built with CMake and is not part of that
+workflow.
 
 The Apple app, from a Linux lift to a simulator or a phone:
 

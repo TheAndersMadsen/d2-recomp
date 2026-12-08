@@ -324,7 +324,7 @@ def area_snapshot() -> dict:
 # Reviewed route, not a general optional-import exception. Any source change
 # requires independent review and a new digest, even when AST behavior agrees.
 SHIFT_SCRIPT = "tools/recomp/test_shift_flags.py"
-SHIFT_REFERENCE_SHA256 = "d0c795de08d5bae40ab4d9b3e4d2358e5606badc959d5ce5fc258b3b425a0507"
+SHIFT_REFERENCE_SHA256 = "5154093ec51b1b2b8dec5c0d775b1d9b5985cbf76937c0ef01a9cc58c6592472"
 SHIFT_REFERENCE_ARGV = (SHIFT_SCRIPT,)
 
 

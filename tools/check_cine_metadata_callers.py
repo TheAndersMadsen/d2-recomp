@@ -90,6 +90,7 @@ CENSUS = {
     "tests/astra_wave39/cine_surface_provider_bridge_test.c": ("stub", True),
     "tests/astra_wave40/cine_graphics_lock_test.c": ("stub", True),
     "tests/astra_wave42/cine_full_chain_test.c": ("stub", True),
+    "tests/astra_wave50/cine_install_test.c": ("stub", True),
     "tools/check_cine_metadata_callers.py": ("checker", True),
     "tests/astra_wave32/test_cine_metadata_callers.py": ("test", True),
 }

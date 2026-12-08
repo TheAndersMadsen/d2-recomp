@@ -656,7 +656,7 @@ static void test_files(void) {
     /* make a fresh sandbox root per run */
     const char *tmp = getenv("TMPDIR");
     snprintf(g_sandbox, sizeof g_sandbox, "%s/d2shim-XXXXXX",
-             tmp && *tmp ? tmp : "/tmp/opencode");
+             tmp && *tmp ? tmp : "/tmp");
     CHECK(mkdtemp(g_sandbox) != NULL);
     d2r_file_set_root(g_sandbox);
     /* pre-existing lower-case directory tree for case folding checks */
@@ -2049,7 +2049,7 @@ static void test_find(void) {
     char root[256];
     const char *tmp = getenv("TMPDIR");
     snprintf(root, sizeof root, "%s/d2rfindXXXXXX",
-             tmp && *tmp ? tmp : "/tmp/opencode");
+             tmp && *tmp ? tmp : "/tmp");
     if (!mkdtemp(root)) {
         fprintf(stderr, "FAIL: mkdtemp\n");
         failures++;
