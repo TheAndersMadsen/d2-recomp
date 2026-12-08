@@ -10,7 +10,8 @@ or an older revision must FAIL the checks that target its bug).
 Part 1 (always runs, no Blizzard bytes): synthetic DC6/palette assets are
 packed into tiny archives by tools/mpq.py's writer and into a directory tree.
 The viewer is built strictly (-Werror -pedantic) and under ASan/UBSan with
-leak checking, then driven headless (SDL_VIDEO_DRIVER=offscreen, software renderer):
+leak checking, then driven headless (SDL_VIDEO_DRIVER=offscreen, software
+renderer, unaccelerated window framebuffer):
   * directory source and archive source must give identical, independently
     recomputed pixels (palette, tile sheet, DC6 anchor/offset, clipping,
     transparency, animation frame selection);
@@ -228,11 +229,15 @@ def first_diff(a, b):
 
 # -------------------------------------------------------------------- run
 def run(cmd, env=None, expect=0, timeout=120):
-    # The pixels are compared with a Python composition, so the renderer is
-    # pinned to SDL's software one. Left to itself SDL takes a GPU backend when
-    # the machine offers one; on GitHub's x86-64 Ubuntu runner that is Mesa's
-    # OpenGL, and the leak check then reports 240 bytes from that stack.
+    # The pixels are compared with a Python composition, so the machine's GPU
+    # stack is kept out of the path: SDL's software renderer, and a window
+    # surface presented without SDL's accelerated framebuffer. With that
+    # acceleration left on, the viewer loads Mesa and LLVM on GitHub's x86-64
+    # Ubuntu runner even under the software renderer, and the leak check
+    # reports 240 bytes from them. Measured there on 2026-12-08: 23 failed
+    # checks with it, none without.
     e = dict(os.environ, SDL_VIDEO_DRIVER="offscreen", SDL_RENDER_DRIVER="software",
+             SDL_FRAMEBUFFER_ACCELERATION="0",
              ASAN_OPTIONS="detect_leaks=1:halt_on_error=1",
              UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1")
     if env:
