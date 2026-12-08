@@ -56,6 +56,11 @@ const d2r_trust_env_entry *d2r_trust_env_entries(uint32_t *count);
 void d2r_trust_env_set_store(const d2r_trust_store *store);
 void d2r_trust_env_set_clock(time_t fixed_now);
 
+/* Optional hook used by GetModuleFileNameW to resolve HMODULE handles (such
+ * as loaded translated modules) to their guest path. Pass NULL to clear. */
+typedef int (*d2r_trust_module_path_fn)(uint32_t handle, char *out, size_t cap);
+void d2r_trust_env_set_module_path_fn(d2r_trust_module_path_fn fn);
+
 /* Release all open CRYPT32 / CryptoAPI handles and reset host overrides. */
 void d2r_trust_env_reset(void);
 

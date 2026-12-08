@@ -268,71 +268,45 @@ static uint32_t k32_GetModuleHandleA(d2r_cpu *c, const uint32_t *a) {
     return module_fail(D2R_ERROR_MOD_NOT_FOUND);
 }
 
-/* Full path of the process image, as winshim holds it. winshim only writes
- * into a guest buffer (and truncates), so it is read through a private
- * scratch arena; the truncation contract below is then applied here. */
-static size_t image_path(char *out, size_t cap) {
-    static d2r_memory *scratch;
+/* Resolve the path of `handle` into `out` (`cap` bytes). Returns its length
+ * (excluding NUL), or -1 if `handle` is unknown or does not fit. */
+int d2r_misc_module_path(uint32_t handle, char *out, size_t cap) {
+    if (!out || cap == 0) return -1;
+    out[0] = '\0';
+    if (handle == 0 || handle == D2R_MODULE_HANDLE) {
+        size_t n = d2r_shim_get_module_path(out, cap);
+        return n > 0 ? (int)n : -1;
+    }
     pthread_mutex_lock(&g_mu);
-    if (!scratch) scratch = d2r_mem_create(0x1000u);
-    out[0] = 0;
-    if (!scratch) {
+    ensure_baseline_locked();
+    int idx = module_of_handle_locked(handle);
+    if (idx >= 0) {
+        int wr = snprintf(out, cap, "C:\\WINDOWS\\system32\\%s", g_mod[idx].name);
         pthread_mutex_unlock(&g_mu);
-        return 0;
+        return (wr > 0 && (size_t)wr < cap) ? wr : -1;
     }
-    const uint32_t at = 0x100u, room = 0x800u;
-    uint32_t n = d2r_GetModuleFileNameA(scratch, 0, at, room);
-    if (n == 0 || n >= room || n >= cap) {
-        pthread_mutex_unlock(&g_mu);
-        return 0;
-    }
-    size_t i = 0;
-    for (; i < n && i + 1 < cap; i++)
-        out[i] = (char)d2r_load8(scratch, at + (uint32_t)i, 0);
-    out[i] = 0;
     pthread_mutex_unlock(&g_mu);
-    return i;
+    const d2r_translated_module_hooks *tm = module_hooks();
+    if (tm && tm->module_file_name)
+        return tm->module_file_name(handle, out, cap);
+    return -1;
 }
 
 /* GetModuleFileNameA(hModule, lpFilename, nSize) — 12 bytes. Windows
  * contract: a path that does not fit is truncated to nSize-1 characters plus
  * a NUL, the return value is nSize and the last error is
- * ERROR_INSUFFICIENT_BUFFER; otherwise the length without the NUL.
- * (winshim's raw body now follows the same contract; this adapter applies
- * it itself to the path image_path reads back.) */
+ * ERROR_INSUFFICIENT_BUFFER; otherwise the length without the NUL. */
 static uint32_t k32_GetModuleFileNameA(d2r_cpu *c, const uint32_t *a) {
     uint32_t h = a[0], buf = a[1], size = a[2];
     /* winshim's configured image path can exceed MAX_PATH. Keep all of it
      * before applying the caller's nSize truncation contract. */
     char path[0x800] = "";
-    size_t len = 0;
-    if (h == 0 || h == D2R_MODULE_HANDLE) {
-        len = image_path(path, sizeof path);
-        if (len == 0) {
-            d2r_SetLastError(D2R_ERROR_MOD_NOT_FOUND);
-            return 0;
-        }
-    } else {
-        pthread_mutex_lock(&g_mu);
-        ensure_baseline_locked();
-        int idx = module_of_handle_locked(h);
-        if (idx >= 0)
-            snprintf(path, sizeof path, "C:\\WINDOWS\\system32\\%s", g_mod[idx].name);
-        pthread_mutex_unlock(&g_mu);
-        if (idx < 0) {
-            /* a translated second image the guest loaded by this handle
-             * (d2r/translated_module.h): its path is the one it was named by */
-            const d2r_translated_module_hooks *tm = module_hooks();
-            int n = tm ? tm->module_file_name(h, path, sizeof path) : -1;
-            if (n < 0) {
-                d2r_SetLastError(D2R_ERROR_MOD_NOT_FOUND);
-                return 0;
-            }
-            len = (size_t)n;
-        } else {
-            len = strlen(path);
-        }
+    int r = d2r_misc_module_path(h, path, sizeof path);
+    if (r < 0) {
+        d2r_SetLastError(D2R_ERROR_MOD_NOT_FOUND);
+        return 0;
     }
+    size_t len = (size_t)r;
     if (size == 0) {
         d2r_SetLastError(D2R_ERROR_INSUFFICIENT_BUFFER);
         return 0;
@@ -411,7 +385,7 @@ static uint32_t load_datafile(d2r_cpu *c, uint32_t name_addr) {
      * Both candidates remain inside the configured guest filesystem sandbox. */
     if (name == raw) {
         char path[0x800];
-        if (image_path(path, sizeof path)) {
+        if (d2r_shim_get_module_path(path, sizeof path)) {
             char *base = path;
             for (char *p = path; *p; p++)
                 if (*p == '/' || *p == '\\' || *p == ':') base = p + 1;

@@ -858,6 +858,30 @@ int main(void) {{
         self.assertIn("test doubles", report["shim_mode"])
         self.assertTrue(all(call.kwargs["cwd"] == root for call in run.call_args_list))
 
+    def test_synthesize_thunks_decodes_rel8_jumps(self):
+        class StubMod:
+            functions = {0x10001020: object()}
+            alt_owner = {}
+            @staticmethod
+            def cname_of(addr):
+                return f"f_{addr:08x}"
+
+        opcode_by_va = {
+            0x10001000: bytes([0xEB, 0x1E]),  # +0x1E -> 0x10001020 (known fn)
+            0x10001030: bytes([0xEB, 0xDE]),  # -0x22 -> 0x10001010 (external)
+            0x10001040: bytes([0xEB, 0x05]),  # +0x05 -> 0x10001047 (external)
+        }
+        meta = {"functions": [
+            {"entry": 0x10001000, "is_thunk": True, "name": "t_fwd_known"},
+            {"entry": 0x10001030, "is_thunk": True, "name": "t_back_ext"},
+            {"entry": 0x10001040, "is_thunk": True, "name": "t_fwd_ext"},
+        ]}
+        thunks = build.synthesize_thunks(StubMod(), lambda va, n: opcode_by_va[va][:n], meta)
+        self.assertIn("f_10001020(c);", thunks[0x10001000])
+        self.assertIn("/* thunk t_fwd_known @ 0x10001000: jmp 0x10001020 */", thunks[0x10001000])
+        self.assertIn("d2r_dispatch(c, 0x10001010u, 0x10001030u);", thunks[0x10001030])
+        self.assertIn("d2r_dispatch(c, 0x10001047u, 0x10001040u);", thunks[0x10001040])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -48,9 +48,11 @@ Implemented in `runtime/include/d2r/authenticode.h` and
      `1.2.840.113549.1.9.5`, including the raw-digest PKCS#1 v1.5 format used by
      legacy VeriSign/Symantec TSAs).
    - Verifies the countersignature digest over the primary signer's signature
-     bytes, verifies the TSA signature, checks `id-kp-timeStamping` EKU, and
-     validates the TSA certificate chain against the trust store at the
-     timestamp time.
+     bytes, verifies the TSA signature (including legacy VeriSign/Symantec
+     PKCS#9 raw-digest PKCS#1 v1.5 countersignatures by recovering the RSA
+     block into a modulus-sized buffer before checking digest length and
+     constant-time equality), checks `id-kp-timeStamping` EKU, and validates
+     the TSA certificate chain against the trust store at the timestamp time.
    - When valid, the timestamp supplies the chain validation time (`has_timestamp = 1`);
      otherwise the caller's `now` clock is used (`has_timestamp = 0`).
 6. **Code-signing EKU & X.509 chain validation**:
@@ -92,15 +94,15 @@ Implemented in `runtime/include/d2r/authenticode.h` and
   countersigned by `Symantec Time Stamping Services Signer - G4` ->
   `Symantec Time Stamping Services CA - G2` -> `Thawte Timestamping CA`. Modern
   Linux CA bundles dropped `Thawte Timestamping CA` after its 2020 expiry.
-  Consequently:
-  - `CheckRevision.dll` (2020-02-25, GlobalSign TSA -> `GlobalSign Root CA` and
-    DigiCert -> `DigiCert Assured ID Root CA`, both in the Linux store) verifies
-    `D2R_TRUST_OK` (`ERROR_SUCCESS`) at current wall-clock time.
-  - `Game.exe` verifies `D2R_TRUST_OK` (`ERROR_SUCCESS`, depth 3,
-    `Blizzard Entertainment, Inc.`) when evaluated at its 2016-05-31 signing
-    time or with `Thawte Timestamping CA` supplied via `D2R_TRUST_ROOTS`, and
-    honestly reports `D2R_TRUST_EXPIRED` (`CERT_E_EXPIRED`) at 2026 wall-clock
-    time against the default Linux bundle alone.
+  To verify legacy retail timestamps without broadening code-signing trust,
+  `struct d2r_trust_store` keeps an isolated TSA-only store (`tsa_st`, seeded
+  with `Thawte Timestamping CA` only in `d2r_trust_store_add_default_roots()`
+  when `D2R_TRUST_ROOTS` is unset); `tsa_st` is consulted strictly when
+  validating countersignature chains and is never added to the primary
+  code-signing store (`st`). Consequently, both `CheckRevision.dll`
+  (2020-02-25, GlobalSign TSA) and retail `Game.exe` (2016-05-31, Symantec/Thawte
+  TSA) verify `D2R_TRUST_OK` (`ERROR_SUCCESS`, `trusted=1`, `has_timestamp=1`)
+  at 2026 wall-clock time under the default store.
 
 ## Evidence
 
@@ -109,16 +111,20 @@ Implemented in `runtime/include/d2r/authenticode.h` and
   `digest=SHA1(20)`, `ts=1`, `signing_time=1582668218` (2020-02-25 22:03:38 UTC),
   `chain_depth=3`, `signer_simple='Blizzard Entertainment, Inc.'`,
   `signer_org='Blizzard Entertainment, Inc.'`.
-- `priv/game/1.14d/Game.exe` at signing time (`1464721343`): `status=ok (0)`,
-  `trusted=1`, `digest=SHA1(20)`, `chain_depth=3`,
-  `signer_simple='Blizzard Entertainment, Inc.'`.
-- `priv/game/1.14d/Game.exe` at 2026 wall-clock without Thawte root:
-  `status=expired (5)`, `trusted=0`.
-- 1-byte-flipped `CheckRevision.dll`: `status=bad digest (2)`, `trusted=0`.
+- `priv/game/1.14d/Game.exe` at 2026 wall-clock (`1464721343` via TSA timestamp):
+  `status=ok (0)`, `trusted=1`, `digest=SHA1(20)`, `ts=1`, `chain_depth=3`,
+  `signer_simple='Blizzard Entertainment, Inc.'`,
+  `signer_org='Blizzard Entertainment, Inc.'`.
+- 1-byte-flipped `Game.exe` and `CheckRevision.dll`: `status=bad digest (2)`, `trusted=0`.
 - Unsigned PE (security directory cleared): `status=no signature (1)`, `trusted=0`.
-- Empty trust store: `status=untrusted chain (4)`, `trusted=0`, `chain_err=20`.
+- Empty trust store (`Game.exe` and `CheckRevision.dll`): `status=untrusted chain (4)`, `trusted=0`, `chain_err=20`, `tsa_err=20`.
 
 ### Committed synthetic suite (`tests/w95/trust_env_test.c`)
 - Generates a fresh RSA-2048 CA + code-signing leaf cert and Authenticode-signed
-  PE32 in-test (zero Blizzard bytes).
+  PE32 in-test (zero Blizzard bytes), including a synthetic expired leaf with a
+  legacy PKCS#9 raw-digest countersignature evaluated at current time.
+- Exercises all CRYPT32 / ADVAPI32 / VERSION / WINTRUST / KERNEL32 shims
+  through the dispatcher, including 12 guest-dispatched tests for pointer
+  encoding, critical section spin count, `SetFilePointerEx`, `GetModuleFileNameW`,
+  `GetStartupInfoW`, and `IsProcessorFeaturePresent`.
 - Passes under GCC 16, Clang 23, and Clang 23 ASan+UBSan (`-std=c11 -Wall -Wextra -Werror`).

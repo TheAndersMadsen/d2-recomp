@@ -375,17 +375,10 @@ def synthesize_thunks(module, reader, meta_doc) -> dict[int, str]:
             body = (f"    d2r_dispatch(c, (uint32_t)d2r_load(c->mem, "
                     f"{slot:#010x}u, 4u, {e:#010x}u), {e:#010x}u);")
             kind = f"jmp [{slot:#x}]"
-        elif len(b) >= 5 and b[0] == 0xE9:                     # jmp rel32
-            rel = int.from_bytes(b[1:5], "little", signed=True)
-            tgt = (e + 5 + rel) & 0xFFFFFFFF
-            if tgt in module.functions or tgt in module.alt_owner:
-                body = f"    {module.cname_of(tgt)}(c);"
-            else:
-                body = f"    d2r_dispatch(c, {tgt:#010x}u, {e:#010x}u);"
-            kind = f"jmp {tgt:#x}"
-        elif len(b) >= 2 and b[0] == 0xEB:                     # jmp rel8
-            rel = int.from_bytes(b[1:2], "little", signed=True)
-            tgt = (e + 2 + rel) & 0xFFFFFFFF
+        elif (len(b) >= 5 and b[0] == 0xE9) or (len(b) >= 2 and b[0] == 0xEB):
+            insn_len = 5 if b[0] == 0xE9 else 2
+            rel = int.from_bytes(b[1:insn_len], "little", signed=True)
+            tgt = (e + insn_len + rel) & 0xFFFFFFFF
             if tgt in module.functions or tgt in module.alt_owner:
                 body = f"    {module.cname_of(tgt)}(c);"
             else:

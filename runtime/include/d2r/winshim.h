@@ -557,6 +557,7 @@ int32_t d2r_RegCloseKey(uint32_t key); /* no-op on predefined roots */
  * argv[0] included) and the module image path before startup code runs. */
 void d2r_shim_set_command_line(d2r_memory *mem, const char *cmdline);
 void d2r_shim_set_module_path(const char *path);
+size_t d2r_shim_get_module_path(char *out, size_t cap);
 
 /* GetCommandLineA(void) → linear address of an arena-resident string. */
 uint32_t d2r_GetCommandLineA(d2r_memory *mem);

@@ -84,12 +84,7 @@ The game's current directory is the GameData folder (`C:\` to the game).
 
 ## CD keys — status
 
-The codec is done and proved: the installer's encoder is byte-identical to
-the game's own encoder (run under the Unicorn development tool), and the
-recompiled game's decoder agrees. Writing the files into the archives the
-way the retail installer does is the `w95-keympq` lane. No key has been
-installed yet. Keys are never passed on a command line, logged, or
-committed.
+The codec (`tools/bnet/cdkey.py`) and retail MPQ writer (`tools/mpq_write.py`, `w95-keympq`) are done and proved: the encoder matches the game's own encoder under Unicorn across synthetic payloads, the MPQ writer appends/strips the retail archive paths (`d2sfx.mpq`, `d2char.mpq`), and the recompiled 1.14d loader reads them back with zero loose files (`18/18` checks). No real player key has been installed yet. Keys are never passed on a command line, logged, or committed.
 
 ## Verified so far (2026-12-08)
 
@@ -103,6 +98,11 @@ committed.
 | The four official gateways accept TCP on port 6112 from this machine | bare connect/close probes, no data sent |
 | The game reaches Blizzard's gateway and exchanges the first logon packets with its own code (the `live-01` probe); the server then sends `CheckRevision.mpq`, a signed 290 KB x86 module the retail game loads — see "What blocks the logon" | `build/bnet/w95-bncs/live-01…03/`; `docs/fleet/status/w95-bncs.md` |
 | The real install carries the patcher's dates: `Game.exe` reads `2016-05-31 19:02:24 UTC`, digest unchanged; the probe sandbox stages the temp folder and keeps file times; the host creates the temp folder at launch | `python3 tools/first_run/restore_game_data.py --cd --verify-only` → no differing time; `boot_runner_test` 19 tests; `build/bnet/host/run-h.stderr.txt` |
+| Retail MPQ key installation (`w95-keympq`): copy-on-write append/strip into `d2sfx.mpq` and `d2char.mpq` read back by C/Python readers and the lifted 1.14d key loader without loose files | `tests/w95/cdkey_test.py`, `tests/w95/mpq_write_test.py`, lifted 1.14d archive proof |
+| SHA-256-gated translated second-image loader (`w95-modload`): `LoadLibraryA` / `GetProcAddress` / `FreeLibrary`, `DllMain` on calling thread, refusal of unapproved hashes | `make BUILD_DIR=… test-translated-module test-translated-module-sanitize` (`tests/w95/translated_module_test.c`, 123/123) |
+| Lifted `CheckRevision.dll` (`w95-modlift`): 1,551 non-thunk functions, 0 traps, 0 warnings, 9/9 whole-export Unicorn matches and 32 per-function differential passes | `docs/reversing/MODULE_LIFT.md` |
+| Real Authenticode verifier (`w95-crypto`) and Win32 crypto/version/trust shims verify both `CheckRevision.dll` (2020) and `Game.exe` (2016) at 2026 wall-clock time (`trusted=1, ts=1`), and reject tampered/unsigned/empty-store PEs | `make BUILD_DIR=… test-trust-env test-trust-env-sanitize` (`tests/w95/trust_env_test.c`); `docs/reversing/TRUST.md` |
+| Offline end-to-end `d2r-playhost` + `Game.exe` + `CheckRevision.dll` verification: `--battlenet` gate off by default (no module bound without `--battlenet`) and bound with `--battlenet` (`371/371` IAT, `0` outbound traffic at menu); `Game.exe` signature gate `f_00516de1` and `LoadLibraryA` → `CheckRevision("JVT24gAA")` → `FreeLibrary` (2 consecutive cycles) return `out_chk=0x37516f42`, `out_info="ypa29ynEIIvFNTTlZGj05r0="`, `0` traps; tampered `CheckRevision.dll` is refused (`LastError=126`) and tampered `Game.exe` drops to `0x79517168` / `"HwswrN1fQCraP8KSxYUbPz8="` | `build/bnet/w95-adr004-verify/host.stderr.txt`, `build/bnet/w95-adr004-bnet-menu/host.stderr.txt`, `build/bnet/game_bnet_e2e_proof` (`failures=0 traps=0`) |
 
 ## What blocks the logon (found 2026-12-08)
 
@@ -141,16 +141,12 @@ code like the game does and is never committed; it runs only under
 `--battlenet`; and it is proved against the original x86 and by the
 server's answer.
 
-In progress: the complete translation and its proof; the trust check and
-the module's crypto and version functions; loading the translated module
-behind `LoadLibraryA`. Facts and lane reports: `docs/fleet/FLEET_WAVE95.md`.
+Implemented and proven offline end-to-end on ARM64 Linux (`w95-keympq`, `w95-modload`, `w95-modlift`, `w95-crypto`, and `--battlenet`-gated `d2r-playhost` host wiring). Facts and lane reports: `docs/fleet/FLEET_WAVE95.md`.
 
 ## Not verified yet
 
-- The logon beyond the first packets: the version check, the key check
-  (`SID_AUTH_CHECK`), the account logon screen.
-- Anything on macOS or iOS. The app now has a switch (the standing
-  `--battlenet` option), but no Apple device has run it.
+- The live logon beyond the initial packets (`SID_AUTH_CHECK` / account logon screen against Battle.net servers), which awaits installing the player's real CD keys and an authorized `--live` run.
+- Anything on macOS or iOS hardware (the `--battlenet` option and `d2r_maybe_link_checkrev` CMake wiring exist for `${D2R_APP_TARGET}`, but no Apple device has run them yet).
 
 ## Privacy notes
 

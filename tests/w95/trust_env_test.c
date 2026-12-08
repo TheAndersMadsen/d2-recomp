@@ -13,6 +13,8 @@
 #include "d2r/authenticode.h"
 #include "d2r/cpu.h"
 #include "d2r/dispatch.h"
+#include "d2r/kernel32_files_adapters.h"
+#include "d2r/kernel32_sync_adapters.h"
 #include "d2r/pe_image.h"
 #include "d2r/teb.h"
 #include "d2r/trust_env_adapters.h"
@@ -225,9 +227,10 @@ static uint8_t *build_synthetic_pe(size_t *out_len) {
 
 /* ---- synthetic CA + Code-Signing cert + Authenticode PKCS#7 builder ----- */
 
-static X509 *make_cert(EVP_PKEY *key, EVP_PKEY *issuer_key, X509 *issuer_cert,
-                       long serial, const char *cn, const char *org,
-                       int is_ca, long not_before_off, long not_after_off) {
+static X509 *make_cert_eku(EVP_PKEY *key, EVP_PKEY *issuer_key, X509 *issuer_cert,
+                           long serial, const char *cn, const char *org,
+                           int is_ca, const char *eku_str,
+                           long not_before_off, long not_after_off) {
     X509 *x = X509_new();
     if (!x) return NULL;
     X509_set_version(x, 2);
@@ -258,7 +261,7 @@ static X509 *make_cert(EVP_PKEY *key, EVP_PKEY *issuer_key, X509 *issuer_cert,
         if (ext) { X509_add_ext(x, ext, -1); X509_EXTENSION_free(ext); }
         ext = X509V3_EXT_conf_nid(NULL, &vctx, NID_key_usage, "critical,digitalSignature");
         if (ext) { X509_add_ext(x, ext, -1); X509_EXTENSION_free(ext); }
-        ext = X509V3_EXT_conf_nid(NULL, &vctx, NID_ext_key_usage, "codeSigning");
+        ext = X509V3_EXT_conf_nid(NULL, &vctx, NID_ext_key_usage, eku_str ? eku_str : "codeSigning");
         if (ext) { X509_add_ext(x, ext, -1); X509_EXTENSION_free(ext); }
     }
     if (X509_sign(x, issuer_key, EVP_sha256()) <= 0) {
@@ -266,6 +269,13 @@ static X509 *make_cert(EVP_PKEY *key, EVP_PKEY *issuer_key, X509 *issuer_cert,
         return NULL;
     }
     return x;
+}
+
+static X509 *make_cert(EVP_PKEY *key, EVP_PKEY *issuer_key, X509 *issuer_cert,
+                       long serial, const char *cn, const char *org,
+                       int is_ca, long not_before_off, long not_after_off) {
+    return make_cert_eku(key, issuer_key, issuer_cert, serial, cn, org, is_ca,
+                         "codeSigning", not_before_off, not_after_off);
 }
 
 static size_t der_put_tlv(uint8_t *out, uint8_t tag, const uint8_t *val, size_t len) {
@@ -290,11 +300,14 @@ static void set_asn1_bytes(ASN1_STRING *s, const void *data, size_t len) {
 #endif
 }
 
-/* Sign an unsigned PE buffer with Authenticode PKCS#7 (SHA-256) and return
- * a newly malloc'd signed PE buffer. */
-static uint8_t *sign_synthetic_pe(const uint8_t *unsigned_pe, size_t ulen,
-                                  X509 *leaf, EVP_PKEY *leaf_key,
-                                  size_t *out_len) {
+/* Sign an unsigned PE buffer with Authenticode PKCS#7 (SHA-256), optionally
+ * adding a legacy PKCS#9 countersignature using raw RSA PKCS#1 v1.5 digest
+ * padding (without DigestInfo) and a past signingTime. */
+static uint8_t *sign_synthetic_pe_ex(const uint8_t *unsigned_pe, size_t ulen,
+                                     X509 *leaf, EVP_PKEY *leaf_key,
+                                     X509 *tsa_cert, EVP_PKEY *tsa_key,
+                                     time_t signing_time_utc,
+                                     size_t *out_len) {
     unsigned char img_hash[32];
     size_t img_hash_len = 0;
     if (d2r_authenticode_image_hash(unsigned_pe, ulen, "SHA256",
@@ -379,6 +392,71 @@ static uint8_t *sign_synthetic_pe(const uint8_t *unsigned_pe, size_t ulen,
     EVP_MD_CTX_free(mctx);
     OPENSSL_free(attr_der);
     if (!sig) { PKCS7_free(p7); return NULL; }
+
+    /* Optional legacy PKCS#9 raw-digest countersignature */
+    if (tsa_cert && tsa_key) {
+        PKCS7_add_certificate(p7, tsa_cert);
+        PKCS7_SIGNER_INFO *csi = PKCS7_SIGNER_INFO_new();
+        if (!csi || PKCS7_SIGNER_INFO_set(csi, tsa_cert, tsa_key, EVP_sha1()) != 1) {
+            if (csi) PKCS7_SIGNER_INFO_free(csi);
+            free(sig); PKCS7_free(p7); return NULL;
+        }
+        PKCS7_add_signed_attribute(csi, NID_pkcs9_contentType, V_ASN1_OBJECT,
+                                   OBJ_nid2obj(NID_pkcs7_data));
+        ASN1_UTCTIME *ut = ASN1_UTCTIME_set(NULL, signing_time_utc);
+        if (!ut) {
+            PKCS7_SIGNER_INFO_free(csi); free(sig); PKCS7_free(p7); return NULL;
+        }
+        PKCS7_add_signed_attribute(csi, NID_pkcs9_signingTime, V_ASN1_UTCTIME, ut);
+
+        unsigned char sig_md[20];
+        unsigned sig_md_len = 0;
+        EVP_Digest(sig, sig_len, sig_md, &sig_md_len, EVP_sha1(), NULL);
+        ASN1_OCTET_STRING *cmd = ASN1_OCTET_STRING_new();
+        ASN1_OCTET_STRING_set(cmd, sig_md, (int)sig_md_len);
+        PKCS7_add_signed_attribute(csi, NID_pkcs9_messageDigest, V_ASN1_OCTET_STRING, cmd);
+
+        unsigned char *cattr = NULL;
+        int cattr_len = ASN1_item_i2d((ASN1_VALUE *)csi->auth_attr, &cattr,
+                                      ASN1_ITEM_rptr(PKCS7_ATTR_SIGN));
+        if (cattr_len <= 0 || !cattr) {
+            PKCS7_SIGNER_INFO_free(csi); free(sig); PKCS7_free(p7); return NULL;
+        }
+        unsigned char c_md[20];
+        unsigned c_md_len = 0;
+        EVP_Digest(cattr, (size_t)cattr_len, c_md, &c_md_len, EVP_sha1(), NULL);
+        OPENSSL_free(cattr);
+
+        EVP_PKEY_CTX *sctx = EVP_PKEY_CTX_new(tsa_key, NULL);
+        size_t csig_len = 0;
+        unsigned char *csig = NULL;
+        if (sctx && EVP_PKEY_sign_init(sctx) == 1 &&
+            EVP_PKEY_CTX_set_rsa_padding(sctx, RSA_PKCS1_PADDING) > 0 &&
+            EVP_PKEY_sign(sctx, NULL, &csig_len, c_md, c_md_len) == 1) {
+            csig = malloc(csig_len);
+            if (csig && EVP_PKEY_sign(sctx, csig, &csig_len, c_md, c_md_len) == 1) {
+                set_asn1_bytes(csi->enc_digest, csig, csig_len);
+            } else {
+                free(csig); csig = NULL;
+            }
+        }
+        EVP_PKEY_CTX_free(sctx);
+        if (!csig) {
+            PKCS7_SIGNER_INFO_free(csi); free(sig); PKCS7_free(p7); return NULL;
+        }
+        free(csig);
+
+        unsigned char *csi_der = NULL;
+        int csi_len = i2d_PKCS7_SIGNER_INFO(csi, &csi_der);
+        PKCS7_SIGNER_INFO_free(csi);
+        if (csi_len <= 0 || !csi_der) {
+            free(sig); PKCS7_free(p7); return NULL;
+        }
+        ASN1_STRING *cs_str = ASN1_STRING_new();
+        set_asn1_bytes(cs_str, csi_der, (size_t)csi_len);
+        OPENSSL_free(csi_der);
+        PKCS7_add_attribute(si, NID_pkcs9_countersignature, V_ASN1_SEQUENCE, cs_str);
+    }
     free(sig);
 
     unsigned char *p7_der = NULL;
@@ -404,6 +482,13 @@ static uint8_t *sign_synthetic_pe(const uint8_t *unsigned_pe, size_t ulen,
     wr32(out, 0x98u + 0x60u + 36u, (uint32_t)win_cert_len);
     *out_len = total;
     return out;
+}
+
+static uint8_t *sign_synthetic_pe(const uint8_t *unsigned_pe, size_t ulen,
+                                  X509 *leaf, EVP_PKEY *leaf_key,
+                                  size_t *out_len) {
+    return sign_synthetic_pe_ex(unsigned_pe, ulen, leaf, leaf_key,
+                                NULL, NULL, 0, out_len);
 }
 
 /* ---- guest dispatcher harness ------------------------------------------- */
@@ -529,6 +614,81 @@ static int write_host_file(const char *path, const uint8_t *buf, size_t len) {
     return w == len ? 0 : -1;
 }
 
+static int g_test_hook_calls = 0;
+static int test_custom_module_path(uint32_t handle, char *out, size_t cap) {
+    g_test_hook_calls++;
+    if (handle == 0x12340000u) {
+        int n = snprintf(out, cap, "C:\\Temp\\SynthBound.dll");
+        return (n > 0 && (size_t)n < cap) ? n : -1;
+    }
+    if (handle == 0u || handle == D2R_MODULE_HANDLE) {
+        int n = snprintf(out, cap, "C:\\CustomGame.exe");
+        return (n > 0 && (size_t)n < cap) ? n : -1;
+    }
+    return -1;
+}
+
+static int load_extra_k32_image(d2r_memory *mem, d2r_pe_image **img_out,
+                                uint32_t thunks[12], const char *const names[12]) {
+    uint32_t file_sz = 0x2000u;
+    uint8_t *pe = calloc(1, file_sz);
+    if (!pe) return -1;
+    pe[0] = 'M'; pe[1] = 'Z';
+    wr32(pe, 0x3Cu, 0x80u);
+    pe[0x80] = 'P'; pe[0x81] = 'E';
+    wr16(pe, 0x84u, 0x014Cu);
+    wr16(pe, 0x86u, 1u);
+    wr16(pe, 0x94u, 0xE0u);
+    wr16(pe, 0x96u, 0x0102u);
+
+    uint32_t opt = 0x98u;
+    wr16(pe, opt, 0x010Bu);
+    wr32(pe, opt + 16u, 0x1000u);
+    wr32(pe, opt + 28u, 0x00700000u);
+    wr32(pe, opt + 32u, 0x1000u);
+    wr32(pe, opt + 36u, 0x0200u);
+    wr32(pe, opt + 56u, 0x3000u);
+    wr32(pe, opt + 60u, 0x0200u);
+    wr32(pe, opt + 0x5Cu, 16u);
+    wr32(pe, opt + 0x60u + 8u, 0x1000u);
+    wr32(pe, opt + 0x60u + 12u, 2u * 20u);
+
+    uint32_t s0 = 0x178u;
+    memcpy(pe + s0, ".rdata\0\0", 8u);
+    wr32(pe, s0 + 8u,  0x1800u);
+    wr32(pe, s0 + 12u, 0x1000u);
+    wr32(pe, s0 + 16u, 0x1800u);
+    wr32(pe, s0 + 20u, 0x0200u);
+    wr32(pe, s0 + 36u, 0xC0000040u);
+
+    uint32_t rbase = 0x200u, ilt_off = 0x100u, str_off = 0x300u;
+    uint32_t dll_rva = 0x1000u + str_off;
+    memcpy(pe + rbase + str_off, "KERNEL32.dll", 13u);
+    str_off = (uint32_t)align4_sz(str_off + 13u);
+    wr32(pe, rbase + 0u, 0x1000u + ilt_off);
+    wr32(pe, rbase + 12u, dll_rva);
+    wr32(pe, rbase + 16u, 0x1000u + ilt_off);
+
+    uint32_t slots[12];
+    for (uint32_t i = 0; i < 12u; i++) {
+        uint32_t hn_rva = 0x1000u + str_off;
+        wr16(pe, rbase + str_off, 0u);
+        size_t nl = strlen(names[i]) + 1u;
+        memcpy(pe + rbase + str_off + 2u, names[i], nl);
+        str_off = (uint32_t)align4_sz(str_off + 2u + nl);
+        wr32(pe, rbase + ilt_off, hn_rva);
+        slots[i] = 0x00700000u + 0x1000u + ilt_off;
+        ilt_off += 4u;
+    }
+    wr32(pe, rbase + ilt_off, 0u);
+
+    int rc = d2r_pe_load(mem, pe, file_sz, 0u, img_out);
+    free(pe);
+    if (rc != 0 || !*img_out) return -1;
+    for (uint32_t i = 0; i < 12u; i++) thunks[i] = d2r_load32(mem, slots[i], 0u);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     const char *sandbox = (argc > 1 && argv[1][0]) ? argv[1]
                                                    : "build/bnet/w95-crypto/test_sandbox";
@@ -540,7 +700,7 @@ int main(int argc, char **argv) {
     CHECK(ca_key != NULL && leaf_key != NULL);
     X509 *ca_cert = make_cert(ca_key, ca_key, NULL, 1001,
                               "Synthetic Test Root CA", "Synthetic CA Org",
-                              1, -3600, 86400 * 30);
+                              1, -86400 * 60, 86400 * 30);
     X509 *leaf_cert = make_cert(leaf_key, ca_key, ca_cert, 2002,
                                 "Synthetic Publisher", "Synthetic Publisher",
                                 0, -3600, 86400 * 10);
@@ -899,11 +1059,120 @@ int main(int argc, char **argv) {
     read_guest_wstr_ascii(mem, d2r_load32(mem, vptr_va, 0u), sbuf, sizeof sbuf);
     CHECK(strcmp(sbuf, "Synthetic Product") == 0);
 
+    /* 9. Legacy PKCS#9 raw-digest countersignature on an expired leaf */
+    EVP_PKEY *tsa_key = EVP_RSA_gen(2048);
+    CHECK(tsa_key != NULL);
+    X509 *tsa_cert = make_cert_eku(tsa_key, ca_key, ca_cert, 3003,
+                                   "Synthetic TSA Signer", "Synthetic TSA Org",
+                                   0, "timeStamping", -86400 * 30, 86400 * 30);
+    X509 *exp_leaf = make_cert_eku(leaf_key, ca_key, ca_cert, 4004,
+                                   "Expired Publisher", "Expired Org",
+                                   0, "codeSigning", -86400 * 20, -86400 * 2);
+    CHECK(tsa_cert != NULL && exp_leaf != NULL);
+    size_t cslen = 0;
+    uint8_t *cs_pe = sign_synthetic_pe_ex(unsigned_pe, ulen, exp_leaf, leaf_key,
+                                          tsa_cert, tsa_key, now - 86400 * 10, &cslen);
+    CHECK(cs_pe != NULL);
+    CHECK(d2r_authenticode_verify(cs_pe, cslen, store, now, &tr) == 0);
+    if (!(tr.status == D2R_TRUST_OK && tr.trusted == 1 && tr.has_timestamp == 1)) {
+        fprintf(stderr, "PKCS9 debug: status=%d (%s) ts=%d chain_err=%d tsa_err=%d detail=%s\n",
+                (int)tr.status, d2r_trust_status_str(tr.status), tr.has_timestamp,
+                tr.chain_error, tr.tsa_chain_error, tr.detail);
+    }
+    CHECK(tr.status == D2R_TRUST_OK && tr.trusted == 1 && tr.has_timestamp == 1);
+    CHECK(tr.tsa_chain_error == 0);
+    X509_free(tsa_cert);
+    X509_free(exp_leaf);
+    EVP_PKEY_free(tsa_key);
+    free(cs_pe);
+
+    /* 10. Extra CRT / Win32 shims (EncodePointer, SetFilePointerEx, GetModuleFileNameW, ...) */
+    static const char *const k_extra_names[12] = {
+        "EncodePointer", "DecodePointer", "InitializeCriticalSectionAndSpinCount",
+        "EnterCriticalSection", "LeaveCriticalSection", "DeleteCriticalSection",
+        "SetFilePointerEx", "GetModuleFileNameW", "GetStartupInfoW",
+        "IsProcessorFeaturePresent", "CreateFileA", "CloseHandle"
+    };
+    CHECK(d2r_register_kernel32_files() == 0);
+    CHECK(d2r_register_kernel32_sync() > 0);
+    d2r_pe_image *k32_img = NULL;
+    uint32_t kth[12];
+    CHECK(load_extra_k32_image(mem, &k32_img, kth, k_extra_names) == 0);
+    CHECK(d2r_dispatch_add_image(k32_img) == 0);
+
+    {
+        uint32_t a1[1] = { 0xCAFEBABEu };
+        uint32_t enc = call_shim(mem, &cpu, kth[0], a1, 1u);
+        uint32_t dec = call_shim(mem, &cpu, kth[1], &enc, 1u);
+        CHECK(dec == 0xCAFEBABEu);
+
+        uint32_t cs_va = SCRATCH_VA + 0x4000u;
+        uint32_t cs_a[2] = { cs_va, 4000u };
+        CHECK(call_shim(mem, &cpu, kth[2], cs_a, 2u) == 1u);
+        CHECK(d2r_load32(mem, cs_va + 20u, 0u) == 4000u);
+        CHECK(call_shim(mem, &cpu, kth[3], &cs_va, 1u) == 0u);
+        CHECK(call_shim(mem, &cpu, kth[4], &cs_va, 1u) == 0u);
+        CHECK(call_shim(mem, &cpu, kth[5], &cs_va, 1u) == 0u);
+
+        /* IsProcessorFeaturePresent(6=SSE, 99=unused) */
+        uint32_t pf6 = 6u, pf99 = 99u;
+        CHECK(call_shim(mem, &cpu, kth[9], &pf6, 1u) == 1u);
+        CHECK(call_shim(mem, &cpu, kth[9], &pf99, 1u) == 0u);
+
+        /* GetStartupInfoW sets cb=68 */
+        uint32_t si_out = SCRATCH_VA + 0x4100u;
+        CHECK(call_shim(mem, &cpu, kth[8], &si_out, 1u) == 0u);
+        CHECK(d2r_load32(mem, si_out, 0u) == 68u);
+
+        /* GetModuleFileNameW fallback (hmod=0), unknown non-zero handle, and custom hook */
+        d2r_shim_set_module_path("C:\\UnitGame.exe");
+        uint32_t gm_buf = SCRATCH_VA + 0x4200u;
+        uint32_t gm0[3] = { 0u, gm_buf, 128u };
+        uint32_t gml = call_shim(mem, &cpu, kth[7], gm0, 3u);
+        char gm_s[128];
+        read_guest_wstr_ascii(mem, gm_buf, gm_s, sizeof gm_s);
+        CHECK(gml == strlen("C:\\UnitGame.exe") && strcmp(gm_s, "C:\\UnitGame.exe") == 0);
+
+        uint32_t gmbad[3] = { 0x10000000u, gm_buf, 128u };
+        d2r_SetLastError(0u);
+        CHECK(call_shim(mem, &cpu, kth[7], gmbad, 3u) == 0u);
+        CHECK(d2r_GetLastError() == 126u);
+
+        d2r_trust_env_set_module_path_fn(test_custom_module_path);
+        uint32_t gmhk[3] = { 0x12340000u, gm_buf, 128u };
+        gml = call_shim(mem, &cpu, kth[7], gmhk, 3u);
+        read_guest_wstr_ascii(mem, gm_buf, gm_s, sizeof gm_s);
+        CHECK(g_test_hook_calls == 1);
+        CHECK(gml == strlen("C:\\Temp\\SynthBound.dll") && strcmp(gm_s, "C:\\Temp\\SynthBound.dll") == 0);
+        d2r_trust_env_set_module_path_fn(NULL);
+
+        /* SetFilePointerEx on signed.dll via CreateFileA/CloseHandle */
+        uint32_t afn = SCRATCH_VA + 0x4400u;
+        const char *sfn = "signed.dll";
+        for (size_t i = 0; i <= strlen(sfn); i++)
+            d2r_store8(mem, afn + (uint32_t)i, (uint8_t)sfn[i], 0u);
+        uint32_t cf_a[7] = { afn, 0x80000000u, 1u, 0u, 3u, 0x80u, 0u };
+        uint32_t fh = call_shim(mem, &cpu, kth[10], cf_a, 7u);
+        CHECK(fh != 0xFFFFFFFFu && fh != 0u);
+        uint32_t new_pos = SCRATCH_VA + 0x4500u;
+        uint32_t sfp_end[5] = { fh, 0u, 0u, new_pos, 2u /* FILE_END */ };
+        CHECK(call_shim(mem, &cpu, kth[6], sfp_end, 5u) == 1u);
+        CHECK(d2r_load32(mem, new_pos, 0u) == (uint32_t)slen);
+        CHECK(d2r_load32(mem, new_pos + 4u, 0u) == 0u);
+        uint32_t sfp_seek[5] = { fh, 128u, 0u, new_pos, 0u /* FILE_BEGIN */ };
+        CHECK(call_shim(mem, &cpu, kth[6], sfp_seek, 5u) == 1u);
+        CHECK(d2r_load32(mem, new_pos, 0u) == 128u);
+        CHECK(call_shim(mem, &cpu, kth[11], &fh, 1u) == 1u);
+    }
+
     /* Cleanup */
+    d2r_kernel32_sync_reset();
+    d2r_kernel32_files_reset();
     d2r_trust_env_reset();
     d2r_file_set_root(NULL);
     d2r_teb_install(NULL);
     d2r_dispatch_shutdown();
+    CHECK(d2r_pe_destroy(k32_img) == 0);
     CHECK(d2r_pe_destroy(img) == 0);
     CHECK(d2r_mem_destroy(mem) == 0);
     d2r_trust_store_free(store);

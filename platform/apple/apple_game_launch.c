@@ -255,7 +255,9 @@ static void launch_pump_gdi(d2r_launch_ctx *ctx) {
     uint32_t h = (uint32_t)gdi.height;
     uint32_t stride = gdi.stride >= w ? gdi.stride : w;
     size_t src_bytes = (size_t)stride * (size_t)h;
-    const uint8_t *src = (const uint8_t *)d2r_mem_host_ptr(ctx->mem, gdi.bits_addr, src_bytes);
+    if (src_bytes > UINT32_MAX) return;
+    const uint8_t *src = (const uint8_t *)d2r_mem_host_ptr(ctx->mem, gdi.bits_addr,
+                                                           (uint32_t)src_bytes);
     if (!src) return;
 
     size_t need = (size_t)w * (size_t)h;
@@ -589,6 +591,7 @@ static int register_all_adapters(d2r_memory *mem, const d2r_apple_launch_config 
     if (d2r_register_win32_114d(mem) < 0) return -1;
 #ifdef D2R_HAVE_TRUST_ENV
     if (d2r_register_trust_env() < 0) return -1;
+    d2r_trust_env_set_module_path_fn(d2r_misc_module_path);
 #endif
     if (cfg->enable_audio) {
         if (d2r_register_dsound_adapters() < 0) return -1;
@@ -598,6 +601,9 @@ static int register_all_adapters(d2r_memory *mem, const d2r_apple_launch_config 
 
 static void reset_all_adapters(int skip_sync_reset) {
     d2r_user32_set_backend(NULL);
+#ifdef D2R_HAVE_TRUST_ENV
+    d2r_trust_env_reset();
+#endif
     d2r_win32_114d_reset();
     d2r_winsock_reset();
     if (g_net_log_fd >= 0) {
@@ -683,7 +689,7 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
     const d2r_import_contract *use_contracts = g_d2r_import_contracts;
     uint32_t use_contract_count = g_d2r_import_contract_count;
 #ifdef D2R_HAVE_CHECKREV_MODULE
-    {
+    if (cfg->battlenet) {
         d2r_translated_module_def mod = {
             .name = "CheckRevision.dll",
             .sha256_hex = D2R_CHECKREV_SHA256_HEX,

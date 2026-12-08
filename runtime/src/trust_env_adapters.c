@@ -115,7 +115,7 @@ static int guest_can(d2r_memory *mem, uint32_t addr, uint32_t size,
     if (!mem || addr == 0) return 0;
     if (size == 0) return 1;
     if ((uint64_t)addr + (uint64_t)size > 0x100000000ull) return 0;
-    return d2r_mem_can_access(mem, addr, size, need) != 0;
+    return d2r_mem_can_access(mem, addr, size, (int)need) != 0;
 }
 
 static int guest_read_bytes(d2r_memory *mem, uint32_t addr, uint8_t *out,
@@ -286,6 +286,7 @@ static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static const d2r_trust_store *g_override_store = NULL;
 static d2r_trust_store *g_default_store = NULL;
 static time_t g_override_clock = 0;
+static d2r_trust_module_path_fn g_mod_path_fn = NULL;
 
 static store_slot    g_stores[MAX_HANDLES];
 static msg_slot      g_msgs[MAX_HANDLES];
@@ -313,6 +314,12 @@ void d2r_trust_env_set_store(const d2r_trust_store *store) {
 void d2r_trust_env_set_clock(time_t fixed_now) {
     pthread_mutex_lock(&g_mu);
     g_override_clock = fixed_now;
+    pthread_mutex_unlock(&g_mu);
+}
+
+void d2r_trust_env_set_module_path_fn(d2r_trust_module_path_fn fn) {
+    pthread_mutex_lock(&g_mu);
+    g_mod_path_fn = fn;
     pthread_mutex_unlock(&g_mu);
 }
 
@@ -348,6 +355,7 @@ void d2r_trust_env_reset(void) {
     }
     g_override_store = NULL;
     g_override_clock = 0;
+    g_mod_path_fn = NULL;
     pthread_mutex_unlock(&g_mu);
 }
 
@@ -2077,18 +2085,41 @@ static uint32_t sh_GetStartupInfoW(d2r_cpu *c, const uint32_t *a) {
 
 static uint32_t sh_GetModuleFileNameW(d2r_cpu *c, const uint32_t *a) {
     uint32_t hmod = a[0], dst = a[1], cap = a[2];
-    const char *src = (hmod == 0x10000000u) ? "C:\\Temp\\CheckRevision.dll" : "C:\\Game.exe";
-    uint32_t len = (uint32_t)strlen(src);
-    if (!dst || cap == 0u) return 0u;
-    uint32_t n = len < (cap - 1u) ? len : (cap - 1u);
-    if (!guest_can(c->mem, dst, (n + 1u) * 2u, D2R_PROT_WRITE)) {
+    char path[0x800] = "";
+    int r = -1;
+    pthread_mutex_lock(&g_mu);
+    d2r_trust_module_path_fn path_fn = g_mod_path_fn;
+    pthread_mutex_unlock(&g_mu);
+    if (path_fn) {
+        r = path_fn(hmod, path, sizeof path);
+    } else if (hmod == 0u || hmod == D2R_MODULE_HANDLE) {
+        size_t n = d2r_shim_get_module_path(path, sizeof path);
+        r = n > 0 ? (int)n : -1;
+    }
+    if (r < 0) {
+        d2r_SetLastError(126u); /* ERROR_MOD_NOT_FOUND */
+        return 0u;
+    }
+    if (!dst || cap == 0u) {
+        d2r_SetLastError(WIN_ERROR_INSUFFICIENT_BUFFER);
+        return 0u;
+    }
+    uint32_t len = (uint32_t)r;
+    int truncated = len > cap - 1u;
+    uint32_t copy = truncated ? (cap - 1u) : len;
+    if (!guest_can(c->mem, dst, (copy + 1u) * 2u, D2R_PROT_WRITE)) {
         d2r_SetLastError(WIN_ERROR_NOACCESS);
         return 0u;
     }
-    for (uint32_t i = 0; i < n; ++i)
-        d2r_store16(c->mem, dst + i * 2u, (uint16_t)(unsigned char)src[i], TRUST_ENV_PC);
-    d2r_store16(c->mem, dst + n * 2u, 0u, TRUST_ENV_PC);
-    return n;
+    for (uint32_t i = 0; i < copy; ++i)
+        d2r_store16(c->mem, dst + i * 2u, (uint16_t)(unsigned char)path[i], TRUST_ENV_PC);
+    d2r_store16(c->mem, dst + copy * 2u, 0u, TRUST_ENV_PC);
+    if (truncated) {
+        d2r_SetLastError(WIN_ERROR_INSUFFICIENT_BUFFER);
+        return cap;
+    }
+    d2r_SetLastError(WIN_ERROR_SUCCESS);
+    return len;
 }
 
 static uint32_t sh_GetModuleHandleExW(d2r_cpu *c, const uint32_t *a) {

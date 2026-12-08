@@ -87,6 +87,12 @@ void d2r_misc_reset(void);
  * only. Returns 0 or -1. */
 int d2r_misc_add_image(const d2r_pe_image *img);
 
+/* Resolve the guest path of a module handle (0 or D2R_MODULE_HANDLE for the
+ * main executable, a loaded translated module handle, or a baseline DLL).
+ * Writes NUL-terminated path into `out` and returns its byte length, or -1 if
+ * unknown or `out` cannot hold the path. Safe during guest execution. */
+int d2r_misc_module_path(uint32_t handle, char *out, size_t cap);
+
 /* Guest-style Windows directory SHGetFolderPathA returns for the per-user
  * CSIDLs (default "C:\\Users\\Player"). The path is only synthesised — no
  * directory is created and nothing touches the host; the game's own

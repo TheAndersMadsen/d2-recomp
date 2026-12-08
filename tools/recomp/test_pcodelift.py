@@ -1527,6 +1527,8 @@ def jsonl_load_check(tmp: Path) -> None:
 def fib_e2e(cc: str, tmp: Path) -> None:
     """Brief VERIFY 1: lift fib_pcode.json with the PE-backed harness."""
     bdir = Path(os.environ.get("BUILD_DIR", "build"))
+    if not (bdir / "fib_pcode.json").exists() and Path("build/fib_pcode.json").exists():
+        bdir = Path("build")
     outdir = tmp / "lift_fib"
     cmd = [sys.executable, "tools/recomp/pcodelift.py",
            str(bdir / "fib_pcode.json"), "-o", str(outdir),

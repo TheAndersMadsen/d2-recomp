@@ -2532,6 +2532,18 @@ void d2r_shim_set_module_path(const char *path) {
     shim_unlock();
 }
 
+size_t d2r_shim_get_module_path(char *out, size_t cap) {
+    if (!out || cap == 0) return 0;
+    shim_lock();
+    int n = snprintf(out, cap, "%s", g_module_path);
+    shim_unlock();
+    if (n < 0) {
+        out[0] = '\0';
+        return 0;
+    }
+    return (size_t)n < cap ? (size_t)n : cap - 1u;
+}
+
 uint32_t d2r_GetCommandLineA(d2r_memory *mem) {
     shim_lock();
     if (!g_cmdline_guest || g_cmdline_mem != mem) {

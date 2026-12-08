@@ -76,16 +76,16 @@ python3 -B tools/recomp/build_game.py \
 
 ### Expected Lift Totals
 
-| Metric | Pass 1 (unseeded) | Pass 2 (seeded with 164 `decode_seeds`) |
-|---|---|---|
-| Non-thunk functions | 1,373 | **1,539** (+166) |
-| Total P-code ops | 330,762 | **337,645** |
-| Lifted / hooked / trapped | 330,758 / 4 / **0** | **337,641 / 4 / 0** (99.999%, 0 traps) |
-| Dispatch table entries | 1,379 | **1,561** |
-| TUs / errors / warnings | 10 / 0 / 0 | **11 / 0 / 0** |
-| Archive | `libcheckrev.a` (6.0 MB) | `libcheckrev.a` (6.2 MB) |
+| Metric | Pass 1 (unseeded) | Pass 2 (164 `decode_seeds`) | Pass 3 (176 merged seeds incl. 12 `atexit` destructors) |
+|---|---|---|---|
+| Non-thunk functions | 1,373 | 1,539 (+166) | **1,551** |
+| Total P-code ops | 330,762 | 337,645 | **337,697** |
+| Lifted / hooked / trapped | 330,758 / 4 / 0 | 337,641 / 4 / 0 | **337,693 / 4 / 0** (0 traps) |
+| Dispatch table entries | 1,379 | 1,561 | **1,573** (6 thunks, 16 alt entries) |
+| TUs / errors / warnings | 10 / 0 / 0 | 11 / 0 / 0 | **11 / 0 / 0** |
+| Archive | `libcheckrev.a` (6.0 MB) | `libcheckrev.a` (6.2 MB) | `libcheckrev.a` (6.2 MB) |
 
-`tools/recomp/pcodelift.py` was extended to lower 16/32-byte wide copy/load/store/subpiece/zext ops (removing the 90 traps in the two `memcpy`/`memmove` functions `0x1001ccd0` and `0x1001df10`). Comparing `--lift-only` builds of `Game.exe` before and after (`game-lift-base` vs `game-lift-new`) showed **zero** change across every report total and opcode count.
+`tools/recomp/pcodelift.py` was extended to lower 16/32-byte wide copy/load/store/subpiece/zext ops (removing the 90 traps in the two `memcpy`/`memmove` functions `0x1001ccd0` and `0x1001df10`), and `tools/recomp/build_game.py` (`synthesize_thunks`) was extended to decode `0xEB` (`jmp rel8`) alongside `0xE9` (`jmp rel32`) import thunks. Comparing `--lift-only` builds of `Game.exe` before and after (`game-lift-base` vs `game-lift-new`) showed **zero** change across every report total and opcode count.
 
 ---
 
@@ -121,10 +121,10 @@ The module's entry point `0x1001DC31` **must** be called with `(hModule = 0x1000
 
 Building with `--image-name checkrev` namespaces every public symbol so `libcheckrev.a` co-links cleanly alongside `libgame114d.a` without collisions. A host linking `libcheckrev.a` must merge:
 
-- `extern const d2r_target g_d2r_checkrev_targets[];` (1,561 entries in Pass 2)
-- `extern const size_t g_d2r_checkrev_target_count;`
-- `extern const d2r_import_contract g_d2r_checkrev_import_contracts[];`
-- `extern const size_t g_d2r_checkrev_import_contract_count;`
+- `extern const d2r_target g_d2r_checkrev_targets[];` (1,573 entries in Pass 3)
+- `extern const uint32_t g_d2r_checkrev_target_count;`
+- `extern const d2r_import_contract g_d2r_checkrev_import_contracts[];` (406 entries: full catalogue with `CheckRevision.dll` imports covered)
+- `extern const uint32_t g_d2r_checkrev_import_contract_count;`
 - *(When built with `--cooperative`, also `g_d2r_checkrev_certificates`, `g_d2r_checkrev_certificate_count`, `d2r_checkrev_validate_certificates`, `d2r_checkrev_create_guest_session`.)*
 
 The host loads `CheckRevision.dll` at `0x10000000` via `d2r_pe_load` + `d2r_dispatch_add_image`, merges `g_d2r_checkrev_targets` into the dispatch table, provides Win32 shims for the 49 imports invoked by startup + `CheckRevision` (notably `CRYPT32` Base64/Cert, `ADVAPI32` SHA-1 CryptoAPI, `VERSION` `GetFileVersionInfoW`/`VerQueryValueW`, `WINTRUST` `WinVerifyTrust`, `KERNEL32` heap/TLS/locale/module paths), calls `0x1001DC31(0x10000000, 1, 0)`, and then calls `0x1000272A`.
@@ -150,6 +150,8 @@ Both Unicorn (executing original x86 `CheckRevision.dll`) and native `libcheckre
 | `syn_65536.bin` (64 KiB) | `A=3845581634 B=880823580 ...` | `0` | `0x00000000` | `0x00000000` | `""` | 1,165 | **BIT-EXACT** |
 
 **Result: 9/9 bit-exact matches (0 mismatches)** on return value, `out_ver`, `out_chk`, `out_info`, and exact Win32 import call count.
+
+**Why deterministic proof scaffolding differs from live Windows runtime adapters (`0x79517168` vs `0x37516f42`):** The deterministic Unicorn/native proof scaffold stubbed `WinVerifyTrust` / cert extraction so `CheckRevision.dll`'s trust check evaluated `trusted=0`, and its `CryptBinaryToStringW` stub omitted the trailing `\n` produced by `CRYPT_STRING_NOCR` (`0x80000001`), causing `FUN_100021eb` (`pop_back()`) to trim `'='`. With the real runtime adapters (`runtime/src/authenticode.c` + `runtime/src/trust_env_adapters.c`), both `Game.exe` and `CheckRevision.dll` verify cryptographically (`trusted=1`) and `CryptBinaryToStringW` honours `CRYPT_STRING_NOCR`, producing the full Windows output **`out_chk = 0x37516f42`**, **`out_info = "ypa29ynEIIvFNTTlZGj05r0="`** (and reverting to `0x79517168` / `"HwswrN1fQCraP8KSxYUbPz8="` when `Game.exe` is modified).
 
 **Note on legacy long-form equation (`0x43f51a83`):** The 2020-02-25 `CheckRevision.dll` does **not** implement the legacy `A=... B=... C=...` equation parser. Its `FUN_10002562` Base64-decodes `valuestring` via `CryptStringToBinaryW(..., CRYPT_STRING_BASE64)`; the long-form string is rejected by Base64 validation, so both Unicorn and native `libcheckrev.a` return `0` with `out_chk = 0x00000000` and `out_info = ""`. Thus `0x43f51a83` does not reproduce on this module.
 

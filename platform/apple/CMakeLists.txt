@@ -38,6 +38,20 @@ option(D2R_APPLE_BUILD_CHECKS "Build synthetic core integration checks" ${D2R_CH
 option(D2R_APPLE_GAME "Link the private translated game and reusable host" OFF)
 option(D2R_APPLE_GAME_LAUNCH "Experimental boot-integration app: compile the wired d2r_apple_session_start call site into the app target. With D2R_APPLE_GAME=ON the real boot runner (apple_game_launch.c) is linked and the game starts; without it the run callback refuses to boot" OFF)
 option(D2R_APPLE_BUILD_PRIMARY_HOST "Build authored primary host libraries (requires resources and SDL3)" OFF)
+set(D2R_CHECKREV_LIB "" CACHE FILEPATH "Optional locally-built libcheckrev.a (ADR-004)")
+set(D2R_CHECKREV_SHA256 "" CACHE STRING "64-hex SHA-256 of the exact CheckRevision.dll translated into D2R_CHECKREV_LIB")
+
+function(d2r_maybe_link_checkrev target)
+    if(D2R_CHECKREV_LIB AND D2R_CHECKREV_SHA256)
+        if(NOT EXISTS "${D2R_CHECKREV_LIB}")
+            message(FATAL_ERROR "D2R_CHECKREV_LIB does not exist: ${D2R_CHECKREV_LIB}")
+        endif()
+        target_compile_definitions(${target} PRIVATE
+            D2R_HAVE_CHECKREV_MODULE=1
+            D2R_CHECKREV_SHA256_HEX="${D2R_CHECKREV_SHA256}")
+        target_link_libraries(${target} PRIVATE "${D2R_CHECKREV_LIB}")
+    endif()
+endfunction()
 
 # Explicit inventory: never glob generated C, tests, dumps, or private assets.
 set(D2R_CORE_SOURCES
@@ -547,10 +561,6 @@ if(NOT APPLE)
             SDL_VIDEO_DRIVER=offscreen $<TARGET_FILE:d2r-app-launchpaths-check>)
     endif()
     if(D2R_APPLE_GAME AND D2R_APPLE_GAME_LAUNCH AND D2R_APPLE_BUILD_PRIMARY_HOST)
-        # Optional locally-built translated CheckRevision.dll archive (ADR-004).
-        # Never committed; bound strictly by its full-file SHA-256.
-        set(D2R_CHECKREV_LIB "" CACHE FILEPATH "Optional locally-built libcheckrev.a (ADR-004)")
-        set(D2R_CHECKREV_SHA256 "" CACHE STRING "64-hex SHA-256 of the exact CheckRevision.dll translated into D2R_CHECKREV_LIB")
         # Playable Linux/portable SDL3 host exercising the real Gap A1 boot
         # path (app_main.c + apple_game_launch.c + d2rapple_primary_host + game114b).
         add_executable(d2r-playhost
@@ -563,15 +573,7 @@ if(NOT APPLE)
         target_include_directories(d2r-playhost PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
         target_link_libraries(d2r-playhost PRIVATE
             d2rapple_primary_host game114b d2rapple_ui d2rapple_arena m)
-        if(D2R_CHECKREV_LIB AND D2R_CHECKREV_SHA256)
-            if(NOT EXISTS "${D2R_CHECKREV_LIB}")
-                message(FATAL_ERROR "D2R_CHECKREV_LIB does not exist: ${D2R_CHECKREV_LIB}")
-            endif()
-            target_compile_definitions(d2r-playhost PRIVATE
-                D2R_HAVE_CHECKREV_MODULE=1
-                D2R_CHECKREV_SHA256_HEX="${D2R_CHECKREV_SHA256}")
-            target_link_libraries(d2r-playhost PRIVATE "${D2R_CHECKREV_LIB}")
-        endif()
+        d2r_maybe_link_checkrev(d2r-playhost)
         if(TARGET d2r-apple-identity-check)
             add_dependencies(d2r-playhost d2r-apple-identity-check)
         endif()
@@ -633,6 +635,7 @@ if(D2R_APPLE_GAME_LAUNCH)
         target_compile_definitions(${D2R_APP_TARGET} PRIVATE
             D2R_APPLE_GAME=1 D2R_APPLE_GAME_LAUNCH_REAL=1)
         target_link_libraries(${D2R_APP_TARGET} PRIVATE d2rapple_primary_host game114b m)
+        d2r_maybe_link_checkrev(${D2R_APP_TARGET})
         if(TARGET d2r-apple-identity-check)
             add_dependencies(${D2R_APP_TARGET} d2r-apple-identity-check)
         endif()
