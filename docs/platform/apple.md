@@ -500,9 +500,12 @@ instead (see Controls). That is all this build has shown on the phone. The
 main button was touched once in it, by one of those swipes, and no skill key
 at all, so there are still no measurements of where a thumb lands on a key.
 
-Two rules were written after that session and are not on the phone: the one
-for a finger at the screen's edge, and the cursor's corner for the pause
-menu. They have been seen only in the checks and against the real game in
+Two rules were written after that session: the one for a finger at the
+screen's edge, and the cursor's corner for the pause menu. The build that
+holds them, and the changes for stairs, caves and a controller described
+above, was installed on the phone in the evening of 2026-12-08 and has not
+been opened there. They have been seen only in the checks and against the
+real game in
 the Linux lab, where scripted swipes from both edges did nothing, taps and a
 held press at the same places did what they should, and the menu opened on
 Return to Game three times in one game. A scripted finger is not a thumb,

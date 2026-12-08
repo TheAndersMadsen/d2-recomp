@@ -170,7 +170,7 @@ Lane report with the full evidence and limits:
   installed and opened by hand for 40 seconds, where the swipes meant to
   leave the app reached the game. That, and a pause menu that could open on
   the wrong line, are fixed in the sources (`apple_play.c`: `EDGE_PT`,
-  `parked`) and not yet on the phone. No game has been looked at with the
+  `parked`). No game has been looked at with the
   phone folded. No physical controller has been connected (a scripted one
   played the game through SDL on Linux). Also on 2026-12-08 the project was
   read side by side with two others on the same `Game.exe`
@@ -180,8 +180,10 @@ Lane report with the full evidence and limits:
   buttons under a held Back with an on-screen sheet, cast buttons that bind
   in the skill list, touch keys that step aside. A scripted controller
   walked the lab's hero into the Den of Evil and out
-  (`platform/apple/scripts/lab_cave_tour.script`); none of it is on the
-  phone, and there is still one fixed layout with no remapping.
+  (`platform/apple/scripts/lab_cave_tour.script`). The build with all of
+  this was installed on the phone in the evening of 2026-12-08 and has not
+  been opened there (`docs/platform/PLAYTEST.md` lists what to try). There
+  is still one fixed layout with no remapping.
 
 ## Exact next actions (post-Wave 94)
 
