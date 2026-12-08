@@ -545,11 +545,14 @@ static void import_finished(void *user, int complete, const char *message) {
 }
 
 #ifdef D2R_APPLE_GAME_LAUNCH_REAL
-/* An app opened by hand on a phone gets no arguments. The two options that
- * only watch (--trace, --snap-layouts) can therefore also stand in the app's
- * documents, as Logs/launch-options.txt, one word each, and hold for every
- * run until the file is removed. Nothing that plays, limits or ends a run is
- * taken from there: what a person opens is theirs to play. */
+/* An app opened by hand on a phone gets no arguments. Options that change
+ * nothing about play can therefore also stand in the app's documents, as
+ * Logs/launch-options.txt, one word each, and hold for every run until the
+ * file is removed: the two that only watch (--trace, --snap-layouts), and
+ * --battlenet, the player's own switch for letting the game's Battle.net
+ * code reach the Internet (the game still connects only when the player
+ * presses Battle.net). Nothing that plays, limits or ends a run is taken
+ * from there: what a person opens is theirs to play. */
 static void standing_options(d2r_apple_app *app) {
     char path[1024], word[64];
     if (!d2r_apple_platform_beside(app->platform, "Logs/launch-options.txt", path, sizeof path)) return;
@@ -558,10 +561,12 @@ static void standing_options(d2r_apple_app *app) {
     while (fscanf(file, "%63s", word) == 1) {
         if (!strcmp(word, "--trace")) app->trace = 1;
         else if (!strcmp(word, "--snap-layouts")) app->snap_layouts = 1;
+        else if (!strcmp(word, "--battlenet")) app->launch_cfg.battlenet = 1;
         else SDL_Log("d2r-apple: Logs/launch-options.txt: %s is not taken from a file", word);
     }
     fclose(file);
-    SDL_Log("d2r-apple: standing options: trace=%d snap-layouts=%d", app->trace, app->snap_layouts);
+    SDL_Log("d2r-apple: standing options: trace=%d snap-layouts=%d battlenet=%d",
+            app->trace, app->snap_layouts, app->launch_cfg.battlenet);
 }
 #endif
 

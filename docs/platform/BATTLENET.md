@@ -30,6 +30,14 @@ build/.../d2r-playhost --game-dir <GameData> --battlenet
 | `--net-log FILE` | Optional. Writes the lane's traffic log there (JSON lines, every socket call with the bytes transferred), mode 0600, for the length of the run. |
 | `D2R_BATTLENET=1`, `D2R_NET_LOG=FILE` | The same, for launchers without an argument vector. |
 
+On a phone the app is opened by hand and gets no arguments, so the switch can
+stand in the app's documents instead: a file `Logs/launch-options.txt`
+holding the one word `--battlenet` applies to every run until the file is
+removed (`xcrun devicectl device copy to` puts it there). The launch log
+then reads `standing options: … battlenet=1`. The keys go into the game
+folder's archives as described below, before it is copied to the phone.
+This has been run on the Linux host only; no Apple device has run it yet.
+
 Why every address: the game resolves its gateway by name
 (`uswest`, `useast`, `asia`, `europe` `.battle.net`, picked by time zone from
 `data\global\gateways.txt`), and the realm and game servers that follow have
@@ -141,7 +149,8 @@ behind `LoadLibraryA`. Facts and lane reports: `docs/fleet/FLEET_WAVE95.md`.
 
 - The logon beyond the first packets: the version check, the key check
   (`SID_AUTH_CHECK`), the account logon screen.
-- Anything on macOS or iOS: the Apple app has no Battle.net switch yet.
+- Anything on macOS or iOS. The app now has a switch (the standing
+  `--battlenet` option), but no Apple device has run it.
 
 ## Privacy notes
 

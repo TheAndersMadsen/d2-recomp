@@ -336,11 +336,15 @@ On a phone the app keeps what it writes to standard error in
 no console is attached; the line `d2r-apple: layout ...` there gives the
 window, safe area and image rectangle the device really has.
 
-An app opened by hand gets no arguments, so the two options that only watch
-can also stand in the app's documents: a file `Logs/launch-options.txt`
-holding `--trace`, `--snap-layouts` or both applies to every run until it is
-removed (`devicectl device copy to` puts it there, also while the phone is
-locked). Options that play, limit or end a run are not taken from a file.
+An app opened by hand gets no arguments, so options that change nothing
+about play can also stand in the app's documents: a file
+`Logs/launch-options.txt` holding `--trace`, `--snap-layouts`, `--battlenet`
+or any of them applies to every run until it is removed (`devicectl device
+copy to` puts it there, also while the phone is locked). `--battlenet` is
+the player's own switch for letting the game's Battle.net code reach the
+Internet; the game still connects only when the player presses Battle.net
+([BATTLENET.md](BATTLENET.md)). Options that play, limit or end a run are
+not taken from a file.
 
 A script runs on a phone as well. Copy it into the app's documents as
 `Logs/NAME.script` and start the app with `--script Logs/NAME.script`; a path
