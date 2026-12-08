@@ -768,7 +768,11 @@ static uint32_t ws_accept(d2r_cpu *c, const uint32_t *a) {
     int nonblock = s->nonblock; uint64_t e = s->epoch;
     pthread_mutex_unlock(&lock);
     struct sockaddr_in addr; socklen_t len = sizeof addr;
-    int fd = accept(s->fd, (struct sockaddr *)&addr, &len), error = errno;
+    int fd, error;
+    do {
+        fd = accept(s->fd, (struct sockaddr *)&addr, &len);
+        error = errno;
+    } while (fd < 0 && error == EINTR);
     release(s);
     if (fd < 0) {
         uint32_t r = fail(d2r_winsock_error_from_errno(error));
@@ -989,19 +993,22 @@ static uint32_t transfer(d2r_cpu *c, const uint32_t *a, int sending, int address
     unsigned char zero = 0;
     void *data = a[2] ? buf : &zero;
     if (sending && a[2]) memcpy(data, d2r_mem_host_ptr(c->mem, a[1], a[2]), a[2]);
-    ssize_t rc; int truncated = 0;
-    if (sending) rc = sendto(s->fd, data, a[2], flags,
-                             has_addr ? (struct sockaddr *)&addr : NULL,
-                             has_addr ? sizeof addr : 0);
-    else {
-        struct iovec iov = {data, a[2]}; struct msghdr msg;
-        memset(&msg, 0, sizeof msg);
-        msg.msg_iov = &iov; msg.msg_iovlen = 1;
-        if (has_addr) { msg.msg_name = &addr; msg.msg_namelen = sizeof addr; }
-        rc = recvmsg(s->fd, &msg, flags);
-        truncated = (msg.msg_flags & MSG_TRUNC) != 0;
-    }
-    int error = errno;
+    ssize_t rc; int truncated = 0, error = 0;
+    do {
+        if (sending) {
+            rc = sendto(s->fd, data, a[2], flags,
+                        has_addr ? (struct sockaddr *)&addr : NULL,
+                        has_addr ? sizeof addr : 0);
+        } else {
+            struct iovec iov = {data, a[2]}; struct msghdr msg;
+            memset(&msg, 0, sizeof msg);
+            msg.msg_iov = &iov; msg.msg_iovlen = 1;
+            if (has_addr) { msg.msg_name = &addr; msg.msg_namelen = sizeof addr; }
+            rc = recvmsg(s->fd, &msg, flags);
+            truncated = (msg.msg_flags & MSG_TRUNC) != 0;
+        }
+        error = errno;
+    } while (rc < 0 && error == EINTR);
     uint32_t copied = rc < 0 ? 0 : (uint64_t)rc > a[2] ? a[2] : (uint32_t)rc;
     if (rc >= 0 && !sending) {
         put_bytes(c->mem, a[1], data, copied);
@@ -1090,7 +1097,11 @@ static uint32_t ws_select(d2r_cpu *c, const uint32_t *a) {
         int64_t left = due < 0 ? 100 : due - now_ms();
         int wait = left > 100 ? 100 : left > 0 ? (int)left : 0;
         int rc = poll(pf, n, wait);
-        if (rc < 0) { fail(d2r_winsock_error_from_errno(errno)); goto finish; }
+        if (rc < 0) {
+            if (errno == EINTR) continue;
+            fail(d2r_winsock_error_from_errno(errno));
+            goto finish;
+        }
         memset(ready, 0, n); result = 0;
         pthread_mutex_lock(&lock);
         for (uint32_t set = 0; set < 3; ++set) for (uint32_t i = starts[set]; i < starts[set] + counts[set]; ++i) {

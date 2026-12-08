@@ -57,6 +57,7 @@ typedef struct d2r_apple_app {
     int session_completed, session_result;
 #ifdef D2R_APPLE_BOOT_WIRING
     d2r_u32_host *boot_host;
+    int boot_host_text;
 #endif
 #ifdef D2R_APPLE_GAME_LAUNCH_REAL
     d2r_memory *launch_arena;
@@ -110,7 +111,12 @@ static void keyboard(void *user, int visible) {
     if (!app->window) return;
     /* Declares the game image as the text area first, so the system slides
      * the view up rather than covering the name field and its OK button. */
+#ifdef D2R_APPLE_BOOT_WIRING
+    if (app->boot_host_text && !visible) app->ui.keyboard = 0;
+    else d2r_apple_ui_keyboard(&app->ui, visible);
+#else
     d2r_apple_ui_keyboard(&app->ui, visible);
+#endif
     d2r_apple_play_keyboard(&app->play, visible);
 }
 static void platform_keyboard(void *user, int visible) {
@@ -427,15 +433,23 @@ static void script_quit(void *user, int failed) {
     app->quit = 1;
     d2r_apple_lifecycle_stop(app->lifecycle);
 }
+static void boot_text_input(void *user, int enabled) {
+    d2r_apple_app *app = user;
+    if (!app || !app->window) return;
+    if (enabled) SDL_StartTextInput(app->window);
+    else SDL_StopTextInput(app->window);
+}
 static void boot_try_start(d2r_apple_app *app) {
     app->launch_arena = d2r_mem_reserve();
     if (!app->launch_arena) {
         set_message(app, "Game launch: 4 GiB guest arena reservation failed.");
         return;
     }
+    const int use_host_text = !app->ui.pads_wanted;
     const d2r_u32_host_config cfg = {D2R_U32_HOST_EVENTS_PUSHED,
-        D2R_U32_HOST_TEXT_SYNTH, 0, 0};
-    app->boot_host = d2r_u32_host_create(&cfg, NULL);
+        use_host_text ? D2R_U32_HOST_TEXT_HOST : D2R_U32_HOST_TEXT_SYNTH, 0, 0};
+    const d2r_u32_host_services svc = { .user = app, .text_input = boot_text_input };
+    app->boot_host = d2r_u32_host_create(&cfg, use_host_text ? &svc : NULL);
     if (!app->boot_host) {
         (void)d2r_mem_destroy(app->launch_arena);
         app->launch_arena = NULL;
@@ -494,6 +508,7 @@ static void boot_try_start(d2r_apple_app *app) {
         set_message(app, "Game launch: session start refused (restart the app to retry).");
         return;
     }
+    app->boot_host_text = use_host_text;
     app->start_tick = SDL_GetTicks();
     d2r_apple_platform_set_playing(app->platform, 1);
     set_message(app, "Game session started.");
@@ -790,18 +805,18 @@ static void handle_event(d2r_apple_app *app, SDL_Event *event) {
     }
     d2r_apple_sdl_input_event(&app->input, event);
 #ifdef D2R_APPLE_BOOT_WIRING
-    /* Keyboard input reaches the guest through the session's USER32 host. SDL
-     * reports hardware keys and the on-screen keyboard alike as key presses
-     * (UIKit text arrives as a virtual key down/up per character, bracketed
-     * by Shift when the character needs it), and the host's TEXT_SYNTH mode
-     * lets the guest's TranslateMessage derive WM_CHAR from them. Without
-     * this the Keyboard button raised a keyboard whose keys went nowhere, so
-     * a first character could not be named. Pointer events are deliberately
-     * not forwarded: touches and controllers own the cursor and the mouse
-     * buttons through the virtual controls (apple_user32_input.h). The host
-     * keeps hardware keys and virtual-control keys in separate slots. */
+    /* Keyboard input reaches the guest through the session's USER32 host. On
+     * desktop runs (!pads_wanted) the host uses TEXT_HOST (SDL_EVENT_TEXT_INPUT)
+     * so international / AltGr characters like '@' reach WM_CHAR natively. On
+     * touch/iOS runs it keeps TEXT_SYNTH (UIKit text arrives as virtual keys
+     * bracketed by Shift) and lets TranslateMessage derive WM_CHAR. Pointer
+     * events are deliberately not forwarded: touches and controllers own the
+     * cursor and the mouse buttons through the virtual controls
+     * (apple_user32_input.h). The host keeps hardware keys and virtual-control
+     * keys in separate slots. */
     if (app->boot_host && (event->type == SDL_EVENT_KEY_DOWN ||
-                           event->type == SDL_EVENT_KEY_UP))
+                           event->type == SDL_EVENT_KEY_UP ||
+                           event->type == SDL_EVENT_TEXT_INPUT))
         (void)d2r_u32_host_handle_sdl_event(app->boot_host, event);
 #endif
     if (event->type == SDL_EVENT_WINDOW_FOCUS_LOST)
@@ -821,6 +836,7 @@ static int poll_completion(d2r_apple_app *app) {
         if (app->boot_host) {
             d2r_u32_host_destroy(app->boot_host);
             app->boot_host = NULL;
+            app->boot_host_text = 0;
         }
 #endif
 #ifdef D2R_APPLE_GAME_LAUNCH_REAL

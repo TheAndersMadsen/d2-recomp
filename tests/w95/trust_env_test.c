@@ -628,8 +628,14 @@ static int test_custom_module_path(uint32_t handle, char *out, size_t cap) {
     return -1;
 }
 
-static int load_extra_k32_image(d2r_memory *mem, d2r_pe_image **img_out,
-                                uint32_t thunks[12], const char *const names[12]) {
+static uint32_t sentinel_GetActiveWindow(d2r_cpu *c, const uint32_t *a) {
+    (void)c; (void)a;
+    return 0x12345678u;
+}
+
+static int load_extra_dll_image(d2r_memory *mem, uint32_t img_base, const char *dll,
+                                d2r_pe_image **img_out, uint32_t *thunks,
+                                const char *const *names, uint32_t count) {
     uint32_t file_sz = 0x2000u;
     uint8_t *pe = calloc(1, file_sz);
     if (!pe) return -1;
@@ -644,7 +650,7 @@ static int load_extra_k32_image(d2r_memory *mem, d2r_pe_image **img_out,
     uint32_t opt = 0x98u;
     wr16(pe, opt, 0x010Bu);
     wr32(pe, opt + 16u, 0x1000u);
-    wr32(pe, opt + 28u, 0x00700000u);
+    wr32(pe, opt + 28u, img_base);
     wr32(pe, opt + 32u, 0x1000u);
     wr32(pe, opt + 36u, 0x0200u);
     wr32(pe, opt + 56u, 0x3000u);
@@ -663,21 +669,23 @@ static int load_extra_k32_image(d2r_memory *mem, d2r_pe_image **img_out,
 
     uint32_t rbase = 0x200u, ilt_off = 0x100u, str_off = 0x300u;
     uint32_t dll_rva = 0x1000u + str_off;
-    memcpy(pe + rbase + str_off, "KERNEL32.dll", 13u);
-    str_off = (uint32_t)align4_sz(str_off + 13u);
+    size_t dl = strlen(dll) + 1u;
+    memcpy(pe + rbase + str_off, dll, dl);
+    str_off = (uint32_t)align4_sz(str_off + dl);
     wr32(pe, rbase + 0u, 0x1000u + ilt_off);
     wr32(pe, rbase + 12u, dll_rva);
     wr32(pe, rbase + 16u, 0x1000u + ilt_off);
 
-    uint32_t slots[12];
-    for (uint32_t i = 0; i < 12u; i++) {
+    uint32_t slots[16];
+    if (count > 16u) { free(pe); return -1; }
+    for (uint32_t i = 0; i < count; i++) {
         uint32_t hn_rva = 0x1000u + str_off;
         wr16(pe, rbase + str_off, 0u);
         size_t nl = strlen(names[i]) + 1u;
         memcpy(pe + rbase + str_off + 2u, names[i], nl);
         str_off = (uint32_t)align4_sz(str_off + 2u + nl);
         wr32(pe, rbase + ilt_off, hn_rva);
-        slots[i] = 0x00700000u + 0x1000u + ilt_off;
+        slots[i] = img_base + 0x1000u + ilt_off;
         ilt_off += 4u;
     }
     wr32(pe, rbase + ilt_off, 0u);
@@ -685,7 +693,7 @@ static int load_extra_k32_image(d2r_memory *mem, d2r_pe_image **img_out,
     int rc = d2r_pe_load(mem, pe, file_sz, 0u, img_out);
     free(pe);
     if (rc != 0 || !*img_out) return -1;
-    for (uint32_t i = 0; i < 12u; i++) thunks[i] = d2r_load32(mem, slots[i], 0u);
+    for (uint32_t i = 0; i < count; i++) thunks[i] = d2r_load32(mem, slots[i], 0u);
     return 0;
 }
 
@@ -791,9 +799,11 @@ int main(int argc, char **argv) {
         CHECK(found_wvt == 1);
     }
 
-    /* Test reverse order: win32_114d BEFORE trust_env */
+    /* Test reverse order: win32_114d + pre-registered USER32!GetActiveWindow BEFORE trust_env */
     d2r_shim_reset();
     CHECK(d2r_register_win32_114d(mem) == 0);
+    CHECK(d2r_register_shim("USER32.dll", "GetActiveWindow", sentinel_GetActiveWindow,
+                            0u, D2R_CONV_STDCALL) == 0);
     CHECK(d2r_register_trust_env() == 0);
 
     d2r_pe_image *img = NULL;
@@ -1097,8 +1107,23 @@ int main(int argc, char **argv) {
     CHECK(d2r_register_kernel32_sync() > 0);
     d2r_pe_image *k32_img = NULL;
     uint32_t kth[12];
-    CHECK(load_extra_k32_image(mem, &k32_img, kth, k_extra_names) == 0);
+    CHECK(load_extra_dll_image(mem, 0x00700000u, "KERNEL32.dll", &k32_img, kth,
+                               k_extra_names, 12u) == 0);
     CHECK(d2r_dispatch_add_image(k32_img) == 0);
+
+    static const char *const k_u32_names[2] = { "GetActiveWindow", "MessageBoxW" };
+    d2r_pe_image *u32_img = NULL;
+    uint32_t uth[2];
+    CHECK(load_extra_dll_image(mem, 0x00710000u, "USER32.dll", &u32_img, uth,
+                               k_u32_names, 2u) == 0);
+    CHECK(d2r_dispatch_add_image(u32_img) == 0);
+
+    /* Verify pre-registered GetActiveWindow was preserved and MessageBoxW honors MB_YESNO */
+    CHECK(call_shim(mem, &cpu, uth[0], NULL, 0u) == 0x12345678u);
+    uint32_t mb_yesno[4] = { 0u, 0u, 0u, 4u /* MB_YESNO */ };
+    uint32_t mb_ok[4] = { 0u, 0u, 0u, 0u /* MB_OK */ };
+    CHECK(call_shim(mem, &cpu, uth[1], mb_yesno, 4u) == 6u /* IDYES */);
+    CHECK(call_shim(mem, &cpu, uth[1], mb_ok, 4u) == 1u /* IDOK */);
 
     {
         uint32_t a1[1] = { 0xCAFEBABEu };
@@ -1172,6 +1197,7 @@ int main(int argc, char **argv) {
     d2r_file_set_root(NULL);
     d2r_teb_install(NULL);
     d2r_dispatch_shutdown();
+    CHECK(d2r_pe_destroy(u32_img) == 0);
     CHECK(d2r_pe_destroy(k32_img) == 0);
     CHECK(d2r_pe_destroy(img) == 0);
     CHECK(d2r_mem_destroy(mem) == 0);

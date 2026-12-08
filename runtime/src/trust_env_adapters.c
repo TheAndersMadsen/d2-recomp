@@ -30,6 +30,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 
 #define TRUST_ENV_PC 0x00000000u
@@ -2064,7 +2065,10 @@ static uint32_t sh_RtlUnwind(d2r_cpu *c, const uint32_t *a) { (void)c; (void)a; 
 static uint32_t sh_EnumSystemLocalesW(d2r_cpu *c, const uint32_t *a) { (void)c; (void)a; return 1u; }
 static uint32_t sh_SetEnvironmentVariableA(d2r_cpu *c, const uint32_t *a) { (void)c; (void)a; return 1u; }
 static uint32_t sh_GetActiveWindow(d2r_cpu *c, const uint32_t *a) { (void)c; (void)a; return 0u; }
-static uint32_t sh_MessageBoxW(d2r_cpu *c, const uint32_t *a) { (void)c; (void)a; return 1u; /* IDOK */ }
+static uint32_t sh_MessageBoxW(d2r_cpu *c, const uint32_t *a) {
+    (void)c;
+    return (a[3] & 0xFu) == 4u /* MB_YESNO */ ? 6u /* IDYES */ : 1u /* IDOK */;
+}
 
 static uint32_t sh_IsProcessorFeaturePresent(d2r_cpu *c, const uint32_t *a) {
     (void)c;
@@ -2164,6 +2168,18 @@ static uint32_t sh_SetFilePointerEx(d2r_cpu *c, const uint32_t *a) {
     return 1u;
 }
 
+static int shim_is_registered(const char *dll, const char *name) {
+    uint32_t n = d2r_dispatch_shim_count();
+    for (uint32_t i = 0; i < n; ++i) {
+        d2r_shim_view v;
+        if (d2r_dispatch_shim_view(i, &v) == 0 &&
+            strcasecmp(v.dll, dll) == 0 && strcmp(v.name, name) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int d2r_register_trust_env(void) {
     int rc = 0;
     for (uint32_t i = 0; i < D2R_TRUST_ENV_SHIM_COUNT; i++) {
@@ -2197,6 +2213,7 @@ int d2r_register_trust_env(void) {
         {"USER32.dll",   "MessageBoxW",               sh_MessageBoxW,               4u},
     };
     for (size_t i = 0; i < sizeof k_extra / sizeof k_extra[0]; ++i) {
+        if (shim_is_registered(k_extra[i].dll, k_extra[i].name)) continue;
         if (d2r_register_shim_ex(k_extra[i].dll, k_extra[i].name, k_extra[i].fn,
                                  k_extra[i].nargs, D2R_CONV_STDCALL,
                                  "trust_env", "CheckRevision.dll CRT/Win32 support (ADR-004)",

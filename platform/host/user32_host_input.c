@@ -629,7 +629,9 @@ static int handle_text(d2r_u32_host *h, const SDL_TextInputEvent *e) {
     uint32_t lp = staged ? h->staged_msg.lParam : h->last_down_lparam;
     if (!lp) lp = 1;
     uint32_t dropped = 0;
-    int sys = alt_held(h) && !ctrl_held(h);
+    /* Only Left-Alt produces WM_SYSCHAR; Right-Alt (AltGr on European layouts) produces WM_CHAR. */
+    int sys = (h->keys[SDL_SCANCODE_LALT].down ||
+               h->keys[PHYSICAL_KEYS + D2R_VK_MENU].down) && !ctrl_held(h);
 
     SDL_LockMutex(h->lock);
     if (staged) b[n++] = h->staged_msg;

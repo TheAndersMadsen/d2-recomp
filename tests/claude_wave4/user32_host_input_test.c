@@ -734,7 +734,7 @@ static void test_text(void) {
     d2r_u32_host_get_stats(h, &st);
     CHECK_EQ(st.dropped_chars, 1);
 
-    /* Alt held: text becomes WM_SYSCHAR. */
+    /* Left-Alt held: text becomes WM_SYSCHAR. */
     feed(h, key_ev(1, SDL_SCANCODE_LALT, SDLK_LALT, 0));
     feed(h, key_ev(1, SDL_SCANCODE_X, SDLK_X, 0));
     feed(h, text_ev("x"));
@@ -742,6 +742,18 @@ static void test_text(void) {
     CHECK_EQ(n, 3);
     CHECK_EQ(m[1].message, D2R_WM_SYSKEYDOWN);
     CHECK_EQ(m[2].message, D2R_WM_SYSCHAR);
+    feed(h, key_ev(0, SDL_SCANCODE_X, SDLK_X, 0));
+    feed(h, key_ev(0, SDL_SCANCODE_LALT, SDLK_LALT, 0));
+    (void)drain(h, m, 32);
+
+    /* Right-Alt (AltGr) held: text remains WM_CHAR on European layouts. */
+    feed(h, key_ev(1, SDL_SCANCODE_RALT, SDLK_RALT, 0));
+    feed(h, key_ev(1, SDL_SCANCODE_2, SDLK_2, 0));
+    feed(h, text_ev("@"));
+    n = drain(h, m, 32);
+    CHECK_EQ(n, 3);
+    CHECK_EQ(m[2].message, D2R_WM_CHAR);
+    CHECK_EQ(m[2].wParam, '@');
     d2r_u32_host_destroy(h);
     CHECK_EQ(r.text_input_last, 0);          /* disabled on destroy */
 }

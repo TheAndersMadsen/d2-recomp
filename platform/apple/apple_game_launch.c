@@ -754,6 +754,25 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
             mkdir(temp_dir, 0700) != 0 && errno != EEXIST)
             fprintf(stderr, "d2r-launch: cannot create the game's temp folder %s (errno %d); "
                             "the game will fail to write temp files\n", temp_dir, errno);
+        /* Create parent folders returned by SHGetFolderPathA so non-recursive
+         * CreateDirectoryA("...\\Blizzard Entertainment") calls (e.g. bncache.dat) succeed. */
+        static const char *const k_profile_dirs[] = {
+            "Users",
+            "Users/Player",
+            "Users/Player/Desktop",
+            "Users/Player/My Documents",
+            "Users/Player/Application Data",
+            "Users/Player/Local Settings",
+            "Users/Player/Local Settings/Application Data",
+            "Users/Player/All Users",
+            "Users/Player/All Users/Application Data",
+        };
+        for (size_t i = 0; i < sizeof k_profile_dirs / sizeof k_profile_dirs[0]; ++i) {
+            char dir[1200];
+            int d = snprintf(dir, sizeof dir, "%s/%s", cfg->game_root, k_profile_dirs[i]);
+            if (d > 0 && (size_t)d < sizeof dir)
+                (void)mkdir(dir, 0700);
+        }
     }
 
     /* The player's own options first, then what this host decides. */
