@@ -163,19 +163,34 @@ class CodecTests(unittest.TestCase):
 
 
 class KeyShapeTests(unittest.TestCase):
-    def test_alphabet_is_24_characters_without_y(self):
-        self.assertEqual(len(cdkey.KEY_ALPHABET), 24)
-        self.assertEqual(len(set(cdkey.KEY_ALPHABET)), 24)
-        self.assertEqual(cdkey.KEY_ALPHABET, "246789BCDEFGHJKMNPRTVWXZ")
-        self.assertNotIn("Y", cdkey.KEY_ALPHABET)
+    def test_alphabet_16_and_26(self):
+        self.assertEqual(len(cdkey.KEY_ALPHABET_16), 24)
+        self.assertEqual(len(set(cdkey.KEY_ALPHABET_16)), 24)
+        self.assertEqual(cdkey.KEY_ALPHABET_16, "246789BCDEFGHJKMNPRTVWXZ")
+        self.assertEqual(cdkey.KEY_ALPHABET, cdkey.KEY_ALPHABET_16)
+        self.assertNotIn("Y", cdkey.KEY_ALPHABET_16)
+        self.assertEqual(len(cdkey.KEY_ALPHABET_26), 25)
+        self.assertEqual(len(set(cdkey.KEY_ALPHABET_26)), 25)
+        self.assertEqual(cdkey.KEY_ALPHABET_26, "246789BCDEFGHJKMNPRTVWXYZ")
+        self.assertIn("Y", cdkey.KEY_ALPHABET_26)
 
     def test_normalise_key(self):
         k = cdkey.normalise_key("x822-94nk 8bcf\ng8fn", 16)
         self.assertEqual(k, SYNTHETIC_CLASSIC)
         self.assertEqual(cdkey.normalise_key(SYNTHETIC_CLASSIC, 16), SYNTHETIC_CLASSIC)
+        self.assertEqual(cdkey.normalise_key(SYNTHETIC_CLASSIC, None, check_digit=True), SYNTHETIC_CLASSIC)
+        # 26-char keys accept 'Y' and length=None
+        y26 = "Y" + SYNTHETIC_EXPANSION[1:]
+        self.assertEqual(cdkey.normalise_key("y" + SYNTHETIC_EXPANSION[1:], None, check_digit=True), y26)
+        self.assertEqual(cdkey.normalise_key(y26, 26), y26)
+        # 16-char key with invalid check digit is refused when check_digit=True
+        bad_chk = ("2" if SYNTHETIC_CLASSIC[0] != "2" else "4") + SYNTHETIC_CLASSIC[1:]
+        with self.assertRaisesRegex(cdkey.KeyShapeError, "check digit"):
+            cdkey.normalise_key(bad_chk, None, check_digit=True)
         for bad, length in (("246789BCDEFGHJK", 16), ("246789BCDEFGHJKMM", 16),
                             ("Y46789BCDEFGHJKM", 16), ("146789BCDEFGHJKM", 16),
-                            ("A46789BCDEFGHJKM", 16), ("7BKKT2EDCXG7W9WWR88W686RG", 26)):
+                            ("A46789BCDEFGHJKM", 16), ("7BKKT2EDCXG7W9WWR88W686RG", 26),
+                            ("short", None), ("X" * 20, None)):
             with self.assertRaises(cdkey.KeyShapeError, msg=bad):
                 cdkey.normalise_key(bad, length)
 
@@ -407,6 +422,7 @@ class CommandLineTests(unittest.TestCase):
         self.assertIn("no receipt", err)
 
     def test_classic_only_archive_install(self):
+        # classic_only archive install
         char_orig = _sha256(self.game / "d2char.mpq")
         rc, out, err = self.run_cli(["install", "--classic-only"], SYNTHETIC_CLASSIC + "\n")
         self.assertEqual(rc, 0, err)
@@ -416,6 +432,36 @@ class CommandLineTests(unittest.TestCase):
         rc, out, _ = self.run_cli(["verify", "--classic-only"], SYNTHETIC_CLASSIC + "\n")
         self.assertEqual(rc, 0)
         self.assertIn("classic: OK", out)
+
+    def test_digital_26_and_retail_16_pairs_and_replace(self):
+        sfx_orig = _sha256(self.game / "d2sfx.mpq")
+        char_orig = _sha256(self.game / "d2char.mpq")
+
+        # 26-char Classic (with 'Y') + 26-char Expansion (with 'Y')
+        c26 = "Y" + _key(26, 10)[1:]
+        e26 = "Y" + _key(26, 20)[1:]
+        rc, out, err = self.run_cli(["install"], f"{c26}\n{e26}\n")
+        self.assertEqual(rc, 0, err)
+        rc, out, _ = self.run_cli(["verify"], f"{c26}\n{e26}\n")
+        self.assertEqual(rc, 0, out)
+        self.assertIn(f"classic: OK {cdkey.mask(c26)}", out)
+        self.assertIn(f"expansion: OK {cdkey.mask(e26)}", out)
+
+        # --replace installs a 16+16 retail pair cleanly
+        c16 = _key(16, 30)
+        e16 = _key(16, 40)
+        rc, out, err = self.run_cli(["install", "--replace"], f"{c16}\n{e16}\n")
+        self.assertEqual(rc, 0, err)
+        rc, out, _ = self.run_cli(["verify"], f"{c16}\n{e16}\n")
+        self.assertEqual(rc, 0, out)
+        self.assertIn(f"classic: OK {cdkey.mask(c16)}", out)
+        self.assertIn(f"expansion: OK {cdkey.mask(e16)}", out)
+
+        # uninstall still restores exact original pristine SHA-256
+        rc, out, err = self.run_cli(["uninstall"])
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(_sha256(self.game / "d2sfx.mpq"), sfx_orig)
+        self.assertEqual(_sha256(self.game / "d2char.mpq"), char_orig)
 
     def test_loose_direct_fallback(self):
         rc, out, err = self.run_cli(["install", "--loose-direct", "--owner"], self.keys)

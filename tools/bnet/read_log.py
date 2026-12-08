@@ -39,8 +39,9 @@ NAMES = {
     0x57: "SID_AUTH_ACCOUNTUPGRADE", 0x58: "SID_AUTH_ACCOUNTUPGRADEPROOF",
     0x59: "SID_SETEMAIL", 0x25: "SID_PING", 0x0A: "SID_ENTERCHAT",
     0x0B: "SID_GETCHANNELLIST", 0x0C: "SID_JOINCHANNEL", 0x0F: "SID_CHATEVENT",
-    0x0E: "SID_CHATCOMMAND", 0x05: "SID_NETGAMEPORT", 0x45: "SID_REALMLOGIN",
-    0x46: "SID_REALMLOGON", 0x49: "SID_FILETIME",
+    0x0E: "SID_CHATCOMMAND", 0x05: "SID_NETGAMEPORT", 0x33: "SID_GETFILETIME",
+    0x3A: "SID_LOGONRESPONSE2", 0x3E: "SID_LOGONREALMEX", 0x40: "SID_QUERYREALMS2",
+    0x45: "SID_REALMLOGIN", 0x46: "SID_NEWS_INFO", 0x49: "SID_FILETIME",
 }
 
 
@@ -72,7 +73,7 @@ def packets(sock_conns: dict) -> list:
 def verdict(pk: list, conns: dict) -> dict:
     v = {k: None for k in ("connected", "auth_info_sent", "auth_info_reply",
                            "auth_check_sent", "auth_check_result",
-                           "account_logon", "logged_on")}
+                           "account_logon", "logged_on", "realm_logon")}
     v["connections"] = [
         {k: c.get(k) for k in ("sock", "local", "peer")} | {"bytes_to_server": len(c["cs"]),
                                                              "bytes_from_server": len(c["sc"])}
@@ -97,12 +98,14 @@ def verdict(pk: list, conns: dict) -> dict:
         elif pid == 0x51 and r["direction"] == "sc" and v["auth_check_result"] is None:
             v["auth_check_result"] = {"t": r["t"], "code": f.get("result"),
                                       "meaning": f.get("meaning"), "info": f.get("info")}
-        elif pid == 0x53 and r["direction"] == "cs" and v["account_logon"] is None:
+        elif pid in (0x3A, 0x53) and r["direction"] == "cs" and v["account_logon"] is None:
             v["account_logon"] = {"t": r["t"]}
-        elif pid == 0x54 and r["direction"] == "sc" and v["logged_on"] is None:
+        elif pid in (0x3A, 0x54) and r["direction"] == "sc" and v["logged_on"] is None:
             code = struct.unpack_from("<I", bytes.fromhex(r["hex"]), 0)[0] if len(r["hex"]) >= 8 else None
             v["logged_on"] = {"t": r["t"], "result": hex(code) if code is not None else None,
                               "ok": code == 0}
+        elif pid == 0x3E and r["direction"] == "sc" and v["realm_logon"] is None:
+            v["realm_logon"] = {"t": r["t"]}
     return v
 
 

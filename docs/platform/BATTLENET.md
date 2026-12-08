@@ -18,6 +18,25 @@ giving it what it needs to log on. It says what is verified and what is not.
   as they treat the Windows one. The client code is the retail code, but it
   runs under this runtime. No claim of "ban-proof" is made anywhere.
 
+## Quick start: install your CD keys and connect
+
+1. Install your classic Diablo II and Lord of Destruction keys into `<GameData>`
+   (both support **16- or 26-character** keys, including `'Y'` in 26-character
+   keys; use `--replace` to swap previously installed keys, and `show` /
+   `verify` / `uninstall` to inspect or remove them):
+
+```sh
+python3 tools/bnet/cdkey.py install --game-dir <GameData>
+```
+
+2. Run `d2r-playhost` with `--battlenet` (on a build linked with
+   `-DD2R_CHECKREV_LIB=... -DD2R_CHECKREV_SHA256=...` so `CheckRevision.dll`
+   can run):
+
+```sh
+build/bnet/playhost-cmake/d2r-playhost --game-dir <GameData> --battlenet
+```
+
 ## Turning it on (Linux `d2r-playhost`)
 
 ```sh
@@ -73,18 +92,21 @@ The game's current directory is the GameData folder (`C:\` to the game).
 - **The CD keys**, where the retail installer keeps them: inside the game's
   archives, read by the game's own decoder
   (`docs/reversing/CDKEY_FILES.md`):
-  - Diablo II (classic, 16 characters): `d2sfx.mpq` →
+  - Diablo II (classic, **16 or 26 characters**): `d2sfx.mpq` →
     `data\global\sfx\cursor\wavindx.wav`
   - the owner name the installer asks for: `d2sfx.mpq` →
     `data\global\sfx\cursor\curindx.wav`
-  - Lord of Destruction (expansion, 26 characters): `d2char.mpq` →
+  - Lord of Destruction (expansion, **16 or 26 characters**): `d2char.mpq` →
     `data\global\chars\am\cof\amblxbow.cof`
 
   The files are in the game's own encoded format, not plain text.
+  (`Game.exe` `0x51dfc0` routes either slot by string length: 16-character keys
+  use the 24-character alphabet `0x6df238` with no `'Y'`; 26-character keys
+  use the 25-character alphabet `0x6e0100` which includes `'Y'`.)
 
 ## CD keys — status
 
-The codec (`tools/bnet/cdkey.py`) and retail MPQ writer (`tools/mpq_write.py`, `w95-keympq`) are done and proved: the encoder matches the game's own encoder under Unicorn across synthetic payloads, the MPQ writer appends/strips the retail archive paths (`d2sfx.mpq`, `d2char.mpq`), and the recompiled 1.14d loader reads them back with zero loose files (`18/18` checks). No real player key has been installed yet. Keys are never passed on a command line, logged, or committed.
+The codec (`tools/bnet/cdkey.py`) and retail MPQ writer (`tools/mpq_write.py`, `w95-keympq`) accept both 16- and 26-character keys for either slot (including `'Y'` in 26-char keys, 16-char check-digit validation on stdin, and `--replace`), match the game's own encoder and both x86 key decoders (`0x51ddd0` / `0x522ae0`) under Unicorn across synthetic payloads, append/strip the retail archive paths (`d2sfx.mpq`, `d2char.mpq`), and are read back by the recompiled 1.14d loader with zero loose files. No real player key has been installed yet. Keys are never passed on a command line, logged, or committed.
 
 ## Verified so far (2026-12-08)
 
@@ -104,6 +126,7 @@ The codec (`tools/bnet/cdkey.py`) and retail MPQ writer (`tools/mpq_write.py`, `
 | Real Authenticode verifier (`w95-crypto`) and Win32 crypto/version/trust shims verify both `CheckRevision.dll` (2020) and `Game.exe` (2016) at 2026 wall-clock time (`trusted=1, ts=1`), and reject tampered/unsigned/empty-store PEs | `make BUILD_DIR=… test-trust-env test-trust-env-sanitize` (`tests/w95/trust_env_test.c`); `docs/reversing/TRUST.md` |
 | Offline end-to-end `d2r-playhost` + `Game.exe` + `CheckRevision.dll` verification: `--battlenet` gate off by default (no module bound without `--battlenet`) and bound with `--battlenet` (`371/371` IAT, `0` outbound traffic at menu); `Game.exe` signature gate `f_00516de1` and `LoadLibraryA` → `CheckRevision("JVT24gAA")` → `FreeLibrary` (2 consecutive cycles) return `out_chk=0x37516f42`, `out_info="ypa29ynEIIvFNTTlZGj05r0="`, `0` traps; tampered `CheckRevision.dll` is refused (`LastError=126`) and tampered `Game.exe` drops to `0x79517168` / `"HwswrN1fQCraP8KSxYUbPz8="` | `build/bnet/w95-adr004-verify/host.stderr.txt`, `build/bnet/w95-adr004-bnet-menu/host.stderr.txt`, `build/bnet/game_bnet_e2e_proof` (`failures=0 traps=0`) |
 | First-try Battle.net readiness fixes (`trust_env_adapters.c` `k_extra[]` `shim_is_registered()` guard preserving `GetActiveWindow`/`SetEnvironmentVariableA`/`RtlUnwind` + `MessageBoxW` `MB_YESNO` `IDYES`; `apple_game_launch.c` creating `Users/Player/.../All Users/Application Data` tree for `bncache.dat`; `app_main.c`/`user32_host_input.c` desktop `D2R_U32_HOST_TEXT_HOST` + `SDL_EVENT_TEXT_INPUT` + `RALT` `AltGr` + focus-loss guard; `winsock_adapters.c` `EINTR` retry loops) and full local mock Battle.net E2E on unmodified `d2r-playhost --battlenet` with MPQ-installed synthetic keys (`127.0.0.1:6112` & `:6113`, 2 consecutive sessions): `SID_AUTH_INFO` → `SID_PING` → BNFTP `CheckRevision.mpq` → Authenticode + lifted `CheckRevision("JVT24gAA")` (`0x37516f42` / `"ypa29ynEIIvFNTTlZGj05r0="`) → `SID_AUTH_CHECK` → `SID_GETFILETIME`/BNFTP `bnserver-D2DV.ini` → `SID_LOGONRESPONSE2` → `SID_QUERYREALMS2` → `SID_LOGONREALMEX` → MCP `0x01`/`0x19` Character Selection (`LOCALREALM`), clean ESC/reconnect (`bncache.dat` persisted, `Temp/` empty), `rc=0`, `0` traps | `make BUILD_DIR=… test-trust-env test-winsock` (+ Clang sanitize), `ctest` `23/23`, `user32_host_input_test` `4628` checks, `build/bnet/mock_bnet_run/e2e_summary.json` |
+| 16/26-character CD-key + `'Y'` alphabet (`0x6e0100` / `0x522AE0`) + `--replace` support, fixed `run_bnet.py`/`read_log.py` 36-byte `SID_AUTH_CHECK` decoder, fresh empty-registry gateway auto-population (`GATEWAY: EUROPE`, 0 connects at menu), and full mock E2E with 26+26 `'Y'` keys through Character Select (`MockSorc`), Battle.net Lobby, Enter Chat, chat send/display (`<Baron testuser> hi`), Create Game panel, and clean `QUIT` (`rc=0`, `0` traps), plus `MCP_CREATEGAME` (`0x03`) → `MCP_JOINGAME` (`0x04`) → D2GS `127.0.0.1:4000` `0x68` (`D2GS_GAMELOGON`, 37B) handshake | `unittest` (`mpq_write_test` + `cdkey_test` + Unicorn `x86_oracle`: `39` tests OK), `build/bnet/fresh_reg_test/`, `build/bnet/mock_bnet_run/e2e_summary.json` |
 
 ## What blocks the logon (found 2026-12-08)
 
@@ -144,11 +167,11 @@ server's answer.
 
 Implemented and proven offline end-to-end on ARM64 Linux (`w95-keympq`, `w95-modload`, `w95-modlift`, `w95-crypto`, and `--battlenet`-gated `d2r-playhost` host wiring). Facts and lane reports: `docs/fleet/FLEET_WAVE95.md`.
 
-## Not verified yet
+## Not verified yet — and what blocks Closed Battle.net gameplay
 
-- The live logon against Blizzard's official servers (`uswest.battle.net` / `useast.battle.net` / `europe.battle.net` / `asia.battle.net`) beyond initial `SID_AUTH_INFO` / `CheckRevision.mpq` download: full BNCS auth, realm logon, MCP character creation, lobby/chat, and in-game D2GS are proved locally only up to Character Selection against our mock server (`127.0.0.1:6112` / `:6113`) and still await the player's real CD keys and an authorized live run.
-- In-game Warden (`D2GS 0xAE` → `FUN_004e0730`): `Game.exe` dynamically maps and executes x86 module code via `VirtualAlloc`; Warden is not invoked during BNCS logon, account auth, realm/character selection, or lobby chat, so those work cleanly, but if Blizzard's classic 1.14d D2GS servers still send Warden challenges after joining a game they would not execute natively without module lifting.
-- Anything on macOS or iOS hardware (the `--battlenet` option and `d2r_maybe_link_checkrev` CMake wiring exist for `${D2R_APP_TARGET}`, but no Apple device has run them yet).
+- **Live Blizzard Battle.net servers** (`uswest` / `useast` / `asia` / `europe` `.battle.net`): end-to-end BNCS auth, realm logon, MCP character selection, Battle.net lobby, and chat are verified locally against our mock server (`127.0.0.1:6112` / `:6113`), but live logon with real player CD keys against Blizzard's official servers has not been run yet.
+- **Joining a Closed Battle.net game world (`D2GS` / Warden bootstrap `FUN_004803c0`)**: joining **any** Closed Battle.net game (`DAT_007a0610 == 2 || 3`, via `FUN_0044f360` → `FUN_004803c0` → `FUN_0047fee0` → `FUN_0047fc70(&DAT_006d74b0, &DAT_006d8778)` → `FUN_004e0730` → `FUN_00480230` at `0x0048029f`) unconditionally RC4-decrypts, decompresses, relocates onto `VirtualAlloc` (`+ FlushInstructionCache`), and calls `Game.exe`'s embedded **4,792-byte Maiev Warden bootstrap x86 module** (`&DAT_006d74b0`) **before** any server `0xAE` challenge arrives — causing `CPU trap at 0x0048029f: unresolved control transfer` after sending `0x68` (`D2GS_GAMELOGON`). Single Player and TCP/IP LAN do not call `FUN_004803c0` and enter gameplay cleanly; Closed Battle.net gameplay requires an explicit ADR decision on handling `VirtualAlloc`-relocated Warden modules (starting with `&DAT_006d74b0`, plus dynamic server-sent `0xAE` modules if official Blizzard D2GS sends them).
+- **macOS and iOS hardware**: `--battlenet` and `d2r_maybe_link_checkrev` CMake wiring exist for `${D2R_APP_TARGET}`, but no Apple device has run them yet.
 
 ## Privacy notes
 

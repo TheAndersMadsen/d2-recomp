@@ -5,9 +5,13 @@ The retail Game.exe 1.14d keeps the player's keys inside two of its MPQ
 archives and reads them back with its own loader (0x5234d0) and decoder
 (0x5232b0 -> 0x522e10):
 
-    classic key (16 chars)    d2sfx.mpq  -> data\global\sfx\cursor\wavindx.wav
-    owner name  (optional)    d2sfx.mpq  -> data\global\sfx\cursor\curindx.wav
-    expansion key (26 chars)  d2char.mpq -> data\global\chars\am\cof\amblxbow.cof
+    classic key (16 or 26 chars)    d2sfx.mpq  -> data\global\sfx\cursor\wavindx.wav
+    owner name  (optional)          d2sfx.mpq  -> data\global\sfx\cursor\curindx.wav
+    expansion key (16 or 26 chars)  d2char.mpq -> data\global\chars\am\cof\amblxbow.cof
+
+Both Classic and Lord of Destruction accept either 16-character retail keys
+(24-character alphabet at 0x6df238, no 'Y') or 26-character digital keys
+(25-character alphabet at 0x6e0100, includes 'Y').
 
 This module reimplements the game's decoder and its inverse (the encoder
 0x523060, which has no caller in Game.exe) in Python from the instruction
@@ -43,7 +47,8 @@ arithmetic shift (hash_compress); hashlib cannot stand in for it.
 
 Commands (a key never appears on a command line or in a log):
 
-    install   --game-dir DIR [--classic-only] [--owner] [--loose-direct] [--force]
+    install   --game-dir DIR [--classic-only] [--owner] [--replace]
+                             [--loose-direct] [--force]
                                               keys from stdin: classic,
                                               expansion, optional owner name
     uninstall --game-dir DIR                  strip added key files from the
@@ -426,15 +431,16 @@ def decode(data: bytes, table: bytes | None = None) -> bytes:
 
 # ---- what a key looks like ---------------------------------------------------
 
-# Both key decoders map characters through one 256-entry table at 0x6df238
-# (1.14d): 24 characters carry a digit 0..23, every other byte maps to 255.
-# Read from the table by verify_cdkey_x86.py ("alphabet" check): there is no
-# letter Y (the 25-character list that circulates in community notes has one
-# character too many). The installer checks shape only; the server decides
-# whether a key is real.
-KEY_ALPHABET = "246789BCDEFGHJKMNPRTVWXZ"
+# The 16-char key decoder (0x51dd50) maps characters through a 24-entry table
+# at 0x6df238 (no 'Y'); the 26-char decoder (0x522650) maps characters through a
+# 25-entry table at 0x6e0100 (includes 'Y'). Both classic and expansion keys in
+# 1.14d may be either 16 or 26 characters (0x51dfc0 branches only on strlen).
+KEY_ALPHABET_16 = "246789BCDEFGHJKMNPRTVWXZ"
+KEY_ALPHABET_26 = "246789BCDEFGHJKMNPRTVWXYZ"
+KEY_ALPHABET = KEY_ALPHABET_16
 CLASSIC_LEN = 16
 EXPANSION_LEN = 26
+VALID_KEY_LENS = (CLASSIC_LEN, EXPANSION_LEN)
 OWNER_MAX = MAX_STRING - 1     # 0x5232b0 needs a NUL within 128 bytes
 
 
@@ -442,15 +448,22 @@ class KeyShapeError(ValueError):
     pass
 
 
-def normalise_key(text: str, length: int) -> str:
+def normalise_key(text: str, length: int | None = None,
+                  *, check_digit: bool = False) -> str:
     """Strip layout blanks and dashes, upper-case, check length and alphabet."""
     k = "".join(ch for ch in text.upper() if ch not in "- \t\r\n")
-    if len(k) != length:
+    if length is None:
+        if len(k) not in VALID_KEY_LENS:
+            raise KeyShapeError(f"expected 16 or 26 characters, got {len(k)}")
+    elif len(k) != length:
         raise KeyShapeError(f"expected {length} characters, got {len(k)}")
-    bad = sorted(set(k) - set(KEY_ALPHABET))
+    alphabet = KEY_ALPHABET_16 if len(k) == CLASSIC_LEN else KEY_ALPHABET_26
+    bad = sorted(set(k) - set(alphabet))
     if bad:
         raise KeyShapeError("character(s) outside the key alphabet: "
                             + " ".join(repr(c) for c in bad))
+    if check_digit and len(k) == CLASSIC_LEN and not classic_check_ok(k):
+        raise KeyShapeError("16-character key failed check digit (possible typo)")
     return k
 
 
@@ -494,13 +507,14 @@ def classic_check_ok(key: str) -> bool:
 
 
 def synthetic_key(length: int, rng) -> str:
-    """A random string of the right length in the key alphabet; for 16
+    """A random string of the right length in the matching alphabet; for 16
     characters one that also passes the game's own check."""
     if length != CLASSIC_LEN:
-        return "".join(rng.choice(KEY_ALPHABET) for _ in range(length))
+        alpha = KEY_ALPHABET_26 if length == EXPANSION_LEN else KEY_ALPHABET_16
+        return "".join(rng.choice(alpha) for _ in range(length))
     while True:
-        head = "".join(rng.choice(KEY_ALPHABET) for _ in range(length - 1))
-        for last in KEY_ALPHABET:
+        head = "".join(rng.choice(KEY_ALPHABET_16) for _ in range(length - 1))
+        for last in KEY_ALPHABET_16:
             if classic_check_ok(head + last):
                 return head + last
 
@@ -665,15 +679,18 @@ def install_loose(game_dir: str, classic: str, expansion: str | None,
 
 
 def install_archives(game_dir: str, classic: str, expansion: str | None,
-                     owner: str | None = None) -> dict:
+                     owner: str | None = None, *, replace: bool = False) -> dict:
     """Retail install: write encoded key files into copies of d2sfx.mpq and
     d2char.mpq in `game_dir` (never writing through symlinks) and record a
     receipt beside them with no key material."""
     rec_path = receipt_path(game_dir)
     if os.path.lexists(rec_path):
-        raise InstallError(
-            f"CD keys are already installed ({rec_path} exists); "
-            "run 'uninstall' before installing again")
+        if replace:
+            uninstall_archives(game_dir)
+        else:
+            raise InstallError(
+                f"CD keys are already installed ({rec_path} exists); "
+                "re-run with --replace or run 'uninstall' before installing again")
     sfx_path = find_archive(game_dir, SFX_ARCHIVE)
     if not sfx_path or not os.path.isfile(sfx_path):
         raise InstallError(f"{game_dir} has no {SFX_ARCHIVE}")
@@ -814,11 +831,12 @@ def uninstall_archives(game_dir: str) -> dict:
 
 
 def install(game_dir: str, classic: str, expansion: str | None,
-            owner: str | None = None, loose_direct: bool = False) -> dict | None:
+            owner: str | None = None, loose_direct: bool = False,
+            replace: bool = False) -> dict | None:
     if loose_direct:
         install_loose(game_dir, classic, expansion, owner)
         return None
-    return install_archives(game_dir, classic, expansion, owner)
+    return install_archives(game_dir, classic, expansion, owner, replace=replace)
 
 
 def read_installed(game_dir: str) -> dict:
@@ -901,20 +919,29 @@ def _noecho(prompt: str) -> str:
 def read_keys(stream, classic_only: bool, with_owner: bool = False,
               echo_off: bool = False, optional_owner: bool = True):
     """classic on the first line, expansion on the second, and an optional
-    owner name on the third (required when with_owner=True). A terminal is
-    read without echo. Returns normalised strings or raises KeyShapeError."""
+    owner name on the third (required when with_owner=True). Both keys accept
+    16- or 26-character keys (0x51dfc0). A terminal is read without echo.
+    Returns normalised strings or raises KeyShapeError."""
     def one(prompt: str, check):
         line = _noecho(prompt) if echo_off else stream.readline()
         if not line:
             raise KeyShapeError(f"no {prompt.strip(': ')} on input")
         return check(line)
-    classic = one("classic key: ", lambda s: normalise_key(s, CLASSIC_LEN))
+    classic_prompt = ("Classic Diablo II CD key (16 or 26 chars, dashes ok): "
+                      if echo_off else "classic key: ")
+    exp_prompt = ("Lord of Destruction CD key (16 or 26 chars, dashes ok): "
+                  if echo_off else "expansion key: ")
+    owner_prompt = ("Owner name (optional, Enter to skip): "
+                    if echo_off else "owner name (optional, Enter to skip): ")
+    owner_req_prompt = ("Owner name (printed in Battle.net handshake): "
+                        if echo_off else "owner name: ")
+    classic = one(classic_prompt, lambda s: normalise_key(s, None, check_digit=True))
     expansion = None if classic_only else one(
-        "expansion key: ", lambda s: normalise_key(s, EXPANSION_LEN))
+        exp_prompt, lambda s: normalise_key(s, None, check_digit=True))
     if with_owner:
-        owner = one("owner name: ", normalise_owner)
+        owner = one(owner_req_prompt, normalise_owner)
     elif optional_owner:
-        line = _noecho("owner name (optional, Enter to skip): ") if echo_off else stream.readline()
+        line = _noecho(owner_prompt) if echo_off else stream.readline()
         stripped = line.rstrip("\r\n") if line else ""
         owner = normalise_owner(line) if stripped else None
     else:
@@ -932,7 +959,8 @@ def cmd_install(args) -> int:
         classic, expansion, owner = read_keys(
             sys.stdin, args.classic_only, args.owner,
             echo_off=sys.stdin.isatty(), optional_owner=True)
-        install(args.game_dir, classic, expansion, owner, loose_direct=args.loose_direct)
+        install(args.game_dir, classic, expansion, owner,
+                loose_direct=args.loose_direct, replace=args.replace)
     except (KeyShapeError, InstallError, OSError) as exc:
         print(f"install: {exc}", file=sys.stderr)
         return 2
@@ -1036,6 +1064,8 @@ def main(argv: list[str] | None = None) -> int:
                            help="install only the classic key (into d2sfx.mpq)")
             p.add_argument("--owner", action="store_true",
                            help="require the owner name (third input line)")
+            p.add_argument("--replace", action="store_true",
+                           help="uninstall any previously installed keys first, restoring original SHA-256")
             p.add_argument("--loose-direct", action="store_true",
                            help="non-retail fallback: write loose files and D2.ini DIRECT=1")
             p.add_argument("--force", action="store_true",

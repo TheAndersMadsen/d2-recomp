@@ -407,15 +407,25 @@ def run(exe_path: str, count: int, verbose: bool = False) -> dict:
     ck.check("table/19 non-zero bytes then NUL",
              xtable[:19].find(0) < 0 and xtable[19] == 0)
 
-    # -- the alphabet, from the character table the key decoders use
+    # -- the alphabets, from the character tables the 16-char and 26-char key decoders use
     tab = o.rd(0x6DF238, 256)
     by_val = {}
     for c in range(256):
         if tab[c] != 0xFF:
             by_val[tab[c]] = chr(c).upper()
-    alphabet = "".join(by_val[i] for i in range(len(by_val)))
+    alphabet16 = "".join(by_val[i] for i in range(len(by_val)))
     ck.check("alphabet/the 24 characters with a digit in the table at 0x6df238 "
-             "are cdkey.KEY_ALPHABET", alphabet == cdkey.KEY_ALPHABET, alphabet)
+             "are cdkey.KEY_ALPHABET_16", alphabet16 == cdkey.KEY_ALPHABET_16, alphabet16)
+
+    tab26 = o.rd(0x6E0100, 256)
+    by_val26 = {}
+    for c in range(256):
+        if tab26[c] != 0xFF:
+            by_val26[tab26[c]] = chr(c).upper()
+    alphabet26 = "".join(by_val26[i] for i in range(len(by_val26)))
+    ck.check("alphabet/the 25 characters with a digit in the table at 0x6e0100 "
+             "are cdkey.KEY_ALPHABET_26 (includes 'Y')",
+             alphabet26 == cdkey.KEY_ALPHABET_26 and "Y" in alphabet26, alphabet26)
 
     # -- rand is the MSVC generator, from the binary
     o.wr(PTD + 0x14, struct.pack("<I", 1))
@@ -492,6 +502,34 @@ def run(exe_path: str, count: int, verbose: bool = False) -> dict:
         n_ok += ok and r2.status == "returned" and o.rd(O1, 4) == b"\0\0\0\0"
     ck.check(f"keys/the {count} synthetic 16-character keys pass 0x51ddd0, "
              "and fail it once a character is changed", n_ok == count, f"{n_ok}/{count}")
+
+    # -- synthetic 26-character keys containing 'Y' decode via 0x522ae0 (0x6e0100 table)
+    y_keys = []
+    for k26 in keys[count : 2 * count]:
+        y_key = "Y" + k26[1:-1] + "Y"
+        y_keys.append(y_key)
+    y_ok = 0
+    for y_key in y_keys:
+        o.wr(O1, b"\0" * 4)
+        o.wr(O2, b"\0" * 4)
+        o.wr(O3, b"\0" * 12)
+        o.wr(KP, y_key.encode("ascii") + b"\0")
+        r = o.call(0x522AE0, ecx=KP, edx=O1, args=(O2, O3))
+        prod1, pub1, sec1 = o.rd(O1, 4), o.rd(O2, 4), o.rd(O3, 10)
+        o.wr(KP, ("2" + y_key[1:]).encode("ascii") + b"\0")
+        o.wr(O1, b"\0" * 4)
+        o.wr(O2, b"\0" * 4)
+        o.wr(O3, b"\0" * 12)
+        r2 = o.call(0x522AE0, ecx=KP, edx=O1, args=(O2, O3))
+        prod2, pub2, sec2 = o.rd(O1, 4), o.rd(O2, 4), o.rd(O3, 10)
+        y_ok += (
+            r.status == "returned" and r2.status == "returned"
+            and (prod1 != b"\0\0\0\0" or pub1 != b"\0\0\0\0")
+            and sec1 != b"\0" * 10
+            and (prod1, pub1, sec1) != (prod2, pub2, sec2)
+        )
+    ck.check(f"keys/{len(y_keys)} synthetic 26-character 'Y' keys decode via 0x522ae0",
+             y_ok == len(y_keys), f"{y_ok}/{len(y_keys)}")
 
     # -- time does not matter
     o.fake_time = 0x7FFFFFFF

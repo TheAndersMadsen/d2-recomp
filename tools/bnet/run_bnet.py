@@ -71,7 +71,9 @@ BNCS = {
     0x2B: "SID_LOGONREALMEX", 0x2C: "SID_STARTVERSIONING2",
     0x2D: "SID_CLIENTID2", 0x2E: "SID_LEAVECHANNEL", 0x2F: "SID_DISPLAYAD",
     0x30: "SID_NOTIFYJOIN", 0x31: "SID_PINGREQ", 0x32: "SID_PINGRESP",
-    0x33: "SID_LOGONSYSTEMINFO", 0x34: "SID_LOGONCHALLENGEEX",
+    0x33: "SID_GETFILETIME", 0x34: "SID_LOGONCHALLENGEEX",
+    0x3A: "SID_LOGONRESPONSE2", 0x3E: "SID_LOGONREALMEX",
+    0x40: "SID_QUERYREALMS2", 0x46: "SID_NEWS_INFO",
     0x50: "SID_AUTH_INFO", 0x51: "SID_AUTH_CHECK", 0x52: "SID_AUTH_ACCOUNTCREATE",
     0x53: "SID_AUTH_ACCOUNTLOGON", 0x54: "SID_AUTH_ACCOUNTLOGONPROOF",
     0x55: "SID_AUTH_ACCOUNTCHANGEPROOF", 0x56: "SID_AUTH_ACCOUNTUPGRADE",
@@ -147,18 +149,20 @@ def decode_auth_info_s2c(p: bytes) -> dict:
 
 def decode_auth_check_c2s(p: bytes) -> dict:
     d = {}
-    if len(p) >= 16:
-        tok, ver, hsh, n = struct.unpack_from("<4I", p, 0)
-        d.update(client_token=hex(tok), exe_version=hex(ver), exe_hash=hex(hsh), keys=n)
-        pos = 16
+    if len(p) >= 20:
+        tok, ver, hsh, n, spawn = struct.unpack_from("<5I", p, 0)
+        d.update(client_token=hex(tok), exe_version=hex(ver), exe_hash=hex(hsh),
+                 keys=n, using_spawn=spawn)
+        pos = 20
         keys = []
         for _ in range(min(n, 8)):
-            if pos + 24 > len(p):
+            if pos + 36 > len(p):
                 break
-            ln, prod, pub, unk, h1, h2 = struct.unpack_from("<6I", p, pos)
+            ln, prod, pub, unk = struct.unpack_from("<4I", p, pos)
+            khash = p[pos + 16:pos + 36]
             keys.append(dict(len=ln, product=fourcc(prod), public=hex(pub),
-                             unknown=hex(unk), hash1=hex(h1), hash2=hex(h2)))
-            pos += 24
+                             unknown=hex(unk), hash=khash.hex()))
+            pos += 36
         d["key_records"] = keys
         s, pos = cstr(p, pos)
         if s is not None:

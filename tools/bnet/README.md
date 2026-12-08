@@ -10,9 +10,9 @@ w95-cdkey lane's:
 The retail `Game.exe` 1.14d stores the player's keys inside two of its MPQ
 archives — no loose files and no `D2.ini`:
 
-- **classic key (16 chars):** `d2sfx.mpq` → `data\global\sfx\cursor\wavindx.wav`
+- **classic key (16 or 26 chars):** `d2sfx.mpq` → `data\global\sfx\cursor\wavindx.wav`
 - **owner name (optional):** `d2sfx.mpq` → `data\global\sfx\cursor\curindx.wav`
-- **expansion key (26 chars):** `d2char.mpq` → `data\global\chars\am\cof\amblxbow.cof`
+- **expansion key (16 or 26 chars):** `d2char.mpq` → `data\global\chars\am\cof\amblxbow.cof`
 
 `cdkey.py` encodes and installs them into copies of `d2sfx.mpq` and
 `d2char.mpq` (via `tools/mpq_write.py`), never writes through symlinks, and
@@ -25,7 +25,7 @@ and never printed; it comes from standard input.
 
 | command | what it does |
 |---|---|
-| `cdkey.py install --game-dir DIR [--classic-only] [--owner] [--loose-direct] [--force]` | reads the classic key (line 1), expansion key (line 2, unless `--classic-only`), and optional owner name (line 3; required with `--owner`); writes them into real copies of `d2sfx.mpq` and `d2char.mpq` (replacing any symlinks) and records `DIR/cdkey.receipt.json` (no key material). Refuses to double-install without `uninstall`. |
+| `cdkey.py install --game-dir DIR [--classic-only] [--owner] [--replace] [--loose-direct] [--force]` | reads the classic key (line 1), expansion key (line 2, unless `--classic-only`), and optional owner name (line 3; required with `--owner`); writes them into real copies of `d2sfx.mpq` and `d2char.mpq` (replacing any symlinks) and records `DIR/cdkey.receipt.json` (no key material). With `--replace`, uninstalls any previously installed keys first (verifying pristine archive SHA-256); without it, refuses double-install. |
 | `cdkey.py uninstall --game-dir DIR` | strips the added key files from `d2sfx.mpq` / `d2char.mpq` using `DIR/cdkey.receipt.json`, verifies the restored SHA-256 equals the recorded original before replacing, and removes the receipt |
 | `cdkey.py show --game-dir DIR` | decodes what is installed (from archives or loose files) and prints each string masked except its last four characters |
 | `cdkey.py verify --game-dir DIR [--classic-only]` | decodes and compares with stdin; exit `0` equal, `1` different or missing, `2` bad input |
@@ -41,10 +41,13 @@ and never printed; it comes from standard input.
   (`DIR/font/font.gid`, `DIR/data/global/chars/am/cof/amblxbow.cof`,
   `DIR/font/font.clh`) with mode `0600` and enables `[FILEIO] DIRECT=1` in
   `DIR/D2.ini`.
-- A terminal is read without echo. Keys may be typed with dashes or spaces
-  and in lower case; the installer checks length (16 / 26) and the game's
-  24-character alphabet `246789BCDEFGHJKMNPRTVWXZ` and nothing else — the
-  server decides whether a key is real.
+- A terminal is read without echo. Keys may be 16 or 26 characters for both
+  classic and expansion (`0x51dfc0`), typed with dashes or spaces and in lower
+  case. 16-character keys use the 24-character alphabet
+  `246789BCDEFGHJKMNPRTVWXZ` (`0x6df238`, no `'Y'`) and must pass the 16-char
+  check digit (`0x51ddd0`); 26-character keys use the 25-character alphabet
+  `246789BCDEFGHJKMNPRTVWXYZ` (`0x6e0100`, includes `'Y'`). The server decides
+  whether a key is real.
 - The folder must hold `Game.exe` or an MPQ (and `d2sfx.mpq` / `d2char.mpq`
   for retail install), otherwise nothing is written (`--loose-direct --force`
   overrides for loose mode only).

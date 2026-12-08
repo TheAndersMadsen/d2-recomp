@@ -554,9 +554,10 @@ static int register_all_adapters(d2r_memory *mem, const d2r_apple_launch_config 
             const char *missing = !classic && !expansion
                 ? "no Diablo II or Lord of Destruction CD-key file"
                 : !classic ? "no Diablo II CD-key file" : "no Lord of Destruction CD-key file";
-            fprintf(stderr, "d2r-launch: %s in %s: the game cannot log on to Battle.net "
-                            "until the keys are installed (docs/platform/BATTLENET.md)\n",
-                    missing, cfg->game_root);
+            fprintf(stderr, "d2r-launch: %s in %s: install keys with "
+                            "`python3 tools/bnet/cdkey.py install --game-dir \"%s\"` "
+                            "(docs/platform/BATTLENET.md)\n",
+                    missing, cfg->game_root, cfg->game_root);
         }
     }
     if (cfg->net_log_path && cfg->net_log_path[0]) {
@@ -723,6 +724,12 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
                         "(sha256=%.16s..., targets=%u, contracts=%u)\n",
                 D2R_CHECKREV_SHA256_HEX, g_d2r_checkrev_target_count,
                 g_d2r_checkrev_import_contract_count);
+    }
+#else
+    if (cfg->battlenet) {
+        fprintf(stderr, "d2r-launch: warning: CheckRevision.dll module is not linked in this build; "
+                        "Battle.net version checks require building with -DD2R_CHECKREV_LIB=... "
+                        "-DD2R_CHECKREV_SHA256=... (docs/platform/BATTLENET.md)\n");
     }
 #endif
 

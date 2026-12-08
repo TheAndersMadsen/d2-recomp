@@ -22,9 +22,9 @@ the encoded key files inside two of the game's MPQ v1 archives (lifted, §3b):
 
 | slot | global | retail archive | archive path | loose/first name tried | content |
 |---|---|---|---|---|---|
-| classic key | `0x882744` | `d2sfx.mpq` | `data\global\sfx\cursor\wavindx.wav` | `font\font.gid` | 16-character key |
+| classic key | `0x882744` | `d2sfx.mpq` | `data\global\sfx\cursor\wavindx.wav` | `font\font.gid` | 16- or 26-character key |
 | owner string | `0x882750` | `d2sfx.mpq` | `data\global\sfx\cursor\curindx.wav` | `font\font.clh` | plain text, see §7 |
-| expansion key | `0x88274c` | `d2char.mpq` | `data\global\chars\am\cof\amblxbow.cof` | `data\global\chars\am\cof\amblxbow.cof` | 26-character key |
+| expansion key | `0x88274c` | `d2char.mpq` | `data\global\chars\am\cof\amblxbow.cof` | `data\global\chars\am\cof\amblxbow.cof` | 16- or 26-character key |
 
 A file is `64·k + 8` bytes: `k` ciphertext blocks of 64 bytes and then an
 8-byte trailer. The game's own encoder `0x523060` produces exactly these
@@ -376,11 +376,14 @@ returns its return address, which the logger prints as the location).
 
 ## 6. The keys themselves
 
-- Both key decoders map characters through the 256-entry table at
-  `0x6df238`. The characters with a digit are `246789BCDEFGHJKMNPRTVWXZ`
-  (digits 0–23) and their lowercase forms; every other byte maps to 255
-  (x86: read from the image). That is **24 characters: there is no letter
-  Y**; the 25-character list in circulation has one too many.
+- The two key decoders use **distinct** 256-entry character tables (verified
+  directly under Unicorn against `Game.exe`):
+  - The 16-character decoder (`0x51ddd0` → `0x51dd50`) uses `0x6df238`:
+    **24 characters** `246789BCDEFGHJKMNPRTVWXZ` (digits 0–23, **no `'Y'`**).
+  - The 26-character decoder (`0x522ae0` → `0x522650`) uses `0x6e0100`:
+    **25 characters** `246789BCDEFGHJKMNPRTVWXYZ` (digits 0–24, **includes
+    `'Y'`**; tested in `verify_cdkey_x86.py` via `0x522ae0` on synthetic 26-char
+    `'Y'` keys).
 - The 16-character decoder `0x51ddd0(ECX, EDX, [esp+4] = key, [esp+8] = out)`
   converts each pair of base-24 digits into a byte, a carry out of the byte
   setting a bit of an 8-bit mask (`0x51dd50`), shuffles and re-encodes the
@@ -388,13 +391,13 @@ returns its return address, which the logger prints as the location).
   resulting hex digits equals the mask. The synthetic 16-character keys of
   the tools satisfy it (x86: 8 keys pass, each fails once a character is
   changed).
-- The 26-character decoder `0x51df90` → `0x522ae0` splits each digit into
-  two base-5 digits at permuted positions among 52 (`0x522650`),
-  accumulates them into four 32-bit words with 64-bit products
-  (`0x5225e0`), folds nibbles through a table at `0x6dff20` (`0x522980`)
-  and permutes bits (`0x5226d0`) — read from the decompiles only. **Not
-  transcribed.** Synthetic 26-character strings have the right length and
-  alphabet only.
+- The 26-character decoder `0x51df90` → `0x522ae0` maps each character through
+  `0x6e0100` (base-25), splits each digit into two base-5 digits at permuted
+  positions among 52 (`0x522650`), accumulates them into four 32-bit words with
+  64-bit products (`0x5225e0`), folds nibbles through `0x6dff20` (`0x522980`),
+  and permutes bits (`0x5226d0`). Synthetic 26-character keys containing `'Y'`
+  execute `0x522ae0` cleanly under Unicorn and decode to non-zero `(product,
+  public, secret)`.
 
 ## 7. How the slots are used
 
@@ -430,7 +433,7 @@ returns its return address, which the logger prints as the location).
 | "read whole … with a size cap of 0x400" | no cap; the 0x400 is overwritten before use |
 | "`0x523020()` (a constant)" | a function: round up to 64, add 8 |
 | `srand(0x150b)`, MSVC `rand` through "CRT thunks" | the game's own statically linked CRT functions, lifted with the game |
-| the 26-character alphabet `246789BCDEFGHJKMNPRTVWXYZ` | 24 characters, no `Y` |
+| both decoders use `0x6df238` (24 chars, no `'Y'`) | 16-char decoder (`0x51dd50`) uses `0x6df238` (24 chars, no `'Y'`); 26-char decoder (`0x522650`) uses `0x6e0100` (25 chars, includes `'Y'`) |
 | "accepts only a non-empty … string shorter than 0x80" | an empty string is accepted; the rule is a NUL within 128 bytes |
 
 Two identifications that a reader might assume and that execution
