@@ -533,6 +533,18 @@ static int register_all_adapters(d2r_memory *mem, const d2r_apple_launch_config 
     if (cfg->battlenet) {
         fprintf(stderr, "d2r-launch: Battle.net is enabled for this run: the game's own "
                         "code may connect to Blizzard's servers (real Winsock, egress 0.0.0.0/0)\n");
+        /* The game reads its CD keys from files in the game folder. Without
+         * them it cannot log on; say so before the player wonders. */
+        int classic = 0, expansion = 0;
+        (void)d2r_apple_battlenet_keys_present(cfg->game_root, &classic, &expansion);
+        if (!classic || !expansion) {
+            const char *missing = !classic && !expansion
+                ? "no Diablo II or Lord of Destruction CD-key file"
+                : !classic ? "no Diablo II CD-key file" : "no Lord of Destruction CD-key file";
+            fprintf(stderr, "d2r-launch: %s in %s: the game cannot log on to Battle.net "
+                            "until the keys are installed (docs/platform/BATTLENET.md)\n",
+                    missing, cfg->game_root);
+        }
     }
     if (cfg->net_log_path && cfg->net_log_path[0]) {
         g_net_log_fd = open(cfg->net_log_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);

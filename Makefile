@@ -423,14 +423,14 @@ $(BUILD_DIR)/network_policy_test: $(NETWORK_POLICY_TEST_SRC) $(WINSHIM_SEMANTICS
 		-o $@ $(NETWORK_POLICY_TEST_SRC) -pthread -lm
 
 test-network-policy: $(BUILD_DIR)/network_policy_test
-	$(BUILD_DIR)/network_policy_test
+	$(BUILD_DIR)/network_policy_test $(BUILD_DIR)
 
 test-network-policy-sanitize: | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $(SANITIZE_FLAGS) -Werror -fno-strict-aliasing \
 		-fno-omit-frame-pointer -Iruntime/include -Iplatform/apple \
 		-o $(BUILD_DIR)/network_policy_test_san $(NETWORK_POLICY_TEST_SRC) -pthread -lm
 	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
-		$(BUILD_DIR)/network_policy_test_san
+		$(BUILD_DIR)/network_policy_test_san $(BUILD_DIR)
 
 ## Standalone extended-precision primitives; emitted CPU path remains separate
 FP80_TEST_FLAGS := -Werror -fno-strict-aliasing -frounding-math -ffp-contract=off -Iruntime/include

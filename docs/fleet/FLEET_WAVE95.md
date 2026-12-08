@@ -118,6 +118,25 @@ codec lane lands; the fold and commits.
   maps the host name to `127.0.1.1` in `/etc/hosts`; Windows answers with
   the interface address. The game uses that value as its local IP, so the
   own-name case should always come from `interface_addresses()`.
+- **The missing-key warning** (`apple_network_policy.c`
+  `d2r_apple_battlenet_keys_present`, `apple_game_launch.c`): with
+  Battle.net on, the launch names the game folder and says no CD-key file is
+  in it when the game would find none (`font/font.gid` or
+  `data/global/sfx/cursor/wavindx.wav` for Diablo II;
+  `data/global/chars/am/cof/amblxbow.cof` for Lord of Destruction; a regular
+  file is required). Evidence: `build/bnet/host/run-c.stderr.txt` (warning)
+  and `run-d.stderr.txt` (quiet with files at those paths). Covered in
+  `tests/w95/network_policy_test.c`.
+- **The retail time stamps, pinned**: the 1.14d patcher stamps
+  `Game.exe` with FILETIME `0x01D1BB6EF7C416A0` = 2016-05-31 19:02:24.807
+  UTC (`PatchHeader.filetime` in `LODPatch_114d.exe`, read with
+  `tools/mpq.py`), which is the `05/31/16 19:02:24` in the exe-info string;
+  the classic one is `0x01D1BB6EFC4D1674` = 19:02:32. So the client renders
+  the stamp in UTC. `tools/first_run/restore_game_data.py` now pins the seven
+  patched loose files' times and applies them (commit `b1579841`; 43/43
+  tests). Not yet applied to `priv/game/1.14d/` — after the BNCS lane's
+  runs, so its before/after evidence stays clean.
+- User guide: `docs/platform/BATTLENET.md` (what is verified, what is not).
 - The exe-info string's date: `0x416400` returns a file's last-write
   FILETIME (direct file: `GetFileTime`; MPQ file: the entry's FILETIME). No
   `mm/dd/yy` format string exists in the binary, so the string is assembled
