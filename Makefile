@@ -43,6 +43,7 @@ test:
 	$(PYTHON) -m unittest tests.test_third_party || failed=1; \
 	D2R_RESTORE_TEST_DIR=$(BUILD_DIR)/restore-game-data-tests $(PYTHON) tools/first_run/restore_game_data_test.py || failed=1; \
 	$(PYTHON) tools/fleet/test_game_control_addrs.py || failed=1; \
+	$(PYTHON) tests/w95/cdkey_test.py || failed=1; \
 	$(MAKE) --no-print-directory -k test-boot-tools || failed=1; \
 	exit $$failed
 

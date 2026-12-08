@@ -139,8 +139,9 @@ full copy (1.9 GB per run, 17 GB after eight runs; now 983 MB in total).
      per-connection, not the catalogue's `A=… B=… C=…` equation).
    - BNFTP request: `u16 50`, `00 01`, `IX86`, `D2DV` (hard-coded in
      `0x51f910`), three zero dwords, the same FILETIME, `CheckRevision.mpq`.
-     Reply: `u32 42`, then `[u64 size 168704][u32 0][u64 FILETIME
-     0x1dcd2b864ba0400]["CheckRevision.mpq"]`, then the file. (Root's note
+     Reply: `u32 42`, then the record `u64 size 168704`, `u32 0`,
+     `u64 FILETIME 0x1dcd2b864ba0400`, `"CheckRevision.mpq"`, then the
+     file. (Root's note
      has this header as `u64 size, u64 time, u32`; the offsets are 4, 12, 16,
      24.)
    - The file, all three runs byte-identical: sha256

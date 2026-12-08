@@ -192,9 +192,9 @@ log into `build/bnet/root/dl/`; never committed).
   **`CheckRevision.mpq`**, equation **`JVT24gAA`** (a short packed string
   that differs per connection — `7ovb3AAA`, `Tsg/pAAA` in the next runs —
   not the long `A=… B=… C=…` form the public catalogue shows). Then a
-  second connection downloads the file: reply `u32 42`, then
-  `[u64 size 168704][u32 0][u64 FILETIME 0x01dcd2b864ba0400 =
-  2026-04-23 00:30:32Z]["CheckRevision.mpq"]` (offsets 4, 12, 16, 24 —
+  second connection downloads the file: reply `u32 42`, then the record
+  `u64 size 168704` · `u32 0` · `u64 FILETIME 0x01dcd2b864ba0400` =
+  2026-04-23 00:30:32Z · `"CheckRevision.mpq"` (offsets 4, 12, 16, 24 —
   root's first reading of the order was wrong; the lane's is right), then
   the 168,704 bytes, byte-identical in all three runs (sha256
   `70ce2184…`).
