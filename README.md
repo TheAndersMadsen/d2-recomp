@@ -61,9 +61,11 @@ monster, person or piece of loot is meant. The pick-up key takes an item that li
 where a click would land on the figure instead.
 
 The control layer has been driven against the real game on Linux at a phone's window size: walking,
-attack, a cast key, picking up loot, the belt and the panels. On one iPhone it is in use, and the
-pictures the app takes of each layout were read back from the phone. The layout modes and the full
-key tables are in [docs/platform/apple.md](docs/platform/apple.md#controls).
+attack, a cast key, picking up loot, the belt and the panels. On one iPhone a script has taken the
+current layer on a short tour of the camp: the main button on a townsperson, the stick, the lists,
+two panels, Save and Exit. The pictures the app takes of each layout were read back from the phone.
+Nobody has played this build by hand yet. The layout modes and the full key tables are in
+[docs/platform/apple.md](docs/platform/apple.md#controls).
 
 <p align="center">
   <img src="docs/readme/controller.svg" width="400" alt="Mapped for a gamepad. A drawing of a plain gamepad: the left stick walks, the D-pad is the belt, the right stick moves the cursor, the lower face button is the main button, other buttons are skills. Tagged: played by a scripted pad. No real pad has been connected yet.">
@@ -146,8 +148,12 @@ started on. 1.14d is the target, and everything dated December refers to it.
   ([audit](docs/fleet/REPOINT_114D_LIVE_AUDIT.md))
 - **iOS 27.1 simulator.** Title screen, main menu, a new character named on the on-screen keyboard,
   the Rogue Encampment, walking. The game wrote a valid save and loaded it after a relaunch.
-- **A physical iPhone.** Built, signed and installed. The game is played on it with the touch
-  overlay, and the app's own pictures of each layout were read back from the phone.
+- **A physical iPhone.** Built, signed and installed. The game was played on it by hand with the
+  first touch overlay. On 8 December 2026 a
+  [script](platform/apple/scripts/phone_camp_tour.script) ran the current controls there, opened
+  out and in landscape: load a hero, the main button on a townsperson, the stick, the More list,
+  the inventory and the character sheet, Save and Exit from the game menu. Its log and the app's
+  own pictures of each layout were read back from the phone.
 - **The touch layer**, against the real game on Linux at a phone's window size: walking out of the
   camp into the Blood Moor, attack, a cast key, picking up loot, the belt, the panels.
 - **A scripted controller**, through SDL against the real game on Linux: menus, map, inventory, a
@@ -156,7 +162,10 @@ started on. 1.14d is the target, and everything dated December refers to it.
 
 ### Not verified, or not there yet
 
-- The newest control changes on a phone. They are checked on Linux and not yet installed.
+- The current controls under a finger. On the phone a script pressed them by name, in the camp
+  only: no fight, no loot, and nobody has played this build by hand.
+- The phone folded. Its folded window was read once, in portrait at the start screen. No game has
+  been seen in it.
 - The macOS app beyond building it. It has never been launched.
 - The Makefile build and its tests on macOS. On GitHub's macOS runners they do not compile yet.
 - iPad. The app is universal, but the repository records no run on one.

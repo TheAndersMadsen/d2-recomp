@@ -1,0 +1,143 @@
+# phone_camp_tour.script -- a short tour of the touch controls in the Rogue
+# Encampment, written for a run on a phone. apple_script.c has the commands.
+#
+# It opens Single Player and loads the FIRST hero in the list. In the camp it
+# presses the main button on whoever stands next to the hero and leaves that
+# menu again, walks a few steps with the stick, opens and closes the More
+# list, F5-F8, the inventory and the character sheet, and leaves through the
+# game menu with Save and Exit Game. Nothing is bought, sold, dropped or
+# picked up; the game is saved on the way out, as whenever a game is left.
+#
+# Every stage first waits for the game to be where the script expects it. If
+# it is not, stop-if-failed ends the script there and leaves the app up, so
+# that no press lands in a screen the script does not know.
+#
+# It needs a single-player hero whose game starts in the Rogue Encampment.
+# On a phone: copy it into the app's documents as Logs/phone_camp_tour.script
+# and start the app with
+#     --script Logs/phone_camp_tour.script --trace --snap-layouts
+# The log is then Documents/Logs/last-run.log and the pictures are in
+# Documents/Logs/shots. The Linux playhost runs it as it is; add a last line
+# `quit` there, or the host idles at the main menu until its timeout.
+#
+# A control pressed by name here does not pass through the touch screen: the
+# tour shows what the layer does with the game and where its controls are on
+# that screen, not that a finger reaches them.
+
+until looks 250 240000
+until mode front 5000
+stop-if-failed
+# The trademark screen stays up longer on a phone than in the lab and takes
+# the first tap for itself. This one lands on nothing once the main menu is up.
+tap 60 60
+wait 3000
+until mode front 5000
+stop-if-failed
+shot 01-title
+# Single Player, the first hero, OK (the front end is 800 x 600)
+tap 400 307
+until looks 150 60000
+wait 1500
+until mode front 5000
+stop-if-failed
+shot 02-heroes
+tap 170 130
+wait 700
+tap 690 555
+until mode world 45000
+stop-if-failed
+until looks 60 60000
+wait 2500
+log world
+hud world
+units world
+shot 03-world
+
+# Somebody to talk to: walk until one is at hand, press the main button,
+# look at the list, leave it.
+stick -1 0.12
+until ctx talk 8000
+stick 0 0
+stop-if-failed
+wait 400
+log near-npc
+shot 04-near-npc
+control attack tap
+until mode menu 8000
+stop-if-failed
+until looks 15
+wait 600
+log npc-menu
+hud npc-menu
+shot 05-npc-menu
+control back tap
+until mode world 8000
+stop-if-failed
+wait 800
+
+# The stick, and its ring while it is held.
+stick 1 0
+wait 900
+shot 06-stick-held
+wait 600
+stick 0 1
+wait 1000
+stick 0 0
+wait 800
+log walked
+
+# The More list and the second row of cast keys.
+control more tap
+wait 900
+hud more
+shot 07-more
+control more tap
+wait 500
+control casts tap
+wait 900
+hud casts
+shot 08-casts
+control casts tap
+wait 500
+
+# The inventory and the character sheet.
+control items tap
+until mode panel 8000
+stop-if-failed
+wait 1500
+log items
+hud items
+shot 09-items
+control close tap
+until mode world 8000
+stop-if-failed
+wait 600
+control more tap
+wait 500
+control hero tap
+until mode panel 8000
+stop-if-failed
+wait 1500
+log hero
+hud hero
+shot 10-hero
+control close tap
+until mode world 8000
+stop-if-failed
+wait 1400
+
+# The game menu. It opens on Return to Game; one Up is Save and Exit Game.
+control menu tap
+until mode menu 8000
+stop-if-failed
+wait 1000
+hud menu
+shot 11-menu
+control up tap
+wait 700
+shot 12-save-and-exit
+control select tap
+until mode front 60000
+wait 3000
+log done
+shot 13-title-again

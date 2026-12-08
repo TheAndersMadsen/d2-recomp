@@ -161,9 +161,12 @@ Lane report with the full evidence and limits:
   are unverified, a guest trap's return to the start panel is unexercised, the
   macOS app builds (with and without the game) but has never been launched, the
   Import picker was not driven, and nobody has listened to the sound. One
-  physical iPhone runs the game with the touch overlay since 2026-12-07; no
-  physical controller has been connected (a scripted one played the game
-  through SDL on Linux).
+  physical iPhone runs the game with the touch overlay since 2026-12-07. On
+  2026-12-08 the current controls were installed there and a script took them
+  through the camp (`platform/apple/scripts/phone_camp_tour.script`); they have
+  not been played by hand, and no game has been looked at with the phone
+  folded. No physical controller has been connected (a scripted one played the
+  game through SDL on Linux).
 
 ## Exact next actions (post-Wave 94)
 
@@ -171,9 +174,10 @@ Lane report with the full evidence and limits:
    on the Mac launch the macOS app (`platform/apple/scripts/macos_build.sh
    app` built the shell there; `play --bundle <tarball>` links the game and has
    not been run, though the same configuration built by hand with Ninja),
-   install the newest controls on the iPhone (`ios_device_build.sh` built,
-   signed and installed the playable app there on 2026-12-07), listen to the audio, drive the Import picker, exercise a
-   guest trap,
+   play the current controls by hand on the iPhone, also folded and with a
+   physical controller (`ios_device_build.sh` builds, signs and installs the
+   playable app there; on 2026-12-08 a script toured the camp with it),
+   listen to the audio, drive the Import picker, exercise a guest trap,
    and verify the guest-wide safe points so `D2R_APPLE_GAME_LAUNCH` can stop
    being experimental. The simulator recipe is
    `platform/apple/scripts/ios_sim_build.sh` with

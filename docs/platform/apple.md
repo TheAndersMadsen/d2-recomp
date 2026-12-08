@@ -229,6 +229,18 @@ holding `--trace`, `--snap-layouts` or both applies to every run until it is
 removed (`devicectl device copy to` puts it there, also while the phone is
 locked). Options that play, limit or end a run are not taken from a file.
 
+A script runs on a phone as well. Copy it into the app's documents as
+`Logs/NAME.script` and start the app with `--script Logs/NAME.script`; a path
+without a leading slash is looked for there. On somebody's device every wait
+should be followed by `stop-if-failed`, which ends the script where the game
+is not what it expects and leaves the app up.
+[`scripts/phone_camp_tour.script`](../../platform/apple/scripts/phone_camp_tour.script)
+is such a route: a hero's game in the camp, the main button on a townsperson,
+the stick, the lists, two panels, Save and Exit. A control pressed by name
+does not pass through the touch screen, so a script shows what the layer does
+with the game on that device and where its controls stand, not that a finger
+reaches them.
+
 ### Look
 
 Everything the app draws around the game is its own artwork in a dark gothic
@@ -293,15 +305,51 @@ data: `validate.py` rejects MPQ or PE content anywhere under `platform/apple`.
 ### Not verified
 
 On 2026-12-07 the app was built for, signed for and installed on a physical
-iPhone (`scripts/ios_device_build.sh`). The game is played there with the
-landscape overlay, and the pictures the app takes of each arrangement
-(`--snap-layouts`, in `Documents/Logs/shots/`) were read back from the phone:
-opened out its window is 951 × 669 pt with a safe area of 951 × 635.
+iPhone (`scripts/ios_device_build.sh`), and the game was played there by hand
+with the landscape overlay of that day.
 
-Checked on Linux only, at that phone's two window sizes, and not yet on the
-phone: the keys making room for the game's level-up and Help buttons, the
-list keys on the globes, the stick ring that stays in place, and the phone
-folded (678 × 466 pt is derived, not read from the device).
+On 2026-12-08 the current build was installed and
+`scripts/phone_camp_tour.script` ran on that phone, opened out and in
+landscape. It loaded a hero, pressed the main button on the townsperson next
+to him (his list came up, **Back** left it), walked with the stick, opened
+the More list, F5-F8, the inventory and the character sheet, and left through
+the game menu with **Up** and **Select** on Save and Exit Game. The game was
+back at its main menu 48 s after the app started, and no wait gave up. The
+log and the app's pictures (`shot` and `--snap-layouts`, in
+`Documents/Logs/shots/`) were read back from the phone:
+
+- The window is 951 × 669 pt with a safe area of 951 × 635 and the image at
+  892 × 669, which leaves 59 pt at the right for the belt and the small keys.
+  The game showed about 25 frames a second.
+- The game's own New Stats, New Skill and Help buttons were up, and the cast
+  keys had moved off them: F3 ends 6 pt left of New Skill, F4 begins 5 pt
+  right of it and the main button 22 pt below it. A key takes a touch up to
+  5 pt outside its rim, so by these numbers the whole of each button is
+  still the game's. No finger has tried it.
+- The stick's ring and the main button lie on the two globes, 124 pt across,
+  and the list keys, **Close** and **Shift** take the same places. Their
+  lowest 32 pt are under the home indicator, where the globes are. Every
+  other control is inside the safe area.
+
+Not seen on the phone with this build: a finger on it. The script presses
+controls by name, and nobody has played the build by hand. Nor a fight, loot
+and the pick-up key, a cast, a drink from the belt, the map, the stash or a
+shop.
+
+The phone folded has been read once, in portrait at the start screen: a
+window of 466 × 678 pt with a safe area of 382 × 644 (84 pt off the right,
+34 pt off the bottom), where the app chose `DECK` with the image at
+382 × 286. No game has been looked at folded, and the folded phone in
+landscape (678 × 466 pt, the size the Linux checks use) is still derived,
+not read from the device.
+
+The game can show life and mana as numbers over the globes and keeps the
+choice in its settings (`Show HP Text`, `Show MP Text`); its 1.13 patch notes
+name a click on the lower part of a globe as the switch. In `OVER` the globes
+are under the stick's ring and the main button, and a tap on a globe drinks a
+potion, so neither switch can be reached by touch: a read-out that is on
+stays on, partly behind the cast keys. The phone's game had the mana read-out
+on (`Show MP Text` is 1 in its settings there), which is how this was seen.
 
 A controller has been run only as a scripted one (`D2R_VIRTUAL_PAD=1`) through
 SDL against the real game on Linux: the front end with the right stick and
