@@ -103,9 +103,16 @@ def main(argv=None) -> int:
 
     env = dict(os.environ)
     for k in ("D2R_BATTLENET", "D2R_NET_LOG", "D2R_WINSOCK_MODE", "D2R_WINSOCK_ALLOW",
-              "D2R_PLAYHOST_MAX_FRAMES", "D2R_PLAYHOST_TIMEOUT_S", "D2R_PLAY_SCRIPT",
-              "D2R_GAME_DIR", "D2R_SAVE_DIR"):
+              "D2R_PLAYHOST_MAX_FRAMES", "D2R_PLAYHOST_TIMEOUT_S", "D2R_PLAY_SCRIPT"):
         env.pop(k, None)  # nothing standing in the environment changes this run
+    # Where the host keeps this run's own things: the --saves set (its
+    # settings file and heroes) goes under the run directory, not into the
+    # working directory the host is started from, and the game folder is
+    # the one given.
+    saves = out / "saves"
+    saves.mkdir()
+    env["D2R_SAVE_DIR"] = str(saves)
+    env["D2R_GAME_DIR"] = str(game)
     if a.headless:
         env["SDL_VIDEO_DRIVER"], env["SDL_AUDIO_DRIVER"] = "offscreen", "dummy"
     print(f"play_battlenet: {'LIVE' if a.live else 'offline'} run -> {out}", flush=True)
