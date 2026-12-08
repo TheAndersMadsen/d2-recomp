@@ -251,6 +251,7 @@ representatives = {
     'test-network-policy': 'platform/apple/apple_network_policy.c',
     'test-retail-time': 'platform/apple/apple_retail_time.c',
     'test-translated-module': 'runtime/src/translated_module.c',
+    'test-trust-env': 'runtime/src/trust_env_adapters.c',
     'test-audio-stubs': 'runtime/src/audio_stub_adapters.c',
     # The audio lane compiles dsound/mixer/winshim cores; wave-11 coordination
     # for its known GCC diagnostic belongs to media-maintenance (mixer.c).

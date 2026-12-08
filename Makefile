@@ -76,7 +76,7 @@ game-proof: | $(BUILD_DIR)
 	$(PYTHON) tools/recomp/build_game.py --proof-only
 
 ## Build & run every runtime self-test
-RUNTIME_EXTRA_TARGETS := test-threads test-asset-io test-winshim-layout test-winshim-semantics test-virtualalloc-reserve test-advapi test-kernel32-text test-kernel32-boot test-kernel32-sync test-kernel32-files test-file-access test-gdi32 test-sockets test-winsock test-fp80 test-audio-stubs test-dispatch-contracts test-memory-lifecycle test-memory-access test-seh-contract test-storm-harness test-network-policy test-retail-time test-translated-module
+RUNTIME_EXTRA_TARGETS := test-threads test-asset-io test-winshim-layout test-winshim-semantics test-virtualalloc-reserve test-advapi test-kernel32-text test-kernel32-boot test-kernel32-sync test-kernel32-files test-file-access test-gdi32 test-sockets test-winsock test-fp80 test-audio-stubs test-dispatch-contracts test-memory-lifecycle test-memory-access test-seh-contract test-storm-harness test-network-policy test-retail-time test-translated-module test-trust-env
 .PHONY: $(RUNTIME_MODULE_TARGETS) runtime-sanitize
 runtime:
 	+@$(MAKE) --no-print-directory -k $(RUNTIME_EXTRA_TARGETS) $(RUNTIME_MODULE_TARGETS)
@@ -488,6 +488,37 @@ test-translated-module-sanitize: | $(BUILD_DIR)
 		-o $(BUILD_DIR)/translated_module_test_san $(TRANSLATED_MODULE_TEST_SRC) -pthread -lm
 	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
 		$(BUILD_DIR)/translated_module_test_san $(BUILD_DIR)/translated-module-sandbox-san
+
+## Wave-95 real Authenticode verification + trust/crypto/version shims (ADR-004).
+.PHONY: test-trust-env test-trust-env-sanitize
+TRUST_ENV_TEST_SRC := tests/w95/trust_env_test.c \
+                      runtime/src/authenticode.c \
+                      runtime/src/trust_env_adapters.c \
+                      runtime/src/win32_114d_adapters.c \
+                      runtime/src/dispatch.c \
+                      runtime/src/cpu.c \
+                      runtime/src/address_space.c \
+                      runtime/src/pe_image.c \
+                      runtime/src/winshim.c \
+                      runtime/src/kernel32_sync_adapters.c \
+                      runtime/src/kernel32_files_adapters.c \
+                      runtime/src/advapi_adapters.c
+TRUST_ENV_CFLAGS := $(shell pkg-config --cflags libcrypto 2>/dev/null)
+TRUST_ENV_LIBS   := $(shell pkg-config --libs libcrypto 2>/dev/null || echo -lcrypto) -pthread -lm
+$(BUILD_DIR)/trust_env_test: $(TRUST_ENV_TEST_SRC) runtime/include/d2r/authenticode.h runtime/include/d2r/trust_env_adapters.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -Werror -fno-strict-aliasing -Iruntime/include $(TRUST_ENV_CFLAGS) \
+		-o $@ $(TRUST_ENV_TEST_SRC) $(TRUST_ENV_LIBS)
+
+test-trust-env: $(BUILD_DIR)/trust_env_test
+	@mkdir -p $(BUILD_DIR)/trust-env-sandbox && "$(BUILD_DIR)/trust_env_test" "$(BUILD_DIR)/trust-env-sandbox"
+
+test-trust-env-sanitize: | $(BUILD_DIR)
+	$(CC) $(CFLAGS) $(SANITIZE_FLAGS) -Werror -fno-strict-aliasing \
+		-fno-omit-frame-pointer -Iruntime/include $(TRUST_ENV_CFLAGS) \
+		-o $(BUILD_DIR)/trust_env_test_san $(TRUST_ENV_TEST_SRC) $(TRUST_ENV_LIBS)
+	@mkdir -p $(BUILD_DIR)/trust-env-sandbox-san && \
+		ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+		"$(BUILD_DIR)/trust_env_test_san" "$(BUILD_DIR)/trust-env-sandbox-san"
 
 ## Standalone extended-precision primitives; emitted CPU path remains separate
 FP80_TEST_FLAGS := -Werror -fno-strict-aliasing -frounding-math -ffp-contract=off -Iruntime/include

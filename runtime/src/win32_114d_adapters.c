@@ -706,11 +706,44 @@ const d2r_win32_114d_entry *d2r_win32_114d_entries(uint32_t *count) {
     return k_entries;
 }
 
+static int ascii_ieq(const char *a, const char *b) {
+    while (*a && *b) {
+        unsigned char ca = (unsigned char)*a++;
+        unsigned char cb = (unsigned char)*b++;
+        if (ca >= 'A' && ca <= 'Z') ca = (unsigned char)(ca - 'A' + 'a');
+        if (cb >= 'A' && cb <= 'Z') cb = (unsigned char)(cb - 'A' + 'a');
+        if (ca != cb) return 0;
+    }
+    return *a == '\0' && *b == '\0';
+}
+
+static int already_full_shim(const char *dll, const char *name) {
+    uint32_t n = d2r_dispatch_shim_count();
+    for (uint32_t i = 0; i < n; i++) {
+        d2r_shim_view v;
+        if (d2r_dispatch_shim_view(i, &v) != 0) continue;
+        if (v.level == D2R_SHIM_FULL &&
+            ascii_ieq(v.dll, dll) &&
+            strcmp(v.name, name) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int d2r_register_win32_114d(d2r_memory *mem) {
     (void)mem;
     int rc = 0;
     for (uint32_t i = 0; i < D2R_WIN32_114D_SHIM_COUNT; i++) {
         const d2r_win32_114d_entry *e = &k_entries[i];
+        /* Keep registration order commutative with trust_env_adapters:
+         * never overwrite an already-registered D2R_SHIM_FULL implementation
+         * of WINTRUST or CRYPT32 with win32_114d's bounded refusal. */
+        if ((ascii_ieq(e->dll, "WINTRUST.dll") ||
+             ascii_ieq(e->dll, "CRYPT32.dll")) &&
+            already_full_shim(e->dll, e->name)) {
+            continue;
+        }
         if (d2r_register_shim_ex(e->dll, e->name, k_fns[i], e->nargs,
                                  e->conv, "win32_114d", k_reasons[i],
                                  e->level) != 0) {
