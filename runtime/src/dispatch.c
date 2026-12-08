@@ -39,6 +39,12 @@ static shim_entry      g_reg[REG_CAP];
 static uint32_t        g_nreg;
 static const d2r_pe_image *g_images[MAX_IMAGES];
 static uint32_t        g_nimages;
+/* Images loaded while the guest runs (translated_module.h). Guarded by g_mu
+ * like the list above; read only on the locked binding path, so entries may
+ * come and go at any time. */
+#define MAX_LIVE_IMAGES 8u
+static const d2r_pe_image *g_live[MAX_LIVE_IMAGES];
+static uint32_t        g_nlive;
 static d2r_memory     *g_mem;
 
 /* thunk index -> bound registry entry (lazy cache; NULL = not bound yet);
@@ -178,6 +184,8 @@ void d2r_dispatch_shutdown(void) {
     memset(g_pop, 0, sizeof g_pop);
     memset(g_images, 0, sizeof g_images);
     g_nimages = 0;
+    memset(g_live, 0, sizeof g_live);
+    g_nlive = 0;
     memset(g_reg, 0, sizeof g_reg);
     g_nreg = 0;
     g_contracts = NULL;
@@ -221,9 +229,52 @@ int d2r_dispatch_add_image(const d2r_pe_image *img) {
     return rc;
 }
 
+static int image_listed(const d2r_pe_image *img) {       /* g_mu held */
+    for (uint32_t i = 0; i < g_nimages; i++)
+        if (g_images[i] == img) return 1;
+    for (uint32_t i = 0; i < g_nlive; i++)
+        if (g_live[i] == img) return 1;
+    return 0;
+}
+
+int d2r_dispatch_add_live_image(const d2r_pe_image *img) {
+    if (!img) return -1;
+    pthread_mutex_lock(&g_mu);
+    int rc = -1;
+    if (g_nlive < MAX_LIVE_IMAGES && !image_listed(img)) {
+        g_live[g_nlive++] = img;
+        rc = 0;
+    }
+    pthread_mutex_unlock(&g_mu);
+    return rc;
+}
+
+int d2r_dispatch_remove_live_image(const d2r_pe_image *img) {
+    if (!img) return -1;
+    pthread_mutex_lock(&g_mu);
+    int rc = -1;
+    for (uint32_t i = 0; i < g_nlive; i++) {
+        if (g_live[i] != img) continue;
+        g_live[i] = g_live[--g_nlive];
+        g_live[g_nlive] = NULL;
+        rc = 0;
+    }
+    pthread_mutex_unlock(&g_mu);
+    return rc;
+}
+
 static const d2r_pe_thunk *thunk_of(uint32_t addr) {
     for (uint32_t i = 0; i < g_nimages; i++) {
         const d2r_pe_thunk *t = d2r_pe_thunk_lookup(g_images[i], addr);
+        if (t) return t;
+    }
+    return NULL;
+}
+
+/* The live list is read here only: called from bind_thunk under g_mu. */
+static const d2r_pe_thunk *live_thunk_of(uint32_t addr) {
+    for (uint32_t i = 0; i < g_nlive; i++) {
+        const d2r_pe_thunk *t = d2r_pe_thunk_lookup(g_live[i], addr);
         if (t) return t;
     }
     return NULL;
@@ -321,6 +372,10 @@ static const shim_entry *bind_thunk(uint32_t addr, const d2r_pe_thunk **tout,
         return e;
     }
     const d2r_pe_thunk *t = thunk_of(addr);
+    /* An import of an image loaded while the guest runs. The list is empty
+     * unless a translated module is loaded, so the game's own cold binds
+     * stop at the test. */
+    if (!t && g_nlive) t = live_thunk_of(addr);
     *tout = t;
     if (t) {
         e = find_shim(t);
@@ -387,10 +442,22 @@ void d2r_dispatch_describe(uint32_t addr, char *buf, size_t n) {
         const d2r_pe_thunk *t;
         uint32_t pop;
         const shim_entry *e = bind_thunk(addr, &t, &pop, NULL, 0);
-        if (!t) t = thunk_of(addr);
+        char imp[100] = "";
+        int found = 0;
         if (t) {
-            char imp[100];
             import_name(t, imp, sizeof imp);
+            found = 1;
+        } else {
+            pthread_mutex_lock(&g_mu);
+            t = thunk_of(addr);
+            if (!t && g_nlive) t = live_thunk_of(addr);
+            if (t) {
+                import_name(t, imp, sizeof imp);
+                found = 1;
+            }
+            pthread_mutex_unlock(&g_mu);
+        }
+        if (found) {
             snprintf(buf, n, "thunk 0x%08x = %s [%s]", addr, imp,
                      e ? "shim" : "NO SHIM");
         } else {

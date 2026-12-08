@@ -5,12 +5,14 @@
 #include "d2r/misc_adapters.h"
 
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
 #include "d2r/kernel32_rsrc_adapters.h"
+#include "d2r/translated_module.h"
 #include "d2r/user32shim.h"
 #include "d2r/winshim.h"
 
@@ -31,6 +33,30 @@ static const d2r_pe_image *g_img[D2R_MISC_MAX_IMAGES];
 static uint32_t        g_nimg;
 static char            g_user_root[208] = "C:\\Users\\Player";
 static d2r_misc_stats  g_stats;
+
+/* ---- the translated-module seam (d2r/translated_module.h) -----------------
+ * The one hook table the module-handle adapters below consult for a name
+ * that is neither a present module nor the process image, or a handle that
+ * is none of their kinds. The translated-module lane installs it when the
+ * host binds a build and removes it when the host unbinds; NULL — that lane
+ * not linked, or nothing bound — is exactly the behaviour before the lane
+ * existed. It is host configuration like a shim registration (set while the
+ * guest is quiescent, read by every guest thread), so d2r_misc_reset keeps
+ * it. Nothing here loads a host library or maps a file itself. */
+static _Atomic(const d2r_translated_module_hooks *) g_module_hooks;
+
+int d2r_misc_set_module_hooks(const d2r_translated_module_hooks *hooks) {
+    if (hooks && (!hooks->load_library || !hooks->module_handle ||
+                  !hooks->module_file_name || !hooks->proc_address ||
+                  !hooks->free_library))
+        return -1;
+    atomic_store(&g_module_hooks, hooks);
+    return 0;
+}
+
+static const d2r_translated_module_hooks *module_hooks(void) {
+    return atomic_load(&g_module_hooks);
+}
 
 /* Raw datafile mappings are separate from the executable module table.
  * The arena callback removes stale handles even when a shell destroys memory
@@ -236,6 +262,9 @@ static uint32_t k32_GetModuleHandleA(d2r_cpu *c, const uint32_t *a) {
     /* the process image ("Game.exe" / its full path) is winshim's */
     uint32_t h = d2r_GetModuleHandleA(c->mem, raw);
     if (h) return h;
+    /* a translated second image the guest loaded (d2r/translated_module.h) */
+    const d2r_translated_module_hooks *tm = module_hooks();
+    if (tm && (h = tm->module_handle(raw)) != 0) return h;
     return module_fail(D2R_ERROR_MOD_NOT_FOUND);
 }
 
@@ -291,10 +320,18 @@ static uint32_t k32_GetModuleFileNameA(d2r_cpu *c, const uint32_t *a) {
             snprintf(path, sizeof path, "C:\\WINDOWS\\system32\\%s", g_mod[idx].name);
         pthread_mutex_unlock(&g_mu);
         if (idx < 0) {
-            d2r_SetLastError(D2R_ERROR_MOD_NOT_FOUND);
-            return 0;
+            /* a translated second image the guest loaded by this handle
+             * (d2r/translated_module.h): its path is the one it was named by */
+            const d2r_translated_module_hooks *tm = module_hooks();
+            int n = tm ? tm->module_file_name(h, path, sizeof path) : -1;
+            if (n < 0) {
+                d2r_SetLastError(D2R_ERROR_MOD_NOT_FOUND);
+                return 0;
+            }
+            len = (size_t)n;
+        } else {
+            len = strlen(path);
         }
-        len = strlen(path);
     }
     if (size == 0) {
         d2r_SetLastError(D2R_ERROR_INSUFFICIENT_BUFFER);
@@ -315,7 +352,9 @@ static uint32_t k32_GetModuleFileNameA(d2r_cpu *c, const uint32_t *a) {
     return (uint32_t)len;
 }
 
-/* LoadLibraryA / LoadLibraryExA share one body: only present modules load. */
+/* LoadLibraryA / LoadLibraryExA share one body: only present modules load —
+ * and, when the host carries a translated build and the named file's bytes
+ * hash to it, that image (d2r/translated_module.h). Nothing else ever maps. */
 static uint32_t load_library(d2r_cpu *c, uint32_t name_addr) {
     char raw[PATH_CAP], norm[NAME_CAP];
     if (guest_cstr(c->mem, name_addr, raw, sizeof raw) < 0)
@@ -331,6 +370,18 @@ static uint32_t load_library(d2r_cpu *c, uint32_t name_addr) {
     if (idx >= 0) return module_handle(idx);
     uint32_t main_h = d2r_GetModuleHandleA(c->mem, raw);
     if (main_h) return main_h; /* the process image: already loaded */
+    /* A translated second image, when the host carries one. The lane sets
+     * the last error: ERROR_MOD_NOT_FOUND when the file is not a build this
+     * image carries, so the guest sees the failure it always saw. */
+    const d2r_translated_module_hooks *tm = module_hooks();
+    if (tm) {
+        uint32_t h = tm->load_library(c, raw);
+        if (h) return h;
+        pthread_mutex_lock(&g_mu);
+        g_stats.module_failed++;
+        pthread_mutex_unlock(&g_mu);
+        return 0;
+    }
     return module_fail(D2R_ERROR_MOD_NOT_FOUND);
 }
 
@@ -437,6 +488,14 @@ static uint32_t k32_LoadLibraryExA(d2r_cpu *c, const uint32_t *a) {
 static uint32_t k32_FreeLibrary(d2r_cpu *c, const uint32_t *a) {
     uint32_t h = a[0];
     if (h == D2R_MODULE_HANDLE) return 1; /* the process image never unloads */
+    /* A translated second image goes first: its handle is an image base, so
+     * it could in principle land in the pseudo-module range (the lane says
+     * -1 for a handle that is not one of its). */
+    const d2r_translated_module_hooks *tm = module_hooks();
+    if (tm) {
+        int rc = tm->free_library(c, h);
+        if (rc >= 0) return (uint32_t)rc;
+    }
     pthread_mutex_lock(&g_mu);
     for (datafile *d = g_datafiles; d; d = d->next) {
         if (d->mem != c->mem || d->handle != h) continue;
@@ -509,6 +568,14 @@ static uint32_t k32_GetProcAddress(d2r_cpu *c, const uint32_t *a) {
     }
 
     uint32_t result = 0, err = D2R_MISC_ERROR_PROC_NOT_FOUND;
+    /* A translated second image's handle is an image base, none of the
+     * kinds below; the lane answers for its own and disowns the rest. */
+    const d2r_translated_module_hooks *tm = module_hooks();
+    if (tm) {
+        int not_ours = 0;
+        uint32_t r = tm->proc_address(h, name, ordinal, by_ordinal, &not_ours);
+        if (!not_ours) return proc_result(r, D2R_MISC_ERROR_PROC_NOT_FOUND);
+    }
     pthread_mutex_lock(&g_mu);
     ensure_baseline_locked();
     int idx = module_of_handle_locked(h);

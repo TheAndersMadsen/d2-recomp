@@ -204,6 +204,20 @@ int d2r_dispatch_remove_image(const d2r_pe_image *img);
 /* Make an image's synthetic IAT thunks resolvable. Up to 8 images. */
 int d2r_dispatch_add_image(const d2r_pe_image *img);
 
+/* Images loaded while guest threads run: a translated module behind
+ * LoadLibraryA (d2r/translated_module.h). The list above is frozen once the
+ * guest runs; this one may grow and shrink at any time. A live image is
+ * looked up only where the registry lock is already held (the binding
+ * path), so an image is never read after d2r_dispatch_remove_live_image
+ * returns, and a removal resets nothing: every cached binding in the
+ * process stays as it was. An image belongs to one of the two lists, never
+ * both. Up to 8 live images; d2r_dispatch_shutdown drops them. Returns 0,
+ * or -1 for NULL, a duplicate or a full registry. */
+int d2r_dispatch_add_live_image(const d2r_pe_image *img);
+/* Returns 0 if found, -1 for NULL/not registered. Does not destroy img:
+ * the caller does that after this returns. */
+int d2r_dispatch_remove_live_image(const d2r_pe_image *img);
+
 /* Human-readable description of a guest address into buf: "f_00401000+0x1c",
  * "thunk 0xfff00570 = KERNEL32.dll!GetTickCount [shim]", ... */
 void d2r_dispatch_describe(uint32_t addr, char *buf, size_t n);
