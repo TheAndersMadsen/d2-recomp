@@ -9,6 +9,7 @@
 #include "d2r/winshim.h"
 #include <arpa/inet.h>
 #include <fcntl.h>
+#include <ifaddrs.h>
 #include <netinet/in.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,6 +56,12 @@ static void addr(const char *ip, unsigned port) {
 static unsigned port_of(uint32_t s) {
     w32(LEN, 16); CHECK(C(6, s, ADDR, LEN) == 0);
     return (unsigned)d2r_load8(mem, ADDR + 2, 0) << 8 | d2r_load8(mem, ADDR + 3, 0);
+}
+/* The first IPv4 address of a guest hostent equals want. */
+static int first_addr_is(uint32_t he, const unsigned char want[4]) {
+    uint32_t a = u32(u32(he + 12));
+    for (int i = 0; i < 4; ++i) if (d2r_load8(mem, a + (uint32_t)i, 0) != want[i]) return 0;
+    return 1;
 }
 static void expect(uint32_t r, uint32_t err) {
     CHECK(r == BAD); CHECK(d2r_GetLastError() == err);
@@ -192,6 +199,34 @@ static void resolver(void) {
     CHECK(d2r_load8(mem, u32(u32(he + 12)), 0) == 127);
     put(NAME, "", 1);                                           /* "" = local host */
     he = C(52, NAME); CHECK(he && d2r_load8(mem, u32(u32(he + 12)), 0) == 127);
+    /* Own host name under the all-address opt-in list (w95-bncs): still the
+     * machine's interface addresses, non-loopback first, exactly as under a
+     * contained list — never the system resolver's answer. (A Debian-style
+     * /etc/hosts maps the own name to 127.0.1.1, which is not an interface
+     * address.) The wanted first address is read from the interfaces here,
+     * so the check holds on a loopback-only host too. */
+    CHECK(d2r_winsock_set_allowlist("0.0.0.0/0") == 0);
+    unsigned char want[4] = {127, 0, 0, 1};
+    struct ifaddrs *ifs = NULL;
+    if (getifaddrs(&ifs) == 0) {
+        for (struct ifaddrs *it = ifs; it; it = it->ifa_next) {
+            if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET) continue;
+            const unsigned char *ip = (const unsigned char *)
+                &((const struct sockaddr_in *)it->ifa_addr)->sin_addr;
+            if (ip[0] == 127) continue;
+            memcpy(want, ip, 4);
+            break;
+        }
+        freeifaddrs(ifs);
+    }
+    CHECK(C(57, NAME, 256) == 0);
+    he = C(52, NAME);
+    CHECK(he && first_addr_is(he, want));
+    put(NAME, "", 1);
+    he = C(52, NAME);
+    CHECK(he && first_addr_is(he, want));
+    CHECK(d2r_winsock_get_stats().blocked == blocked + 3);       /* nothing new refused */
+    CHECK(d2r_winsock_set_allowlist("127.0.0.0/8") == 0);        /* the default list again */
     CHECK(C(116, 0) == 0);
     puts("w80 contain: literal/localhost/own-name answers and refused lookups passed");
 }

@@ -416,3 +416,29 @@ was identified by source inspection; these tests validate the repaired path.
 See `docs/fleet/status/w16-network-memory.md` for exact frozen commands, hashes,
 drift and limitations. Actual game/canonical boot remains exclusively with
 w16-world; this change supplies no gameplay, Apple or determinism evidence.
+
+### Wave 95: Battle.net classic contact and the own-name answer (w95-bncs)
+
+Evidence: `docs/fleet/status/w95-bncs.md`; runs under
+`build/bnet/w95-bncs/{live-01,live-02}` (recompiled 1.14d client, real mode,
+opt-in allowlist `0.0.0.0/0`, gateway `europe.battle.net` → `37.244.28.156`).
+
+- Transport, as the game used it. Traffic log: `gethostbyname` (one
+  address), nonblocking `connect` answered 10035, `send` of 1 byte and one
+  of 58, `recv` of 8 and 51; then a second blocking `connect`, `send` of 1
+  and 50 bytes, and 168,746 bytes received in 1460-byte reads (4 + 38
+  header, then the file). The probe's COUNT lines add `select` ×7 and
+  `__WSAFDIsSet` ×6 (those two are not traffic-logged). No refusal, no
+  would-block result, `log_errors=0`. The client stopped afterwards at its
+  own version check, not in the socket layer.
+- **Fix, own host name under the all-address allowlist.** `lookup()` used to
+  send the local computer's name to the system resolver whenever the list
+  was `0.0.0.0/0`. On this host that answers `127.0.1.1` (a Debian-style
+  `/etc/hosts` alias), so the game's own local-IP string (Fog `0x40df60`)
+  became a loopback address that is not even an interface address. The own
+  name now answers from `interface_addresses()` under every allowlist, as
+  this document already stated for contained lists; nothing else changed,
+  no resolver traffic is made for it, and the defaults are untouched
+  (offline; `127.0.0.0/8`). Pinned by the "own host name under 0.0.0.0/0"
+  check in `tests/w80_tcpip/winsock_contain_test.c` (fails before, passes
+  after; gcc and clang, plain and sanitized).

@@ -1,0 +1,14 @@
+# battlenet-probe-menu.txt -- main-menu shots only, to locate the BATTLE.NET
+# button (w95-bncs, wave 95). Data-only input script; no runtime, probe,
+# runner or build code; no Blizzard bytes.
+#
+# Grammar: platform/host/boot_probe.c input_load() (--input schema):
+# wait/move/click/key/text/shot/log/stop; 800x600 client pixels.
+# Run OFFLINE first (run_boot --winsock offline --winsock-log): this script
+# presses nothing, so it spends no connection. The measured frame lives in
+# the run's shots (build/bnet/w95-bncs/**), not in this file.
+wait presents 300
+shot menu
+wait presents 60
+shot menu-settled
+stop

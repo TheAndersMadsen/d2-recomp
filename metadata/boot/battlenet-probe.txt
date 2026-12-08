@@ -1,0 +1,50 @@
+# battlenet-probe.txt -- main menu -> BATTLE.NET -> a shot every ~5 s -> stop
+# (w95-bncs, wave 95). Data-only input script; no runtime, probe, runner or
+# build code touched; no Blizzard bytes.
+#
+# BATTLE.NET is at (400,348) in the 800x600 main menu (measured from
+# build/bnet/w95-bncs/offline-01-menu/entry114d.shots/01-menu-settled.png,
+# where the menu also reads "GATEWAY : EUROPE"). The script types nothing:
+# no account name, no password. It only presses the BATTLE.NET button and
+# records what the game's own code does.
+#
+# Grammar: platform/host/boot_probe.c input_load() (--input schema):
+# wait/move/click/key/text/shot/log/stop; 800x600 client pixels.
+# The menu settles at ~20 presents/s, so 100 presents is ~5 s; the tail
+# lands ~present 1760, hence run_boot --timeout 120. Honesty: waits only let
+# frames settle. The measured result (traffic log, shots, BnetLog.txt) lives
+# in the run directory under build/bnet/w95-bncs/, not in this file.
+wait presents 300
+shot menu
+log CLICK-BATTLENET
+click 400 348
+wait presents 100
+shot bn-01
+wait presents 100
+shot bn-02
+wait presents 100
+shot bn-03
+wait presents 100
+shot bn-04
+wait presents 100
+shot bn-05
+wait presents 100
+shot bn-06
+wait presents 100
+shot bn-07
+wait presents 100
+shot bn-08
+wait presents 100
+shot bn-09
+wait presents 100
+shot bn-10
+wait presents 100
+shot bn-11
+wait presents 100
+shot bn-12
+wait presents 100
+shot bn-13
+wait presents 100
+shot bn-14
+log PROBE-END
+stop

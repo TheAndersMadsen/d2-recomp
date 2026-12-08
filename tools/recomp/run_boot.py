@@ -152,7 +152,8 @@ BLOCKER_RC = {"cpu-trap": 3, "memory-trap": 3, "timeout": 4, "signal": 5}
 OWNED_OUT = ("obj", "inputs", "sandbox", "boot_lanes.c", "boot_probe",
              "preflight.stdout.txt", "report.json")
 OWNED_OUT_GLOBS = ("*.stdout.txt", "*.stderr.txt", "*.trace.txt",
-                   "*.frame.ppm", "*.paths.txt", "*.registry.txt", "*.shots")
+                   "*.frame.ppm", "*.paths.txt", "*.registry.txt", "*.shots",
+                   "*.winsock.jsonl")
 
 
 class InputError(Exception):
@@ -729,13 +730,20 @@ def parse_output(text: str) -> dict:
            "preflight": None, "blocker": None, "result": None, "exit": None,
            "late": [], "last": [], "counts": {}, "stats": None, "fail": None,
            "end": False, "overrides": [], "unbound_policy": [],
-           "level_mismatches": [], "warn": []}
+           "level_mismatches": [], "warn": [], "winsock": None,
+           "winsock_setup": None}
     reg_re = re.compile(
         r"^(\S+) (\S+) nargs=(\d+) conv=(\S+)(?: level=(\S+))?"
         r"(?: reason=\"(.*)\")?$")
     for ln in text.splitlines():
         tag, _, rest = ln.partition(" ")
-        if tag == "LANE":
+        if tag in ("WINSOCK", "WINSOCK-SETUP"):
+            # The probe's Winsock selection lines (boot_probe.c header):
+            # key=value words; the raw line is kept beside them.
+            res["winsock" if tag == "WINSOCK" else "winsock_setup"] = {
+                "line": rest,
+                **dict(kv.split("=", 1) for kv in rest.split() if "=" in kv)}
+        elif tag == "LANE":
             p = rest.split()
             res["lanes"].append({"lane": p[0], "status": p[1],
                                  "rc": p[2].split("=", 1)[1],
@@ -926,6 +934,8 @@ INSTALL_REGISTRY = (
 )
 
 # --install-data auto: a 1.14b install assembled once under build/.
+# (w95-bncs) The Winsock passthrough (--winsock, --winsock-allow, --winsock-log)
+# only forwards the probe's own documented flags; the default stays offline.
 # The 1.14d pack's data MPQs are the 1.14b installers' files (the 1.14d
 # patch only rebuilds patch_d2.mpq); patch_d2.mpq itself comes from the
 # 1.14b LoD installer tome (Common\patch_d2.mpq).
@@ -1122,7 +1132,9 @@ def run_plan(exe: Path, image: Path, plan: str, entry: int, args: list[int],
              allow_unused: tuple = (), require_bound: str | None = None,
              required_imports: Path | None = None,
              require_levels: bool = False, fail_on_override: bool = False,
-             patch_d2: Path | None = None) -> dict:
+             patch_d2: Path | None = None, winsock_mode: str | None = None,
+             winsock_allow: str | None = None,
+             winsock_log: bool = False) -> dict:
     with confined_dir(root.parent, create=True) as parent:
         os.mkdir(root.name, 0o700, dir_fd=parent)  # fresh per plan
     with confined_dir(root):
@@ -1188,6 +1200,19 @@ def run_plan(exe: Path, image: Path, plan: str, entry: int, args: list[int],
                                                   exclusive=True))
             cmd += ["--paths-fd", str(pfd), "--reg-log-fd", str(rfd)]
             fds += [pfd, rfd]
+            # Winsock passthrough (probe flags, boot_probe.c header): the
+            # backend and allowlist before any lane registers; the traffic
+            # log goes to a runner-owned file under --out.
+            winsock_file = out / f"{plan}.winsock.jsonl"
+            if winsock_mode:
+                cmd += ["--winsock", winsock_mode]
+            if winsock_allow:
+                cmd += ["--winsock-allow", winsock_allow]
+            if winsock_log:
+                wfd = stack.enter_context(artifact_fd(out, winsock_file,
+                                                      exclusive=True))
+                cmd += ["--winsock-log-fd", str(wfd)]
+                fds.append(wfd)
             if input_script is not None:
                 with confined_dir(out) as od:
                     os.mkdir(shots_dir.name, 0o700, dir_fd=od)
@@ -1227,6 +1252,8 @@ def run_plan(exe: Path, image: Path, plan: str, entry: int, args: list[int],
             "exit_code_note": "rc is the host exit status: low 8 bits of a "
                               "guest exit() code" if res["exit"] else None,
             "sandbox": str(root),
+            "winsock": {"mode": winsock_mode, "allow": winsock_allow,
+                        "log": str(winsock_file) if winsock_log else None},
             "stdout_path": str(stdout_path), "stderr_path": str(stderr_path),
             "stderr_tail": stderr[-1500:],
             "trace": str(trace_file) if trace else None,
@@ -1287,6 +1314,8 @@ def summarize(run: dict, ann: dict) -> list[str]:
         L.append(f"  result: {r['result']}")
     if r["stats"]:
         L.append(f"  imports called: {r['stats'].get('import_calls')}")
+    if r.get("winsock"):
+        L.append("  " + r["winsock"]["line"])
     fs = ann.get("first_stage_with_unbound_core")
     if fs:
         rows = ann["unbound_required_by_stage"][fs]
@@ -1409,6 +1438,17 @@ def main(argv=None) -> int:
                          "requires --no-run, no guest execution, output=none")
     ap.add_argument("--no-run", action="store_true",
                     help="build and preflight only")
+    ap.add_argument("--winsock", choices=("real", "offline"), default=None,
+                    help="pass the probe's --winsock: Winsock backend selected "
+                         "before any lane registers (default: the probe's own "
+                         "D2R_WINSOCK_MODE, unset = offline)")
+    ap.add_argument("--winsock-allow", default=None, metavar="LIST",
+                    help="egress allowlist passed to the probe's "
+                         "--winsock-allow (overrides D2R_WINSOCK_ALLOW; the "
+                         "adapter default 127.0.0.0/8 stays without it)")
+    ap.add_argument("--winsock-log", action="store_true",
+                    help="the adapter's JSON-lines traffic log to "
+                         "<out>/<plan>.winsock.jsonl")
     ap.add_argument("--strict", action="store_true",
                     help="exit 1 unless every plan returned, the live inputs "
                          "stayed unchanged, every compiled dependency was "
@@ -1803,7 +1843,9 @@ def main(argv=None) -> int:
                            required_imports=a.required,
                            require_levels=a.require_levels,
                            fail_on_override=a.fail_on_override,
-                           patch_d2=patch_d2)
+                           patch_d2=patch_d2, winsock_mode=a.winsock,
+                           winsock_allow=a.winsock_allow,
+                           winsock_log=a.winsock_log)
             run["annotation"] = annotate(run["parsed"], order, names, req)
             runs.append(run)
             for line in summarize(run, run["annotation"]):

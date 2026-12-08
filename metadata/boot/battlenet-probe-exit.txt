@@ -1,0 +1,45 @@
+# battlenet-probe-exit.txt -- main menu -> BATTLE.NET -> shots -> OK on the
+# error box -> EXIT DIABLO II (w95-bncs, wave 95). Data-only input script; no
+# runtime, probe, runner or build code touched; no Blizzard bytes.
+#
+# The same press as battlenet-probe.txt (BATTLE.NET at 400,348; nothing is
+# typed), then a normal exit so the game's own atexit handler closes and
+# flushes BnetLog.txt (0x518d40 registers 0x6cb430 -> 0x41fd00; a forced
+# stop leaves the log empty). The frames come from run live-01
+# (build/bnet/w95-bncs/live-01/entry114d.shots): the box reads "Unable To
+# Identify Version" from ~5 s after the click and stays; its OK button is at
+# (398,432), the same place as the "Unable To Connect" box of the offline
+# runs. After OK the main menu is expected; EXIT DIABLO II is at (400,551)
+# there (shots 00-menu). Each click is followed by a shot, so a screen other
+# than the expected one is recorded, not assumed.
+#
+# Grammar: platform/host/boot_probe.c input_load() (--input schema):
+# wait/move/click/key/text/shot/log/stop; 800x600 client pixels.
+# The measured result lives in the run directory under build/bnet/w95-bncs/.
+wait presents 300
+shot menu
+log CLICK-BATTLENET
+click 400 348
+wait presents 100
+shot bn-01
+wait presents 100
+shot bn-02
+wait presents 100
+shot bn-03
+wait presents 100
+shot bn-04
+wait presents 100
+shot bn-05
+wait presents 100
+shot bn-06
+log CLICK-OK
+click 398 432
+wait presents 40
+shot after-ok
+log CLICK-EXIT-DIABLO-II
+click 400 551
+wait presents 60
+shot after-exit
+wait presents 60
+shot final
+stop

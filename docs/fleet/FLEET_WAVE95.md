@@ -63,12 +63,23 @@ may be written elsewhere under `build/` — see `AGENTS.md`).
   proof that the game's own decoder (`0x5232b0` chain) reads the tool's
   files back to the key — run against the original x86 under Unicorn and
   against the lifted C. Offline; no network.
-- **w95-bncs** — RUNNING (2026-12-08 root launch): first live contact.
-  Build the 1.14d probe with the Winsock lane, press Battle.net, capture the
-  traffic log, shots, path/registry logs and the game's own `BnetLog.txt`;
-  name every gap with evidence; fix runtime adapters only (never game code,
-  never traffic). Bounded number of connections; no logon or account
-  attempts.
+- **w95-bncs** — LANDED (2026-12-08; `docs/fleet/status/w95-bncs.md`):
+  first live contact. Three live runs (6 of 8 connections), all the same
+  shape: gateway by time zone, BNCS connect, `SID_AUTH_INFO`, `SID_PING`
+  echoed, the server's reply, the full download — then the game's own
+  "Unable To Identify Version". Landed with it: `tools/bnet/run_bnet.py`
+  (runner + passive analyser), three data-only probe scripts, a minimal
+  `--winsock/--winsock-allow/--winsock-log` passthrough in `run_boot.py`,
+  and the own-hostname fix in `winsock_adapters.c` (interface addresses
+  under every allowlist; proven on the wire in live-03: `192.168.1.93`
+  first), pinned by `tests/w80_tcpip/winsock_contain_test.c`. Root re-ran
+  the socket suites, the four containment variants and the runner tests:
+  all pass.
+- **w95-modlift** — RUNNING (2026-12-08 root launch, after the owner's
+  decision ADR-004): translate Blizzard's `CheckRevision.dll` with the
+  game's pipeline to a complete, separately named second image, and prove
+  it against the original x86 under Unicorn (whole-export run and a
+  per-function sample). Brief: `build/bnet/briefs/w95-modlift.md`.
 
 Root (parallel): the exe-info time-stamp rule and the install tool;
 the host opt-in (`--battlenet`) and the key-install entry point once the
@@ -164,11 +175,15 @@ log into `build/bnet/root/dl/`; never committed).
   (37.244.28.156, picked by time zone), TCP 6112, client `SID_AUTH_INFO`
   (`IX86`, `D2XP`, version byte 0x0E, local IP 192.168.1.93), server
   `SID_PING` echoed, server `SID_AUTH_INFO` reply: logon type 0, file
-  **`CheckRevision.mpq`**, equation **`JVT24gAA`** (a packed string, not the
-  long `A=… B=… C=…` form the public catalogue shows). Then a second
-  connection downloads the file (BNFTP record: 42-byte header
-  `[u32 42][u64 size][u64 time][u32 0x01dcd2b8]["CheckRevision.mpq"]`,
-  then 168,704 bytes).
+  **`CheckRevision.mpq`**, equation **`JVT24gAA`** (a short packed string
+  that differs per connection — `7ovb3AAA`, `Tsg/pAAA` in the next runs —
+  not the long `A=… B=… C=…` form the public catalogue shows). Then a
+  second connection downloads the file: reply `u32 42`, then
+  `[u64 size 168704][u32 0][u64 FILETIME 0x01dcd2b864ba0400 =
+  2026-04-23 00:30:32Z]["CheckRevision.mpq"]` (offsets 4, 12, 16, 24 —
+  root's first reading of the order was wrong; the lane's is right), then
+  the 168,704 bytes, byte-identical in all three runs (sha256
+  `70ce2184…`).
 - **The earlier "formula era" reading was wrong for the live service.**
   `CheckRevision.mpq` is an MPQ holding **`CheckRevision.dll`, 289,952
   bytes**, plus `(signature)`. The game (`BnDownload.cpp`, `0x51e6d0` →
@@ -186,12 +201,14 @@ log into `build/bnet/root/dl/`; never committed).
   heap, TLS, locale, time, `IsDebuggerPresent`, `MessageBoxW`…). `Game.exe`
   itself is Authenticode-signed too (6,120 bytes), so the module can verify
   the game as well.
-- **Why the run stopped:** the game wrote `CheckRevision.mpq`, opened it,
+- **Why run 1 stopped:** the game wrote `CheckRevision.mpq`, opened it,
   and tried to create `C:\Temp\CheckRevision.dll` → error 3, path not found.
   `GetTempPathA` is answered with a fixed `C:\Temp\`
   (`runtime/src/import_gap_adapters.c:44`, "bring-up contract") and nothing
   creates that folder. It then deleted the download and took its own
-  "Disconnect from BNET" path — before `SID_AUTH_CHECK`.
+  "Disconnect from BNET" path — before `SID_AUTH_CHECK`. The screen reads
+  "Unable To Identify Version — Battle.net is unable to properly identify
+  your application version." (the lane's shots).
 - **Consequence:** a faithful logon needs (1) a temp folder, (2) a real
   Authenticode check of the module before anything runs it (the runtime's
   CRYPT32/WINTRUST shims are unimplemented today), and (3) a way to run
@@ -205,13 +222,18 @@ log into `build/bnet/root/dl/`; never committed).
   packet carries the socket's real address (`getsockname`), so the protocol
   is not affected; at start-up the game deletes stale `CheckRevision.mpq`
   and `CheckRevision.dll`.
-- **`live-02`** (the lane, after its temp-folder fix): `C:\Temp\
-  CheckRevision.dll` is now created (`CreateFileA … eax=0000000d`); the game
-  then fails its signature check of the module — its `LoadLibraryA
-  "advapi32.dll"` for that is refused (`eax=0`) and the CRYPT32/WINTRUST
-  shims are unimplemented — deletes both files and disconnects. So the
-  chain is now exactly: temp folder (fixed) → real signature check → run
-  the module → key check → logon.
+- **`live-02`** (the lane, after staging `C:\Temp` through `--state-dir`):
+  `C:\Temp\CheckRevision.dll` is now created (`CreateFileA … eax=0000000d`)
+  — the lifted Storm unpacked the server's archive — and the game then
+  fails its trust check of the module at **`WinVerifyTrust`** (`0x517bd0`):
+  `0x517ad6` accepts only `ERROR_SUCCESS`, the shim answers
+  `TRUST_E_NOSIGNATURE` by contract (`runtime/src/win32_114d_adapters.c:380`),
+  so `0x516de1` returns 0 and the CRYPT32 signer-name query (`0x517c30`,
+  "Blizzard Entertainment, Inc.") is never reached. (Root's first reading
+  blamed `LoadLibraryA "advapi32.dll"`; that call is Storm's optional
+  archive-signature path and did not stop the extraction.) The game deletes
+  both files and disconnects. So the chain is now exactly: temp folder →
+  real trust check → run the module → key check → logon.
 - **Feasibility probe — the project's own pipeline translates the module.**
   Root ran the real export and lifter on the extracted `CheckRevision.dll`
   (`build/bnet/root/lift/`; nothing committed):

@@ -1175,9 +1175,16 @@ static void interface_addresses(unsigned char (*addresses)[4], uint32_t *count) 
     freeifaddrs(list);
 }
 /* Contained lookup: dotted literals and "localhost" never reach a resolver;
- * this machine's own name answers from its interface addresses; other names
- * use the system resolver only under an all-address allowlist. Results
- * outside the allowlist are dropped; none left is a refusal. */
+ * this machine's own name answers from its interface addresses under every
+ * allowlist; other names use the system resolver only under an all-address
+ * allowlist. Results outside the allowlist are dropped; none left is a
+ * refusal. */
+static int is_own_name(const char *name) {
+    char self[256] = "";
+    if (gethostname(self, sizeof self) == 0) self[sizeof self - 1] = 0;
+    else self[0] = 0;
+    return self[0] != 0 && !strcasecmp(name, self);
+}
 static uint32_t lookup(const char *name, unsigned char (*addresses)[4], uint32_t *count,
                        char *canonical) {
     unsigned char literal[4];
@@ -1187,17 +1194,19 @@ static uint32_t lookup(const char *name, unsigned char (*addresses)[4], uint32_t
     } else if (!strcasecmp(name, "localhost")) {
         static const unsigned char loopback[4] = {127, 0, 0, 1};
         memcpy(addresses[(*count)++], loopback, 4); strcpy(canonical, "localhost");
-    } else if (!allow_everything()) {
-        char self[256] = "";
-        if (gethostname(self, sizeof self) == 0) self[sizeof self - 1] = 0;
-        else self[0] = 0;
-        if (!self[0] || strcasecmp(name, self)) {
-            block_event("gethostbyname", 0, NULL, name);
-            return D2R_WSAHOST_NOT_FOUND;
-        }
+    } else if (is_own_name(name)) {
+        /* The own name keeps its interface-address answer under the
+         * all-address allowlist too (w95-bncs, live-01): the system resolver
+         * may answer it with a hosts-file loopback alias (127.0.1.1 on
+         * Debian-style hosts), which is neither an interface address nor
+         * what Windows answers for the local computer name. No resolver
+         * traffic for it either way. */
         interface_addresses(addresses, count);
         strcpy(canonical, name);
         if (!*count) return D2R_WSANO_DATA;
+    } else if (!allow_everything()) {
+        block_event("gethostbyname", 0, NULL, name);
+        return D2R_WSAHOST_NOT_FOUND;
     } else {
         struct addrinfo hints, *res = NULL;
         memset(&hints, 0, sizeof hints);
