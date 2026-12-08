@@ -3,7 +3,7 @@
  *
  *   wait MS                       let that much time pass
  *   until mode NAME [MS]          front world panel menu picker text
- *   until ctx NAME [MS]           what is at hand: none talk use pickup
+ *   until ctx NAME [MS]           what is at hand: none talk use pickup enter
  *   until looks N [MS]            N more looks at the game (one per frame it shows)
  *   until carry 0|1 [MS]          an item is on the cursor
  *   until enemies N [MS]          at least N enemies in sight (0: none left)

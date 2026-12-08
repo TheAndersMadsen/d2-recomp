@@ -2873,12 +2873,15 @@ static void on_the_picture(void) {
     assert(key_tapped(from, D2R_VK_ESCAPE, 80) && find_press(from, LB) < 0);
 }
 
-/* The game's own buttons over its globes -- the two a level brings, and a new
- * hero's Help -- stay in sight and take a tap: no key lies on them. Where
- * they are, at 640 x 480, was measured on the phone. */
+/* The game's own buttons over its globes -- the two a level brings, a new
+ * hero's Help, and Quest Log after a new entry in the log -- stay in sight
+ * and take a tap: no key lies on them. Where they are, at 640 x 480, was
+ * measured on the phone, and for Quest Log in the lab's picture. */
 static void level_buttons(void) {
-    static const d2r_apple_rect button[3] = {{41, 342, 32, 32}, {569, 342, 32, 32}, {567, 287, 32, 32}};
-    static const uint64_t bit[3] = {BIT(NEW_STATS), BIT(NEW_SKILL), BIT(HELP_BUTTON)};
+    enum { BUTTONS = 4 };
+    static const d2r_apple_rect button[BUTTONS] = {{41, 342, 32, 32}, {569, 342, 32, 32}, {567, 287, 32, 32},
+                                                   {41, 287, 32, 32}};
+    static const uint64_t bit[BUTTONS] = {BIT(NEW_STATS), BIT(NEW_SKILL), BIT(HELP_BUTTON), BIT(QUEST_BUTTON)};
     static const struct { int w, h; d2r_apple_rect safe; int beside; } on[] = {
         {951, 669, {0, 0, 951, 635}, 0},   /* its owner's phone opened out, as its log gives it */
         {678, 466, {0, 0, 594, 432}, 0},   /* and shut */
@@ -2888,11 +2891,11 @@ static void level_buttons(void) {
         {932, 430, {59, 0, 814, 409}, 1}};
     for (unsigned n = 0; n < sizeof on / sizeof on[0]; ++n) {
         int floor_y = 0, usual = 0;
-        for (int showing = 0; showing < 8; ++showing)
+        for (int showing = 0; showing < 1 << BUTTONS; ++showing)
             for (int kind = 0; kind < 4; ++kind) {
                 start(on[n].w, on[n].h, on[n].safe, 640, 480);
                 world();
-                for (int b = 0; b < 3; ++b)
+                for (int b = 0; b < BUTTONS; ++b)
                     if (showing & (1 << b)) game.ui |= bit[b];
                 if (kind & 1) unit(D2R_GAME_UNIT_ITEM, D2R_GAME_ROLE_ITEM, 500, 350, 250, 6); /* the pick-up key */
                 look();
@@ -2909,7 +2912,7 @@ static void level_buttons(void) {
                     continue;
                 }
                 const d2r_apple_rect reach = {l->safe.x - 4, l->safe.y - 4, l->safe.w + 8, l->safe.h + 8};
-                for (int b = 0; b < 3; ++b) {
+                for (int b = 0; b < BUTTONS; ++b) {
                     if (!(showing & (1 << b))) continue;
                     int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
                     assert(d2r_apple_play_to_window(&play, button[b].x, button[b].y, &x0, &y0));
@@ -2930,7 +2933,7 @@ static void level_buttons(void) {
                 for (int i = 0; i < hud->count; ++i)
                     for (int j = i + 1; j < hud->count; ++j) assert(!overlap(&hud->items[i], &hud->items[j]));
                 /* A tap on one of them is a click on it. */
-                for (int b = 0; b < 3; ++b) {
+                for (int b = 0; b < BUTTONS; ++b) {
                     if (!(showing & (1 << b)) || kind) continue;
                     int from = mark(), x = button[b].x + button[b].w / 2, y = button[b].y + button[b].h / 2;
                     tap_at(x, y);
@@ -2948,7 +2951,7 @@ static void level_buttons(void) {
      * its button, not to the world, so Attack lands beside the button and the
      * monster is still the one named. With no button showing the click is on
      * the monster as ever. */
-    for (int b = 0; b < 3; ++b)
+    for (int b = 0; b < BUTTONS; ++b)
         for (int showing = 0; showing < 2; ++showing) {
             int x = button[b].x + button[b].w / 2, y = button[b].y + button[b].h / 2;
             start(951, 669, (d2r_apple_rect){0, 0, 951, 635}, 640, 480);
@@ -2965,12 +2968,12 @@ static void level_buttons(void) {
             if (!showing) assert(events[down].a == x + 3 && events[down].b == y - 5);
             else {
                 const d2r_apple_rect taken = {button[b].x - 4, button[b].y - 4, button[b].w + 8, button[b].h + 8};
-                for (int other = 0; other < 3; ++other) /* nor on another of them */
+                for (int other = 0; other < BUTTONS; ++other) /* nor on another of them */
                     assert(!(events[down].a >= button[other].x && events[down].a < button[other].x + button[other].w &&
                              events[down].b >= button[other].y && events[down].b < button[other].y + button[other].h));
                 assert(events[down].a < taken.x || events[down].a >= taken.x + taken.w);
                 assert(events[down].b == y - 5 && abs(events[down].a - x) <= 32);
-                assert(b ? events[down].a < x : events[down].a > x); /* toward the middle */
+                assert(button[b].x > 320 ? events[down].a < x : events[down].a > x); /* toward the middle */
             }
             lift(1);
             run(300);

@@ -217,13 +217,16 @@ int d2r_apple_play_to_window(const d2r_apple_play *p, int gx, int gy, int *wx, i
 static int field_w(const d2r_apple_play *p) { return p->snap.in_game && p->snap.screen_w ? p->snap.screen_w : p->frame_w; }
 static int field_h(const d2r_apple_play *p) { return p->snap.in_game && p->snap.screen_h ? p->snap.screen_h : p->frame_h; }
 /* The game's own buttons that come and go on the play screen: the two a
- * level brings and a new hero's Help. Measured on a phone at 640 x 480 as
- * offsets from the globes' middles (70 in from either side, 46 up from the
- * bottom), in game pixels; a button is 32 across. Other sizes take the same
- * offsets. */
-static const struct game_button { uint8_t bit, mana; int8_t dx; int16_t dy; } k_game_buttons[3] = {
+ * level brings, a new hero's Help, and Quest Log, which a new entry in the
+ * log brings and which stays until the log has been opened. Measured at
+ * 640 x 480 as offsets from the globes' middles (70 in from either side, 46
+ * up from the bottom), in game pixels, the first three on a phone and the
+ * fourth in the lab (2026-12-08, on entering the Den of Evil); a button is
+ * 32 across. Other sizes take the same offsets. */
+enum { GAME_BUTTONS = 4 };
+static const struct game_button { uint8_t bit, mana; int8_t dx; int16_t dy; } k_game_buttons[GAME_BUTTONS] = {
     {D2R_GAME_UI_NEW_STATS, 0, -13, -76}, {D2R_GAME_UI_NEW_SKILL, 1, 15, -76},
-    {D2R_GAME_UI_HELP_BUTTON, 1, 13, -131}};
+    {D2R_GAME_UI_HELP_BUTTON, 1, 13, -131}, {D2R_GAME_UI_QUEST_BUTTON, 0, -13, -131}};
 /* Keep an aim point on the playfield: a click on the game's bar is not a
  * click on the ground, and neither is one on a button of the game's (a
  * monster standing under Help would open the help screen instead of being
@@ -231,7 +234,7 @@ static const struct game_button { uint8_t bit, mana; int8_t dx; int16_t dy; } k_
  * named to the game apart from where the click lands. */
 static int game_button_at(const d2r_apple_play *p, int x, int y, int slack) {
     int fw = field_w(p), fh = field_h(p);
-    for (int i = 0; p->snap.in_game && i < 3; ++i) {
+    for (int i = 0; p->snap.in_game && i < GAME_BUTTONS; ++i) {
         const struct game_button *b = &k_game_buttons[i];
         if (!(p->snap.ui & D2R_GAME_UI_BIT(b->bit))) continue;
         if (abs(x - ((b->mana ? fw - 70 : 70) + b->dx)) <= 16 + slack && abs(y - (fh - 46 + b->dy)) <= 16 + slack)
@@ -525,11 +528,11 @@ static globes globes_of(const d2r_apple_play *p, d2r_apple_rect pic) {
  * globes, where the keys are, so the keys keep off them or they could not be
  * pressed. Returns how many are showing; `out` gets where, in window points,
  * with a little room around each. */
-static int game_buttons(const d2r_apple_play *p, d2r_apple_rect pic, globes g, d2r_apple_rect out[3]) {
+static int game_buttons(const d2r_apple_play *p, d2r_apple_rect pic, globes g, d2r_apple_rect out[GAME_BUTTONS]) {
     const struct game_button *at = k_game_buttons;
     int fw = p->frame_w > 0 ? p->frame_w : 640, fh = p->frame_h > 0 ? p->frame_h : 480, n = 0;
     if (!p->snap.in_game || p->hud.crop.w) return 0;
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < GAME_BUTTONS; ++i) {
         if (!(p->snap.ui & D2R_GAME_UI_BIT(at[i].bit))) continue;
         int cx = (at[i].mana ? g.mana_x : g.life_x) + at[i].dx * pic.w / fw, cy = g.y + at[i].dy * pic.h / fh;
         int half = 16 * pic.w / fw + 5;
@@ -636,7 +639,7 @@ static void place_world_over(d2r_apple_play *p, d2r_apple_hud *hud) {
      * keeps them off the game's bar; where they do not fit like that they
      * get smaller, down to what a finger still hits, and then the ring
      * wider. Only when nothing else is clear may the first key go lower. */
-    d2r_apple_rect shut[3], reach_all = rect_of(s.x - 4, s.y - 4, s.w + 8, s.h + 8);
+    d2r_apple_rect shut[GAME_BUTTONS], reach_all = rect_of(s.x - 4, s.y - 4, s.w + 8, s.h + 8);
     int shuts = game_buttons(p, pic, g, shut), ang[4], pick_at = tight ? first - 45 : 70;
     for (int i = 0; i < 4; ++i) ang[i] = first - i * step;
     if (shuts) {
@@ -700,7 +703,7 @@ static void place_world_over(d2r_apple_play *p, d2r_apple_hud *hud) {
          * the thumb. The small keys from the top: one under the other where
          * all of that fits, else two abreast. */
         int mid = rb.x + rb.w / 2, bw = clampi(rb.w - 8, 24, 44), ri = clampi((rb.w - 8) / 2, 14, 22);
-        d2r_apple_rect column = rect_of(mid - bw / 2, s.y, bw, s.h), reach[9] = {square(cx, cy, ra), pick};
+        d2r_apple_rect column = rect_of(mid - bw / 2, s.y, bw, s.h), reach[6 + GAME_BUTTONS] = {square(cx, cy, ra), pick};
         memcpy(reach + 2, key, sizeof key);
         memcpy(reach + 6, shut, (size_t)shuts * sizeof shut[0]); /* the game's buttons stay clear too */
         int low = bottom - 6;
@@ -882,7 +885,7 @@ static void place_pad(const d2r_apple_play *p, d2r_apple_hud *hud) {
     int cx = s.x + s.w - M - R - STEP, cy = s.y + s.h / 2;
     int high = top + 2 * KEY_H + GAP + M + R + STEP, low = s.y + s.h - M - R - STEP;
     /* Above a button of the game's and what the game writes over it. */
-    d2r_apple_rect shut[3];
+    d2r_apple_rect shut[GAME_BUTTONS];
     int shuts = game_buttons(p, hud->layout.game, globes_of(p, hud->layout.game), shut);
     for (int i = 0; i < shuts; ++i) {
         d2r_apple_rect over = rect_of(shut[i].x, shut[i].y - CAPTION, shut[i].w, shut[i].h + CAPTION);

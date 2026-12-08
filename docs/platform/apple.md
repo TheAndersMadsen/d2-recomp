@@ -137,8 +137,9 @@ beside the image). Those are drawn hollow, so the globes still show how full
 they are.
 
 The game puts small buttons of its own over the globes: **New Stats** and
-**New Skill** after a level, and **Help** for a new hero (until its help
-screen has been opened once). While one shows, the skill keys, the pick-up key
+**New Skill** after a level, **Help** for a new hero (until its help
+screen has been opened once), and **Quest Log** when the log has a new entry
+(until the log has been opened). While one shows, the skill keys, the pick-up key
 and the belt move off it: the four skill keys stay on their arc, as near their
 usual places as that allows, shrinking to 44 pt before the arc grows. A tap on
 such a button is a click on it. Attack on a monster standing under one clicks
@@ -559,6 +560,14 @@ route is by that hero's map, a fight can pull him off it and a monster at
 the mouth makes a press fight instead, so a run can fail honestly: of three
 runs of earlier versions of the route two reached the cave and went in, and
 the one run of this version did all of it.
+
+The first visit to the cave put the game's own **Quest Log** button on the
+picture, over the life globe where Help is over the mana globe. The layer
+had not known that button: nothing kept an attack on a monster standing
+under it from landing on the button and opening the log, as had happened
+with Help. It knows it now, from the lab's picture of it and the game's
+record of when it shows. In the lab no key lay on it and a tap on it opened
+the log; a monster under it was arranged only in the checks.
 
 Not seen in any of this: a cast button binding a skill in the skill list
 (the list was opened and closed, nothing bound); the other weapons and the

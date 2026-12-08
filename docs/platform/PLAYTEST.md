@@ -26,7 +26,7 @@ meant for.
 | fight for a few minutes with the main button and the skill keys | no walk you did not ask for | there are still no measurements of where a thumb lands on a key |
 | in the inventory: tap an item, tap it again, drag it, press long on a potion | read, lift, move, drink | never done on a phone |
 | **More**, then **Bind**; rest a finger on a skill in the list and tap an F key with the other thumb | the skill is on that key afterwards | never done on a phone |
-| a level up | New Stats and New Skill can be tapped with the keys moved off them | no finger has tried them |
+| a level up, a new quest | New Stats, New Skill and Quest Log can be tapped with the keys moved off them; a monster standing under one is still hit | no finger has tried them |
 
 ## Folded
 

@@ -18,7 +18,8 @@
 # mouth the cursor rests on it, the game names it, and East goes in. Inside,
 # the way back is not at hand until the hero has left the stairs; then South
 # goes out. A finger brings the keys back, and the main button, which says
-# Enter by then, goes in again.
+# Enter by then, goes in again. The visit has put the game's own Quest Log
+# button on the picture; a tap on it opens the log.
 #
 # The fights on the way are real ones: the hero can lose them, and a monster
 # that reaches the cave's mouth at the wrong moment makes South or the main
@@ -253,3 +254,18 @@ stop-if-failed
 wait 1500
 log den-again
 shot f33-den-again
+
+# --- the game's own Quest Log button, which the first visit brought: no key
+# lies on it, and a tap on it is a click on it
+until ui 17 1 3000
+stop-if-failed
+hud quest-button
+tap 57 303
+until ui 15 1 8000
+stop-if-failed
+wait 600
+log quest-log
+shot f34-quest-log
+press close tap
+until mode world 5000
+until ui 17 0 3000
