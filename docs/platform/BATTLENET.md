@@ -57,8 +57,11 @@ The game's current directory is the GameData folder (`C:\` to the game).
   reports the file's date and size (`Game.exe 05/31/16 19:02:24 3618792` for
   Lord of Destruction 1.14d). The 1.14d patcher stamps that time;
   `tools/first_run/restore_game_data.py --cd` applies the same time to the
-  files it installs. A copy that lost the time (some transfer tools drop it)
-  will report a different date.
+  files it installs. A copy that lost the time (some transfer tools drop
+  it) would report another date — so with `--battlenet` the launch puts the
+  time back, and only when the file's own content is the retail build
+  (checked by SHA-256); it says so in its log. Without `--battlenet` the
+  launch never touches the file.
 - **The CD keys**, as two files the game reads with its own decoder
   (`docs/reversing/CDKEY_FILES.md`):
   - Diablo II (classic, 16 characters): `font\font.gid`, or else
@@ -83,6 +86,7 @@ never passed on a command line, logged, or committed.
 | A real host run with `--battlenet` reaches 371/371 imports, exits 0, and logs the game's own socket start-up with no connection at the menu | `build/bnet/host/run-a.stderr.txt`, `net-a.jsonl` |
 | The same run without the flag leaves the lane alone and an empty log | `build/bnet/host/run-b.stderr.txt` |
 | The missing-key warning appears without key files and stays quiet with them | `build/bnet/host/run-c.stderr.txt`, `run-d.stderr.txt` |
+| With `--battlenet`, a retail `Game.exe` that lost its time gets it back (content unchanged), the next run is silent, and without the flag the file is not touched | `build/bnet/host/run-e.stderr.txt` (set, time then `2016-05-31 19:02:24.807491200 UTC`), `run-f.stderr.txt`, `run-g.stderr.txt`; `make BUILD_DIR=… test-retail-time test-retail-time-sanitize`; SHA-256 by `runtime/src/sha256_test.c` |
 | The four official gateways accept TCP on port 6112 from this machine | bare connect/close probes, no data sent |
 | The version check needs no downloaded code: LoD 1.14d uses a formula the game interprets; expected revision hash `0x43f51a83` | `docs/fleet/FLEET_WAVE95.md` |
 

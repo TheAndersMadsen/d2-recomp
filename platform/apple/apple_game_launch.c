@@ -3,6 +3,7 @@
 
 #include "apple_game_launch.h"
 #include "apple_network_policy.h"
+#include "apple_retail_time.h"
 #include "apple_user32_input.h"
 #include "game_control.h"
 #include "d2r/advapi_adapters.h"
@@ -622,6 +623,15 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
     if (!pe_bytes) {
         fprintf(stderr, "d2r-launch: failed to read %s\n", exe_path);
         return 3;
+    }
+    /* Battle.net is told Game.exe's date when the game logs on. The patcher
+     * stamps that date on the file; a copy that lost it gets it back here,
+     * and only when the bytes are the retail build (the stamp checks). */
+    if (cfg->battlenet) {
+        char note[640];
+        d2r_retail_time_result stamped = d2r_apple_stamp_retail_game_exe(exe_path, note, sizeof note);
+        if (stamped != D2R_RETAIL_TIME_ALREADY && stamped != D2R_RETAIL_TIME_BAD_ARGS)
+            fprintf(stderr, "d2r-launch: %s\n", note);
     }
 
     d2r_pe_image *img = NULL;

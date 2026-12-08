@@ -137,6 +137,22 @@ codec lane lands; the fold and commits.
   tests). Not yet applied to `priv/game/1.14d/` — after the BNCS lane's
   runs, so its before/after evidence stays clean.
 - User guide: `docs/platform/BATTLENET.md` (what is verified, what is not).
+- **The launch repairs a lost time stamp** (`platform/apple/apple_retail_time.{h,c}`,
+  `runtime/src/sha256.{h,c}` + `sha256_test.c`, `apple_game_launch.c`): with
+  `--battlenet`, before the game starts, `Game.exe` gets the patcher's
+  FILETIME when — and only when — the file's own content hashes to the
+  retail digest (the unit reads and hashes the file itself, so identity is
+  bound to the path it stamps; "already right" is judged to the second, the
+  granularity the game reads). SHA-256 is authored C11, pinned by the FIPS
+  examples, the one-million-`a` vector and 11 padding boundaries
+  (`make runtime` runs `sha256_test`). Evidence in the real host:
+  `build/bnet/host/run-e.stderr.txt` — "Game.exe had lost the time the
+  patcher stamped on it; set it back to 2016-05-31 19:02:24 UTC" and the
+  file then reads `2016-05-31 19:02:24.807491200 UTC`, digest unchanged;
+  `run-f` (next run) silent; `run-g` (no flag) leaves a deliberately wrong
+  time alone. Lanes: `test-retail-time(-sanitize)`; the install tool's test
+  pins the C constants to the Python ones (`test_retail_game_exe_pins_match_the_host`).
+  This is what makes a phone copy that lost its times usable for Battle.net.
 - The exe-info string's date: `0x416400` returns a file's last-write
   FILETIME (direct file: `GetFileTime`; MPQ file: the entry's FILETIME). No
   `mm/dd/yy` format string exists in the binary, so the string is assembled

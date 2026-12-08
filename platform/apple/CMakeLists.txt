@@ -394,6 +394,8 @@ if(D2R_APPLE_BUILD_PRIMARY_HOST)
         "${D2R_ROOT}/runtime/src/socket_stub_adapters.c"
         "${D2R_ROOT}/runtime/src/winsock_adapters.c"
         "${D2R_APPLE_DIR}/apple_network_policy.c"
+        "${D2R_ROOT}/runtime/src/sha256.c"
+        "${D2R_APPLE_DIR}/apple_retail_time.c"
         "${D2R_ROOT}/runtime/src/win32_114d_adapters.c")
     d2r_c11(d2rgame_primary_host)
     target_include_directories(d2rgame_primary_host PUBLIC "${D2R_ROOT}/platform/host")

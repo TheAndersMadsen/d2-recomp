@@ -507,6 +507,13 @@ class PinTableTests(unittest.TestCase):
             if "sha256" in pin and "sha256_prefix" in pin:
                 self.assertTrue(pin["sha256"].startswith(pin["sha256_prefix"]))
 
+    def test_retail_game_exe_pins_match_the_host(self):
+        # The host stamps Game.exe's time itself (apple_retail_time.h) and
+        # must pin the same digest and FILETIME as the install tool.
+        header = (REPO / "platform/apple/apple_retail_time.h").read_text()
+        self.assertIn(restore._GAME_114D, header)
+        self.assertIn(f"0x{restore._RETAIL_114D_FILETIMES['Game.exe']:016X}", header)
+
     def test_cd_file_and_input_pins_are_cited(self):
         pins = restore.cd_pins()
         self.assertEqual(pins["mode"], "cd")

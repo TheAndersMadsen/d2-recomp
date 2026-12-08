@@ -73,7 +73,7 @@ game-proof: | $(BUILD_DIR)
 	$(PYTHON) tools/recomp/build_game.py --proof-only
 
 ## Build & run every runtime self-test
-RUNTIME_EXTRA_TARGETS := test-threads test-asset-io test-winshim-layout test-winshim-semantics test-virtualalloc-reserve test-advapi test-kernel32-text test-kernel32-boot test-kernel32-sync test-kernel32-files test-file-access test-gdi32 test-sockets test-winsock test-fp80 test-audio-stubs test-dispatch-contracts test-memory-lifecycle test-memory-access test-seh-contract test-storm-harness test-network-policy
+RUNTIME_EXTRA_TARGETS := test-threads test-asset-io test-winshim-layout test-winshim-semantics test-virtualalloc-reserve test-advapi test-kernel32-text test-kernel32-boot test-kernel32-sync test-kernel32-files test-file-access test-gdi32 test-sockets test-winsock test-fp80 test-audio-stubs test-dispatch-contracts test-memory-lifecycle test-memory-access test-seh-contract test-storm-harness test-network-policy test-retail-time
 .PHONY: $(RUNTIME_MODULE_TARGETS) runtime-sanitize
 runtime:
 	+@$(MAKE) --no-print-directory -k $(RUNTIME_EXTRA_TARGETS) $(RUNTIME_MODULE_TARGETS)
@@ -431,6 +431,27 @@ test-network-policy-sanitize: | $(BUILD_DIR)
 		-o $(BUILD_DIR)/network_policy_test_san $(NETWORK_POLICY_TEST_SRC) -pthread -lm
 	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
 		$(BUILD_DIR)/network_policy_test_san $(BUILD_DIR)
+
+## Wave-95 retail time stamp (docs/platform/BATTLENET.md): the host gives
+## Game.exe the patcher's last-write time only when its bytes are the retail
+## build. A stand-in payload; no game bytes, no socket.
+.PHONY: test-retail-time test-retail-time-sanitize
+RETAIL_TIME_TEST_SRC := tests/w95/retail_time_test.c \
+                        platform/apple/apple_retail_time.c \
+                        runtime/src/sha256.c
+$(BUILD_DIR)/retail_time_test: $(RETAIL_TIME_TEST_SRC) runtime/include/d2r/sha256.h platform/apple/apple_retail_time.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -Werror -fno-strict-aliasing -Iruntime/include -Iplatform/apple \
+		-o $@ $(RETAIL_TIME_TEST_SRC)
+
+test-retail-time: $(BUILD_DIR)/retail_time_test
+	$(BUILD_DIR)/retail_time_test $(BUILD_DIR)
+
+test-retail-time-sanitize: | $(BUILD_DIR)
+	$(CC) $(CFLAGS) $(SANITIZE_FLAGS) -Werror -fno-strict-aliasing \
+		-fno-omit-frame-pointer -Iruntime/include -Iplatform/apple \
+		-o $(BUILD_DIR)/retail_time_test_san $(RETAIL_TIME_TEST_SRC)
+	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+		$(BUILD_DIR)/retail_time_test_san $(BUILD_DIR)
 
 ## Standalone extended-precision primitives; emitted CPU path remains separate
 FP80_TEST_FLAGS := -Werror -fno-strict-aliasing -frounding-math -ffp-contract=off -Iruntime/include
