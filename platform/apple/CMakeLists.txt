@@ -395,10 +395,20 @@ if(D2R_APPLE_BUILD_PRIMARY_HOST)
         "${D2R_ROOT}/runtime/src/winsock_adapters.c"
         "${D2R_APPLE_DIR}/apple_network_policy.c"
         "${D2R_ROOT}/runtime/src/sha256.c"
+        "${D2R_ROOT}/runtime/src/translated_module.c"
         "${D2R_APPLE_DIR}/apple_retail_time.c"
         "${D2R_ROOT}/runtime/src/win32_114d_adapters.c")
     d2r_c11(d2rgame_primary_host)
     target_include_directories(d2rgame_primary_host PUBLIC "${D2R_ROOT}/platform/host")
+    # Real Authenticode verification + CRYPT32/ADVAPI32/VERSION shims (ADR-004).
+    find_package(OpenSSL COMPONENTS Crypto QUIET)
+    if(OpenSSL_Crypto_FOUND OR OPENSSL_FOUND)
+        target_sources(d2rgame_primary_host PRIVATE
+            "${D2R_ROOT}/runtime/src/authenticode.c"
+            "${D2R_ROOT}/runtime/src/trust_env_adapters.c")
+        target_compile_definitions(d2rgame_primary_host PUBLIC D2R_HAVE_TRUST_ENV=1)
+        target_link_libraries(d2rgame_primary_host PUBLIC OpenSSL::Crypto)
+    endif()
     # The host's Battle.net key check (apple_network_policy.c) asks the MPQ
     # reader whether d2sfx.mpq / d2char.mpq hold the key names.
     target_link_libraries(d2rgame_primary_host PUBLIC d2rapple_session d2rmpq)
@@ -537,6 +547,10 @@ if(NOT APPLE)
             SDL_VIDEO_DRIVER=offscreen $<TARGET_FILE:d2r-app-launchpaths-check>)
     endif()
     if(D2R_APPLE_GAME AND D2R_APPLE_GAME_LAUNCH AND D2R_APPLE_BUILD_PRIMARY_HOST)
+        # Optional locally-built translated CheckRevision.dll archive (ADR-004).
+        # Never committed; bound strictly by its full-file SHA-256.
+        set(D2R_CHECKREV_LIB "" CACHE FILEPATH "Optional locally-built libcheckrev.a (ADR-004)")
+        set(D2R_CHECKREV_SHA256 "" CACHE STRING "64-hex SHA-256 of the exact CheckRevision.dll translated into D2R_CHECKREV_LIB")
         # Playable Linux/portable SDL3 host exercising the real Gap A1 boot
         # path (app_main.c + apple_game_launch.c + d2rapple_primary_host + game114b).
         add_executable(d2r-playhost
@@ -549,6 +563,15 @@ if(NOT APPLE)
         target_include_directories(d2r-playhost PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
         target_link_libraries(d2r-playhost PRIVATE
             d2rapple_primary_host game114b d2rapple_ui d2rapple_arena m)
+        if(D2R_CHECKREV_LIB AND D2R_CHECKREV_SHA256)
+            if(NOT EXISTS "${D2R_CHECKREV_LIB}")
+                message(FATAL_ERROR "D2R_CHECKREV_LIB does not exist: ${D2R_CHECKREV_LIB}")
+            endif()
+            target_compile_definitions(d2r-playhost PRIVATE
+                D2R_HAVE_CHECKREV_MODULE=1
+                D2R_CHECKREV_SHA256_HEX="${D2R_CHECKREV_SHA256}")
+            target_link_libraries(d2r-playhost PRIVATE "${D2R_CHECKREV_LIB}")
+        endif()
         if(TARGET d2r-apple-identity-check)
             add_dependencies(d2r-playhost d2r-apple-identity-check)
         endif()

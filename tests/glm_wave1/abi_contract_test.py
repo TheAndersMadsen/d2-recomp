@@ -83,8 +83,8 @@ class CatalogueResolutionTests(unittest.TestCase):
         counts = {}
         for row in self.catalogue.index.values():
             counts[row["status"]] = counts.get(row["status"], 0) + 1
-        # 343 original 1.14b contracts + 37 verified 1.14d contracts (w93-shims114d).
-        self.assertEqual(len(self.catalogue.index), 380)
+        # 343 original 1.14b + 37 verified 1.14d (w93) + 26 verified CheckRevision.dll (w95, ADR-004).
+        self.assertEqual(len(self.catalogue.index), 406)
         self.assertEqual(counts.get("unverified", 0), 0)
 
     def test_interlocked_exports_are_verified_stdcall(self):

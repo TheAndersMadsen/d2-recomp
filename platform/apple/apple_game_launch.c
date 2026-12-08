@@ -28,6 +28,10 @@
 #include "d2r/misc_adapters.h"
 #include "d2r/pe_image.h"
 #include "d2r/socket_stub_adapters.h"
+#include "d2r/translated_module.h"
+#ifdef D2R_HAVE_TRUST_ENV
+#include "d2r/trust_env_adapters.h"
+#endif
 #include "d2r/user32_adapters.h"
 #include "d2r/user32shim.h"
 #include "d2r/video_driver.h"
@@ -50,6 +54,12 @@ extern const d2r_target g_d2r_targets[];
 extern const uint32_t g_d2r_target_count;
 extern const d2r_import_contract g_d2r_import_contracts[];
 extern const uint32_t g_d2r_import_contract_count;
+#ifdef D2R_HAVE_CHECKREV_MODULE
+extern const d2r_target g_d2r_checkrev_targets[];
+extern const uint32_t g_d2r_checkrev_target_count;
+extern const d2r_import_contract g_d2r_checkrev_import_contracts[];
+extern const uint32_t g_d2r_checkrev_import_contract_count;
+#endif
 
 enum {
     D2R_LAUNCH_JMP_EXIT = 1,
@@ -577,6 +587,9 @@ static int register_all_adapters(d2r_memory *mem, const d2r_apple_launch_config 
     if (d2r_register_socket_stubs() < 0) return -1;
     if (d2r_register_winsock() < 0) return -1;
     if (d2r_register_win32_114d(mem) < 0) return -1;
+#ifdef D2R_HAVE_TRUST_ENV
+    if (d2r_register_trust_env() < 0) return -1;
+#endif
     if (cfg->enable_audio) {
         if (d2r_register_dsound_adapters() < 0) return -1;
     }
@@ -667,15 +680,56 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
         }
     }
 
+    const d2r_import_contract *use_contracts = g_d2r_import_contracts;
+    uint32_t use_contract_count = g_d2r_import_contract_count;
+#ifdef D2R_HAVE_CHECKREV_MODULE
+    {
+        d2r_translated_module_def mod = {
+            .name = "CheckRevision.dll",
+            .sha256_hex = D2R_CHECKREV_SHA256_HEX,
+            .targets = g_d2r_checkrev_targets,
+            .target_count = g_d2r_checkrev_target_count,
+            .contracts = g_d2r_checkrev_import_contracts,
+            .contract_count = g_d2r_checkrev_import_contract_count
+        };
+        char tm_err[256] = {0};
+        if (d2r_translated_module_bind(&mod, 1u, tm_err, sizeof tm_err) != 0) {
+            fprintf(stderr, "d2r-launch: d2r_translated_module_bind failed: %s\n", tm_err);
+            free(merged_targets);
+            d2r_pe_destroy(img);
+            return 5;
+        }
+        d2r_translated_module_tables tm_tables;
+        if (d2r_translated_module_merge_tables(use_targets, use_target_count,
+                                               use_contracts, use_contract_count,
+                                               &tm_tables, tm_err, sizeof tm_err) != 0) {
+            fprintf(stderr, "d2r-launch: d2r_translated_module_merge_tables failed: %s\n", tm_err);
+            d2r_translated_module_unbind();
+            free(merged_targets);
+            d2r_pe_destroy(img);
+            return 5;
+        }
+        use_targets = tm_tables.targets;
+        use_target_count = tm_tables.target_count;
+        use_contracts = tm_tables.contracts;
+        use_contract_count = tm_tables.contract_count;
+        fprintf(stderr, "d2r-launch: translated module bound: CheckRevision.dll "
+                        "(sha256=%.16s..., targets=%u, contracts=%u)\n",
+                D2R_CHECKREV_SHA256_HEX, g_d2r_checkrev_target_count,
+                g_d2r_checkrev_import_contract_count);
+    }
+#endif
+
     d2r_dispatch_init(arena, use_targets, use_target_count);
     if (d2r_dispatch_add_image(img) != 0) {
         fprintf(stderr, "d2r-launch: d2r_dispatch_add_image failed\n");
         d2r_dispatch_shutdown();
+        d2r_translated_module_unbind();
         free(merged_targets);
         d2r_pe_destroy(img);
         return 5;
     }
-    d2r_dispatch_set_contracts(g_d2r_import_contracts, g_d2r_import_contract_count);
+    d2r_dispatch_set_contracts(use_contracts, use_contract_count);
 
     const char *cmdline = cfg->cmdline ? cfg->cmdline
         : (cfg->enable_audio ? "Game.exe -w" : "Game.exe -w -ns");
@@ -748,10 +802,12 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
         fprintf(stderr, "d2r-launch: adapter registration failed\n");
         reset_all_adapters(0);
         d2r_dispatch_shutdown();
+        d2r_translated_module_unbind();
         free(merged_targets);
         d2r_pe_destroy(img);
         return 6;
     }
+    (void)d2r_misc_add_image(img);
     if (d2r_register_shim("USER32.dll", "PeekMessageA", sh_PeekMessageA_launch,
                           5u, D2R_CONV_STDCALL) < 0 ||
         d2r_register_shim("KERNEL32.dll", "Sleep", sh_Sleep_launch,

@@ -184,6 +184,12 @@ static uint32_t a_InitializeCriticalSection(d2r_cpu *c, const uint32_t *a) {
     return 0;
 }
 
+uint32_t d2r_kernel32_sync_init_cs_spin(d2r_cpu *c, const uint32_t *a) {
+    a_InitializeCriticalSection(c, a);
+    d2r_store32(c->mem, a[0] + CS_SPIN_COUNT, a[1], K32S_PC);
+    return 1u;
+}
+
 static uint32_t a_DeleteCriticalSection(d2r_cpu *c, const uint32_t *a) {
     d2r_memory *mem = c->mem;
     uint32_t addr = a[0];

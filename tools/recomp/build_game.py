@@ -383,6 +383,14 @@ def synthesize_thunks(module, reader, meta_doc) -> dict[int, str]:
             else:
                 body = f"    d2r_dispatch(c, {tgt:#010x}u, {e:#010x}u);"
             kind = f"jmp {tgt:#x}"
+        elif len(b) >= 2 and b[0] == 0xEB:                     # jmp rel8
+            rel = int.from_bytes(b[1:2], "little", signed=True)
+            tgt = (e + 2 + rel) & 0xFFFFFFFF
+            if tgt in module.functions or tgt in module.alt_owner:
+                body = f"    {module.cname_of(tgt)}(c);"
+            else:
+                body = f"    d2r_dispatch(c, {tgt:#010x}u, {e:#010x}u);"
+            kind = f"jmp {tgt:#x}"
         else:
             body = (f'    d2r_trap("thunk {f.get("name", "?")} not '
                     f'decodable", {e:#010x}u);')

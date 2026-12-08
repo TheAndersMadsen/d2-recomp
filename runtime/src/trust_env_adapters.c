@@ -2044,12 +2044,131 @@ const d2r_trust_env_entry *d2r_trust_env_entries(uint32_t *count) {
     return k_entries;
 }
 
+/* -------------------------------------------------------------------------
+ * Minimal CRT / Win32 shims required by translated Battle.net modules
+ * (CheckRevision.dll) that Game.exe itself does not statically import.
+ * ------------------------------------------------------------------------- */
+extern uint32_t d2r_kernel32_sync_init_cs_spin(d2r_cpu *c, const uint32_t *a);
+static uint32_t sh_EncodePointer(d2r_cpu *c, const uint32_t *a) { (void)c; return a[0]; }
+static uint32_t sh_DecodePointer(d2r_cpu *c, const uint32_t *a) { (void)c; return a[0]; }
+static uint32_t sh_OutputDebugStringW(d2r_cpu *c, const uint32_t *a) { (void)c; (void)a; return 0u; }
+static uint32_t sh_RtlUnwind(d2r_cpu *c, const uint32_t *a) { (void)c; (void)a; return 0u; }
+static uint32_t sh_EnumSystemLocalesW(d2r_cpu *c, const uint32_t *a) { (void)c; (void)a; return 1u; }
+static uint32_t sh_SetEnvironmentVariableA(d2r_cpu *c, const uint32_t *a) { (void)c; (void)a; return 1u; }
+static uint32_t sh_GetActiveWindow(d2r_cpu *c, const uint32_t *a) { (void)c; (void)a; return 0u; }
+static uint32_t sh_MessageBoxW(d2r_cpu *c, const uint32_t *a) { (void)c; (void)a; return 1u; /* IDOK */ }
+
+static uint32_t sh_IsProcessorFeaturePresent(d2r_cpu *c, const uint32_t *a) {
+    (void)c;
+    /* PF_XMMI_INSTRUCTIONS_AVAILABLE (6), PF_XMMI64_INSTRUCTIONS_AVAILABLE (10) */
+    return (a[0] == 6u || a[0] == 10u) ? 1u : 0u;
+}
+
+static uint32_t sh_GetStartupInfoW(d2r_cpu *c, const uint32_t *a) {
+    uint32_t dst = a[0];
+    if (dst && guest_can(c->mem, dst, 68u, D2R_PROT_WRITE)) {
+        uint8_t z[68];
+        memset(z, 0, sizeof z);
+        (void)guest_write_bytes(c->mem, dst, z, 68u);
+        d2r_store32(c->mem, dst, 68u, TRUST_ENV_PC);
+    }
+    return 0u;
+}
+
+static uint32_t sh_GetModuleFileNameW(d2r_cpu *c, const uint32_t *a) {
+    uint32_t hmod = a[0], dst = a[1], cap = a[2];
+    const char *src = (hmod == 0x10000000u) ? "C:\\Temp\\CheckRevision.dll" : "C:\\Game.exe";
+    uint32_t len = (uint32_t)strlen(src);
+    if (!dst || cap == 0u) return 0u;
+    uint32_t n = len < (cap - 1u) ? len : (cap - 1u);
+    if (!guest_can(c->mem, dst, (n + 1u) * 2u, D2R_PROT_WRITE)) {
+        d2r_SetLastError(WIN_ERROR_NOACCESS);
+        return 0u;
+    }
+    for (uint32_t i = 0; i < n; ++i)
+        d2r_store16(c->mem, dst + i * 2u, (uint16_t)(unsigned char)src[i], TRUST_ENV_PC);
+    d2r_store16(c->mem, dst + n * 2u, 0u, TRUST_ENV_PC);
+    return n;
+}
+
+static uint32_t sh_GetModuleHandleExW(d2r_cpu *c, const uint32_t *a) {
+    uint32_t lpName = a[1], phMod = a[2];
+    if (!phMod || !guest_can(c->mem, phMod, 4u, D2R_PROT_WRITE)) {
+        d2r_SetLastError(WIN_ERROR_INVALID_PARAMETER);
+        return 0u;
+    }
+    if (lpName == 0u) {
+        d2r_store32(c->mem, phMod, 0x00400000u, TRUST_ENV_PC);
+        return 1u;
+    }
+    d2r_store32(c->mem, phMod, 0u, TRUST_ENV_PC);
+    d2r_SetLastError(126u); /* ERROR_MOD_NOT_FOUND */
+    return 0u;
+}
+
+static uint32_t sh_LoadLibraryExW(d2r_cpu *c, const uint32_t *a) {
+    (void)c; (void)a;
+    d2r_SetLastError(126u); /* ERROR_MOD_NOT_FOUND */
+    return 0u;
+}
+
+static uint32_t sh_SetFilePointerEx(d2r_cpu *c, const uint32_t *a) {
+    /* stdcall 20 bytes: hFile, dist_lo, dist_hi, lpNewFilePointer, dwMoveMethod */
+    uint32_t hFile = a[0];
+    int32_t dist_lo = (int32_t)a[1];
+    int32_t dist_hi = (int32_t)a[2];
+    uint32_t pNew = a[3];
+    uint32_t method = a[4];
+    d2r_SetLastError(0u);
+    uint32_t res_lo = d2r_SetFilePointer(hFile, dist_lo, &dist_hi, method);
+    if (res_lo == 0xFFFFFFFFu && d2r_GetLastError() != 0u) return 0u;
+    if (pNew) {
+        if (!guest_can(c->mem, pNew, 8u, D2R_PROT_WRITE)) {
+            d2r_SetLastError(WIN_ERROR_NOACCESS);
+            return 0u;
+        }
+        d2r_store32(c->mem, pNew + 0u, res_lo, TRUST_ENV_PC);
+        d2r_store32(c->mem, pNew + 4u, (uint32_t)dist_hi, TRUST_ENV_PC);
+    }
+    return 1u;
+}
+
 int d2r_register_trust_env(void) {
     int rc = 0;
     for (uint32_t i = 0; i < D2R_TRUST_ENV_SHIM_COUNT; i++) {
         const d2r_trust_env_entry *e = &k_entries[i];
         if (d2r_register_shim_ex(e->dll, e->name, k_fns[i], e->nargs,
                                  e->conv, "trust_env", k_reasons[i],
+                                 D2R_SHIM_FULL) != 0) {
+            rc = -1;
+        }
+    }
+    static const struct {
+        const char *dll;
+        const char *name;
+        d2r_shim_fn fn;
+        uint32_t nargs;
+    } k_extra[] = {
+        {"KERNEL32.dll", "EncodePointer",                         sh_EncodePointer,                         1u},
+        {"KERNEL32.dll", "DecodePointer",                         sh_DecodePointer,                         1u},
+        {"KERNEL32.dll", "InitializeCriticalSectionAndSpinCount", d2r_kernel32_sync_init_cs_spin,           2u},
+        {"KERNEL32.dll", "OutputDebugStringW",        sh_OutputDebugStringW,        1u},
+        {"KERNEL32.dll", "GetModuleFileNameW",        sh_GetModuleFileNameW,        3u},
+        {"KERNEL32.dll", "SetFilePointerEx",          sh_SetFilePointerEx,          5u},
+        {"KERNEL32.dll", "RtlUnwind",                 sh_RtlUnwind,                 4u},
+        {"KERNEL32.dll", "IsProcessorFeaturePresent", sh_IsProcessorFeaturePresent, 1u},
+        {"KERNEL32.dll", "GetStartupInfoW",           sh_GetStartupInfoW,           1u},
+        {"KERNEL32.dll", "EnumSystemLocalesW",        sh_EnumSystemLocalesW,        2u},
+        {"KERNEL32.dll", "GetModuleHandleExW",        sh_GetModuleHandleExW,        3u},
+        {"KERNEL32.dll", "LoadLibraryExW",            sh_LoadLibraryExW,            3u},
+        {"KERNEL32.dll", "SetEnvironmentVariableA",   sh_SetEnvironmentVariableA,   2u},
+        {"USER32.dll",   "GetActiveWindow",           sh_GetActiveWindow,           0u},
+        {"USER32.dll",   "MessageBoxW",               sh_MessageBoxW,               4u},
+    };
+    for (size_t i = 0; i < sizeof k_extra / sizeof k_extra[0]; ++i) {
+        if (d2r_register_shim_ex(k_extra[i].dll, k_extra[i].name, k_extra[i].fn,
+                                 k_extra[i].nargs, D2R_CONV_STDCALL,
+                                 "trust_env", "CheckRevision.dll CRT/Win32 support (ADR-004)",
                                  D2R_SHIM_FULL) != 0) {
             rc = -1;
         }
