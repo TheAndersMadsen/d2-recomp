@@ -93,6 +93,7 @@ import hashlib
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -151,6 +152,57 @@ _GAME_114D = "631066c1649c4ea9ffe48bf97e24c00bca1f7a6759c21150f1a79982589adaaf"
 _D2_LNG_SHA = "443b06d96aea1465b43f25c7921c9e4ea5ee391fed79108b461e232321f77433"
 _PD2_114D_CD_SIZE = 21868019
 _PD2_114D_CD_SHA = "551740407e1f9d1f300d2ede505233ba4e6ba8b10a58268f74c2bbddf09a86d9"
+
+# Last-write times, as Windows FILETIMEs, that the 1.14d Lord of Destruction
+# patcher stamps on the loose files it installs: the PatchHeader.filetime of
+# each patched file in LODPatch_114d.exe, and the (attributes) time of the one
+# stored plain (BNUpdate.exe); read with tools/mpq.py. The game reports
+# Game.exe's date and size to Battle.net when it logs on ("Game.exe 05/31/16
+# 19:02:24 3618792", the FILETIME rendered in UTC: the public server
+# catalogue lists that one string for every client), so an install that is to
+# be taken for retail must carry these times. See docs/platform/BATTLENET.md.
+_FILETIME_UNIX_EPOCH = 116444736000000000   # FILETIME of 1970-01-01T00:00:00Z
+_RETAIL_114D_FILETIMES = {
+    "Game.exe": 0x01D1BB6EF7C416A0,          # 2016-05-31 19:02:24.807 UTC
+    "BlizzardError.exe": 0x01D1AB214883FBCC,  # 2016-05-11 01:06:00.933 UTC
+    "BNUpdate.exe": 0x01D1A166B0481D2D,       # 2016-04-28 15:57:38.670 UTC
+    "binkw32.dll": 0x01D1BC7156225534,        # 2016-06-02 01:51:53.287 UTC
+    "ijl11.dll": 0x01D1BC715914CE82,          # 2016-06-02 01:51:58.231 UTC
+    "SmackW32.dll": 0x01D1BC715C458429,       # 2016-06-02 01:52:03.584 UTC
+    "SystemSurvey.exe": 0x01D1B25F61A05ABA,   # 2016-05-20 06:18:09.999 UTC
+}
+
+
+def filetime_to_ns(filetime: int) -> int:
+    """Nanoseconds since the Unix epoch of a Windows FILETIME (100 ns ticks
+    since 1601-01-01 UTC)."""
+    return (filetime - _FILETIME_UNIX_EPOCH) * 100
+
+
+def filetime_matches(path: Path, filetime: int) -> bool:
+    try:
+        return os.stat(path).st_mtime_ns == filetime_to_ns(filetime)
+    except OSError:
+        return False
+
+
+def set_filetime(path: Path, filetime: int) -> None:
+    """Give path the retail last-write time. A hard link to the staged or the
+    backup copy is broken first, so that only the installed file changes."""
+    ns = filetime_to_ns(filetime)
+    st = os.stat(path)
+    if st.st_nlink > 1:
+        tmp = path.with_name(f".{path.name}.time-{os.getpid()}")
+        shutil.copyfile(path, tmp)
+        os.chmod(tmp, stat.S_IMODE(st.st_mode))
+        os.replace(tmp, path)
+    os.utime(path, ns=(ns, ns))
+
+
+def pinned_filetimes(pins: dict) -> dict:
+    """Installed path -> retail FILETIME, for the pins that carry one."""
+    return {p["path"]: p["mtime_filetime"] for p in pins["files"]
+            if p.get("mtime_filetime")}
 
 
 def _pin(path, cls="required", sources=(), note=None, provenance=None, **digests):
@@ -462,7 +514,9 @@ def cd_pins() -> dict:
     for name, size, sha, extra, sources, note in _CD_LOOSE_114D:
         files.append(_pin(f"{D14D}/{name}", sources=sources,
                           provenance="PATCHER-DERIVED", note=note,
-                          size=size, sha256=sha, **extra))
+                          size=size, sha256=sha,
+                          mtime_filetime=_RETAIL_114D_FILETIMES.get(name),
+                          **extra))
     return {"schema": 1, "mode": "cd", "inputs": inputs, "files": files, "reports": []}
 
 
@@ -1033,7 +1087,23 @@ def place(src: Path, dst: Path) -> None:
         os.unlink(tmp)
 
 
-def install(plan: list[dict], priv: Path, hasher: Hasher) -> list[dict]:
+def _apply_retail_time(dst: Path, filetime, res: dict) -> None:
+    """The patcher stamps each file it installs; the restore does the same.
+    An installed file that already carries the time is left alone."""
+    if not filetime or dst.is_symlink():
+        return
+    if filetime_matches(dst, filetime):
+        res["time"] = "retail"
+        return
+    try:
+        set_filetime(dst, filetime)
+        res["time"] = "set to the patcher's time"
+    except OSError as exc:
+        res["time"] = f"not set: {exc}"
+
+
+def install(plan: list[dict], priv: Path, hasher: Hasher, filetimes=None) -> list[dict]:
+    filetimes = filetimes or {}
     results = []
     for entry in plan:
         dst = priv / entry["dest"]
@@ -1042,6 +1112,8 @@ def install(plan: list[dict], priv: Path, hasher: Hasher) -> list[dict]:
         try:
             if os.path.lexists(dst):
                 res.update(_compare_existing(src, dst, hasher))
+                if res["status"] == "PRESENT-IDENTICAL":
+                    _apply_retail_time(dst, filetimes.get(entry["dest"]), res)
             else:
                 try:
                     if entry.get("link"):
@@ -1053,6 +1125,7 @@ def install(plan: list[dict], priv: Path, hasher: Hasher) -> list[dict]:
                         place(src, dst)
                         os.chmod(dst, 0o444)
                         res["status"] = "INSTALLED"
+                        _apply_retail_time(dst, filetimes.get(entry["dest"]), res)
                 except FileExistsError:   # raced with another writer
                     res.update(_compare_existing(src, dst, hasher))
         except OSError as exc:
@@ -1131,6 +1204,13 @@ def verify(priv: Path, pins: dict, hasher: Hasher, skipped_stages=()) -> tuple[l
                 row.setdefault("detail", pin_desc(pin))
             elif "detail" not in row:
                 row["detail"] = "; ".join(bad)
+            if pin.get("mtime_filetime") and path.is_file() and not path.is_symlink():
+                if filetime_matches(path, pin["mtime_filetime"]):
+                    row["mtime"] = "retail"
+                else:
+                    row["mtime"] = "DIFFERS"
+                    note = "last-write time differs from the patcher's"
+                    row["detail"] = f"{row['detail']}; {note}" if row.get("detail") else note
         rows.append(row)
     checks = []
     for spec in pins.get("reports", []):
@@ -1441,7 +1521,7 @@ def run_cd_mode(args, pins: dict, priv: Path, pack: Path,
 
     # -- 3. install ---------------------------------------------------------
     plan = build_cd_plan(inputs, stages, staged, pins)
-    results = install(plan, priv, hasher)
+    results = install(plan, priv, hasher, pinned_filetimes(pins))
     report["install"] = results
     counts = {}
     for r in results:
@@ -1451,6 +1531,8 @@ def run_cd_mode(args, pins: dict, priv: Path, pack: Path,
     for r in results:
         if r["status"] in ("CONFLICT", "ERROR"):
             out(f"{r['status']:<10} {r['dest']}: {r.get('detail', '')}")
+        elif r.get("time") and r["time"] != "retail":
+            out(f"{'TIME':<10} {r['dest']}: {r['time']}")
 
     # -- 4. verify ----------------------------------------------------------
     rows, checks = verify(priv, pins, hasher)
@@ -1626,7 +1708,7 @@ def main(argv=None) -> int:
 
     # -- 5-6. install ----------------------------------------------------------
     plan = build_plan(stages, staged, pins, hasher)
-    results = install(plan, priv, hasher)
+    results = install(plan, priv, hasher, pinned_filetimes(pins))
     report["install"] = results
     counts = {}
     for r in results:
@@ -1636,6 +1718,8 @@ def main(argv=None) -> int:
     for r in results:
         if r["status"] in ("CONFLICT", "ERROR"):
             out(f"{r['status']:<10} {r['dest']}: {r.get('detail', '')}")
+        elif r.get("time") and r["time"] != "retail":
+            out(f"{'TIME':<10} {r['dest']}: {r['time']}")
         elif r["origin"].startswith(("content match", "alias")):
             out(f"{r['status']:<10} {r['dest']}  <- {r['origin']}")
     pv = install_pack_view(priv, inputs, pins)

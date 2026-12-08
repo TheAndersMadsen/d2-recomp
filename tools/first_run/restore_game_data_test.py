@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import datetime
 import hashlib
 import io
 import json
@@ -556,6 +557,50 @@ class PinTableTests(unittest.TestCase):
             self.assertIsNone(re.search(rb"[0-9a-f]{65,}", raw), f)
 
 
+class FileTimeTests(unittest.TestCase):
+    """The last-write times the 1.14d patcher stamps on what it installs.
+    The game reports Game.exe's date to Battle.net (docs/platform/BATTLENET.md)."""
+    GAME = restore._RETAIL_114D_FILETIMES["Game.exe"]
+
+    def test_game_exe_time_is_the_public_build_time(self):
+        # 0x01D1BB6EF7C416A0, the PatchHeader.filetime of Game.exe in
+        # LODPatch_114d.exe: 2016-05-31 19:02:24.807491 UTC.
+        ns = restore.filetime_to_ns(self.GAME)
+        utc = datetime.datetime.fromtimestamp(ns / 1e9, datetime.timezone.utc)
+        self.assertEqual(utc.strftime("%Y-%m-%d %H:%M:%S"), "2016-05-31 19:02:24")
+        self.assertEqual(utc.microsecond, 807491)
+        self.assertEqual(restore.filetime_to_ns(restore._FILETIME_UNIX_EPOCH), 0)
+
+    def test_every_patched_loose_file_has_a_time(self):
+        pinned = {name for name, size, sha, extra, sources, note
+                  in restore._CD_LOOSE_114D if name != "Patch.txt"}
+        self.assertEqual(set(restore._RETAIL_114D_FILETIMES), pinned)
+        for pin in restore.cd_pins()["files"]:
+            if pin["path"].startswith(restore.D14D + "/"):
+                self.assertEqual(pin.get("mtime_filetime"),
+                                 restore._RETAIL_114D_FILETIMES.get(
+                                     pin["path"].rsplit("/", 1)[1]))
+
+    def test_set_filetime_breaks_a_hard_link_and_leaves_the_other_alone(self):
+        SCRATCH.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=SCRATCH) as d:
+            backup, installed = Path(d) / "backup", Path(d) / "installed"
+            backup.write_bytes(b"retail bytes")
+            os.link(backup, installed)
+            restore.set_filetime(installed, self.GAME)
+            self.assertTrue(restore.filetime_matches(installed, self.GAME))
+            self.assertFalse(restore.filetime_matches(backup, self.GAME))
+            self.assertEqual(installed.read_bytes(), b"retail bytes")
+            self.assertEqual(backup.stat().st_nlink, 1)
+            self.assertEqual(installed.stat().st_nlink, 1)
+            # A file of its own is stamped in place, keeping its inode.
+            ino = backup.stat().st_ino
+            restore.set_filetime(backup, self.GAME)
+            self.assertEqual(backup.stat().st_ino, ino)
+            self.assertTrue(restore.filetime_matches(backup, self.GAME))
+        self.assertFalse(restore.filetime_matches(SCRATCH / "not-there", self.GAME))
+
+
 class CdFixture:
     """Synthetic retail-CD tree + recovered dir + 1.14d patchers for --cd tests."""
 
@@ -825,6 +870,44 @@ class CdModeTests(RestoreTestCase):
         self.assertEqual(rc2, restore.EXIT_OK, text2)
         self.assertNotIn("INSTALLED", text2.split("== INSTALL ")[1].splitlines()[0])
         self.assertIn("manifest   PRESENT-IDENTICAL", text2)
+
+    def test_cd_restore_stamps_the_patcher_file_times(self):
+        fx = CdFixture(self.root, with_recovered_patch=True)
+        game = restore._RETAIL_114D_FILETIMES["Game.exe"]
+
+        def stamp(pins):
+            for pin in pins["files"]:
+                if pin["path"] == "game/1.14d/Game.exe":
+                    pin["mtime_filetime"] = game
+        rc, text = self.run_cd(fx, pins=fx.pins(stamp=stamp))
+        self.assertEqual(rc, restore.EXIT_OK, text)
+        exe = self.priv / "game/1.14d/Game.exe"
+        self.assertTrue(restore.filetime_matches(exe, game))
+        self.assertIn("TIME       game/1.14d/Game.exe: set to the patcher's time", text)
+        # A rerun with the time already right says nothing about it.
+        rc_r, text_r = self.run_cd(fx, pins=fx.pins(stamp=stamp))
+        self.assertEqual(rc_r, restore.EXIT_OK, text_r)
+        self.assertNotIn("TIME       ", text_r)
+        self.assertTrue(restore.filetime_matches(exe, game))
+        # An installed copy that lost the time (a copy that did not keep it)
+        # is stamped again on the next run; nothing else changes.
+        os.utime(exe, ns=(1_600_000_000_000_000_000,) * 2)
+        rc2, text2 = self.run_cd(fx, pins=fx.pins(stamp=stamp))
+        self.assertEqual(rc2, restore.EXIT_OK, text2)
+        self.assertTrue(restore.filetime_matches(exe, game))
+        self.assertIn("TIME       game/1.14d/Game.exe: set to the patcher's time", text2)
+        # A pin without a time leaves the file's time alone.
+        os.utime(exe, ns=(1_600_000_000_000_000_000,) * 2)
+        rc_plain, _ = self.run_cd(fx, pins=fx.pins())
+        self.assertEqual(rc_plain, restore.EXIT_OK)
+        self.assertFalse(restore.filetime_matches(exe, game))
+        # verify-only names a differing time and touches nothing.
+        restore.set_filetime(exe, game)
+        os.utime(exe, ns=(1_500_000_000_000_000_000,) * 2)
+        rc3, text3 = self.run_cd(fx, "--verify-only", pins=fx.pins(stamp=stamp))
+        self.assertEqual(rc3, restore.EXIT_OK, text3)
+        self.assertIn("last-write time differs from the patcher's", text3)
+        self.assertEqual(exe.stat().st_mtime_ns, 1_500_000_000_000_000_000)
 
     def test_cd_conflict_preserves_differing_file(self):
         fx = CdFixture(self.root, with_recovered_patch=True)
