@@ -63,7 +63,7 @@ where a click would land on the figure instead.
 The control layer has been driven against the real game on Linux at a phone's window size: walking,
 attack, a cast key, picking up loot, the belt and the panels. On one iPhone a script took it on a
 short tour of the camp, and it has since been played there by hand: fights in the Blood Moor with
-the main button and the skill keys, loot with the pick-up key, the inventory, the map. That play
+the main button and the skill keys, loot with the pick-up key, the map, the game menu. That play
 showed three faults (a keyboard that stayed up, touches between the keys that sent the hero
 walking, a pick-up key that vanished under the thumb). They are fixed, and the build with the fixes
 is installed but not yet played. The layout modes and the full key tables are in
@@ -168,16 +168,17 @@ started on. 1.14d is the target, and everything dated December refers to it.
 ### Not verified, or not there yet
 
 - The newest build under a finger. It holds the fixes for what the hand-played sessions showed and
-  is installed on the phone, but has not been started there. No drag or long press in a panel has
-  been seen on a phone with any build, and there are no measurements yet of where a thumb lands
-  on a key.
+  is installed on the phone, but has not been started there. No item has been read, lifted or
+  dragged in a panel on a phone with any build, and there are no measurements yet of where a
+  thumb lands on a key.
 - The phone folded. Its folded window was read once, in portrait at the start screen. No game has
   been seen in it.
 - The macOS app beyond building it. It has never been launched.
 - The Makefile build and its tests on macOS. On GitHub's macOS runners they do not compile yet.
 - iPad. The app is universal, but the repository records no run on one.
 - A physical game controller. Only a scripted one has played.
-- The in-app import picker, and the skill fly-out and **Bind** in play.
+- The in-app import picker, and choosing or binding a skill in the skill fly-out in play. On the
+  phone the list has come up once and was closed again.
 - Sound as heard by a person. It is on by default and the audio threads run.
 - Backgrounding, interruptions and suspension. Guest-wide safe points are unverified, which is why
   the build marks the app as experimental.

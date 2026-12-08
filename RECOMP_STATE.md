@@ -164,8 +164,8 @@ Lane report with the full evidence and limits:
   physical iPhone runs the game with the touch overlay since 2026-12-07. On
   2026-12-08 the current controls were installed there, a script took them
   through the camp (`platform/apple/scripts/phone_camp_tour.script`), and they
-  were played by hand for about eight minutes (fights, loot, the inventory, a
-  new hero). Three faults from that play are fixed (keyboard left up, touches
+  were played by hand for about eight minutes (fights, loot, the map, a new
+  hero). Three faults from that play are fixed (keyboard left up, touches
   between the keys, the pick-up key vanishing); the build with the fixes is
   installed and has not been started on the phone. No game has been looked at
   with the phone folded. No physical controller has been connected (a

@@ -399,10 +399,14 @@ In the Blood Moor the main button was tapped 175 times (83 ms a tap at the
 median, none held longer than 184 ms), skill keys 109 times, the pick-up
 key 9 times with items taken; monsters, loot, a chest and a townsperson
 were also tapped directly, the game's own belt and run button likewise;
-the inventory, the map, the game menu and its video options were used (the
-player chose 800 × 600, which the app keeps), a new hero was named on the
-keyboard, and the game was left by Save and Exit and Exit Diablo II. Three
-things went wrong, and the layer was changed for each:
+the inventory was opened and closed (nothing in it read or lifted), the map
+switched on, the game menu and its video options used (the player chose
+800 × 600, which the app keeps), a new hero was named on the keyboard, and
+the game was left by Save and Exit and Exit Diablo II. Once, in the middle
+of a fight, a tap on the game's own right-hand skill icon brought up the
+skill list, which was closed with **Close** two seconds later with nothing
+chosen; whether that tap was meant is not known. Three things went wrong,
+and the layer was changed for each:
 
 - The keyboard brought up with **Keys** to name the hero stayed up into the
   game that followed, for four minutes, over the lower part of the picture.
@@ -418,10 +422,11 @@ The build with those changes was installed on the phone the same day. It has
 not been started there: nothing that this section says about the phone has
 been seen with it. That includes the line for every finger in the trace,
 which only this build writes, so there are no measurements yet of where a
-thumb lands on a key. Not seen on the phone with any build: a drag or a long
-press in a panel, **Zoom**, the stash or a shop, the skill fly-out, and the
-two routes `phone_field_tour.script` and `phone_folded_tour.script`, which
-have run only in the Linux lab.
+thumb lands on a key. Not seen on the phone with any build: an item read,
+lifted or dragged in a panel, a long press there, **Zoom**, the stash or a
+shop, a skill chosen or bound in the skill fly-out, and the two routes
+`phone_field_tour.script` and `phone_folded_tour.script`, which have run
+only in the Linux lab.
 
 The phone folded has been read once, in portrait at the start screen: a
 window of 466 × 678 pt with a safe area of 382 × 644 (84 pt off the right,
@@ -451,8 +456,9 @@ physical controller has been connected to anything.
 
 Not verified at all: the macOS app beyond building it (never launched, so
 its window, its import flow and the game in it are unseen); the Import picker
-(both recipes seed the game folder directly); the skill fly-out and **Bind**
-in play; sound as heard by a person; backgrounding, interruptions and
+(both recipes seed the game folder directly); a skill chosen or bound in the
+skill fly-out, and **Bind**, in play; sound as heard by a person;
+backgrounding, interruptions and
 suspension deadlines; a guest trap's return to the start panel.
 
 ## Build and packaging
