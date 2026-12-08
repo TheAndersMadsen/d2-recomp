@@ -77,6 +77,7 @@ typedef struct d2r_apple_app {
     int state_fresh;                /* guarded by state_lock */
     d2r_game_snapshot state_seen;   /* the main thread's copy */
     char script_path[1024];
+    char net_log_path[1024];       /* --net-log PATH: the network lane's traffic log, app-owned copy */
     char saves_name[32];            /* --saves NAME: settings and heroes of this run's own */
     int trace;                      /* --trace: say what the controls see and hold */
     uint32_t trace_seen[9];
@@ -664,8 +665,24 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
             audio = 1;
         } else if (!strcmp(argv[i], "--no-audio")) {
             audio = 0;
+        } else if (!strcmp(argv[i], "--battlenet")) {
+            /* The player's choice: this run's game may reach the Internet
+             * and talk to Blizzard's classic Battle.net. Off by default. */
+            app->launch_cfg.battlenet = 1;
+        } else if (!strcmp(argv[i], "--net-log") && i + 1 < argc) {
+            snprintf(app->net_log_path, sizeof app->net_log_path, "%s", argv[++i]);
         }
     }
+    /* Scripts and desktop launchers have no argument vector to extend. */
+    const char *env_bnet = getenv("D2R_BATTLENET");
+    if (!app->launch_cfg.battlenet && env_bnet && env_bnet[0] && env_bnet[0] != '0')
+        app->launch_cfg.battlenet = 1;
+    const char *env_netlog = getenv("D2R_NET_LOG");
+    if (!app->net_log_path[0] && env_netlog && env_netlog[0])
+        snprintf(app->net_log_path, sizeof app->net_log_path, "%s", env_netlog);
+    app->launch_cfg.net_log_path = app->net_log_path[0] ? app->net_log_path : NULL;
+    if (app->launch_cfg.battlenet)
+        SDL_Log("d2r-apple: Battle.net is on for this run: the game may connect to Blizzard's servers");
     const char *env_max = getenv("D2R_PLAYHOST_MAX_FRAMES");
     if (!app->max_frames && env_max && env_max[0])
         app->max_frames = (unsigned)strtoul(env_max, NULL, 10);

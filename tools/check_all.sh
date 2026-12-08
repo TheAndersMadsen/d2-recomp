@@ -248,6 +248,7 @@ representatives = {
     'test-threads': 'runtime/src/winshim.c', 'test-fp80': 'runtime/src/fp80.c',
     'test-sockets': 'runtime/src/socket_stub_adapters.c',
     'test-winsock': 'runtime/src/winsock_adapters.c',
+    'test-network-policy': 'platform/apple/apple_network_policy.c',
     'test-audio-stubs': 'runtime/src/audio_stub_adapters.c',
     # The audio lane compiles dsound/mixer/winshim cores; wave-11 coordination
     # for its known GCC diagnostic belongs to media-maintenance (mixer.c).

@@ -41,6 +41,18 @@ typedef struct d2r_apple_launch_config {
      * everything on screen is a quarter larger, unless the player has chosen
      * a resolution in the game's own video options. */
     int prefer_small_screen;
+    /* Battle.net, by the player's choice. 0 (the default): the game cannot
+     * reach the Internet — the Winsock lane stays offline and nothing leaves
+     * the machine. 1: the game's own Battle.net code may connect to
+     * Blizzard's classic gateways; the host then switches the lane to real
+     * sockets and opens the egress allowlist to every address
+     * (apple_network_policy.h says why). The game's code is not touched and
+     * no traffic is inspected, edited or faked. */
+    int battlenet;
+    /* Optional host path for the lane's traffic log (JSON lines: every
+     * socket call with the bytes transferred). Written with mode 0600 for
+     * the length of the run. NULL: no log. */
+    const char *net_log_path;
     /* Optional. Called on the game thread once for every frame the game
      * presents, where it pumps messages (nothing in the game moves then),
      * with what is on screen (game_control.h). Copy it and return. */

@@ -73,7 +73,7 @@ game-proof: | $(BUILD_DIR)
 	$(PYTHON) tools/recomp/build_game.py --proof-only
 
 ## Build & run every runtime self-test
-RUNTIME_EXTRA_TARGETS := test-threads test-asset-io test-winshim-layout test-winshim-semantics test-virtualalloc-reserve test-advapi test-kernel32-text test-kernel32-boot test-kernel32-sync test-kernel32-files test-file-access test-gdi32 test-sockets test-winsock test-fp80 test-audio-stubs test-dispatch-contracts test-memory-lifecycle test-memory-access test-seh-contract test-storm-harness
+RUNTIME_EXTRA_TARGETS := test-threads test-asset-io test-winshim-layout test-winshim-semantics test-virtualalloc-reserve test-advapi test-kernel32-text test-kernel32-boot test-kernel32-sync test-kernel32-files test-file-access test-gdi32 test-sockets test-winsock test-fp80 test-audio-stubs test-dispatch-contracts test-memory-lifecycle test-memory-access test-seh-contract test-storm-harness test-network-policy
 .PHONY: $(RUNTIME_MODULE_TARGETS) runtime-sanitize
 runtime:
 	+@$(MAKE) --no-print-directory -k $(RUNTIME_EXTRA_TARGETS) $(RUNTIME_MODULE_TARGETS)
@@ -410,6 +410,27 @@ test-winsock-sanitize: | $(BUILD_DIR)
 		-o $(BUILD_DIR)/winsock_test_san $(WINSOCK_TEST_SRC) -pthread -lm
 	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
 		$(BUILD_DIR)/winsock_test_san
+
+## Wave-95 host network policy (docs/platform/BATTLENET.md): the one place a
+## host decides whether the game may reach the Internet. Compiled like the
+## winsock lane, against the live adapter sources; it opens no socket.
+.PHONY: test-network-policy test-network-policy-sanitize
+NETWORK_POLICY_TEST_SRC := tests/w95/network_policy_test.c \
+                           platform/apple/apple_network_policy.c \
+                           runtime/src/winsock_adapters.c $(SOCKET_TEST_CORE)
+$(BUILD_DIR)/network_policy_test: $(NETWORK_POLICY_TEST_SRC) $(WINSHIM_SEMANTICS_HDRS) | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -Werror -fno-strict-aliasing -Iruntime/include -Iplatform/apple \
+		-o $@ $(NETWORK_POLICY_TEST_SRC) -pthread -lm
+
+test-network-policy: $(BUILD_DIR)/network_policy_test
+	$(BUILD_DIR)/network_policy_test
+
+test-network-policy-sanitize: | $(BUILD_DIR)
+	$(CC) $(CFLAGS) $(SANITIZE_FLAGS) -Werror -fno-strict-aliasing \
+		-fno-omit-frame-pointer -Iruntime/include -Iplatform/apple \
+		-o $(BUILD_DIR)/network_policy_test_san $(NETWORK_POLICY_TEST_SRC) -pthread -lm
+	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+		$(BUILD_DIR)/network_policy_test_san
 
 ## Standalone extended-precision primitives; emitted CPU path remains separate
 FP80_TEST_FLAGS := -Werror -fno-strict-aliasing -frounding-math -ffp-contract=off -Iruntime/include

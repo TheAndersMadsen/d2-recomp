@@ -2,6 +2,7 @@
 #define D2R_NO_WIN32_ALIASES 1
 
 #include "apple_game_launch.h"
+#include "apple_network_policy.h"
 #include "apple_user32_input.h"
 #include "game_control.h"
 #include "d2r/advapi_adapters.h"
@@ -34,6 +35,7 @@
 #include "d2r/winsock_adapters.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <setjmp.h>
 #include <stdatomic.h>
@@ -515,7 +517,32 @@ static uint8_t *read_whole_file(const char *path, size_t *out_len) {
     return buf;
 }
 
-static int register_all_adapters(d2r_memory *mem, int enable_audio) {
+/* The traffic log the player asked for, or -1. The lane borrows the
+ * descriptor: it stays open until after d2r_winsock_reset() has written its
+ * summary line (winsock_adapters.h). */
+static int g_net_log_fd = -1;
+
+static int register_all_adapters(d2r_memory *mem, const d2r_apple_launch_config *cfg) {
+    /* Whether the game may reach the Internet is decided here, once, before
+     * any lane registers and while no guest thread runs. */
+    d2r_apple_network_policy network = d2r_apple_network_policy_decide(cfg->battlenet);
+    if (d2r_apple_network_policy_apply(&network) != 0) {
+        fprintf(stderr, "d2r-launch: the network lane refused the Battle.net setting\n");
+        return -1;
+    }
+    if (cfg->battlenet) {
+        fprintf(stderr, "d2r-launch: Battle.net is enabled for this run: the game's own "
+                        "code may connect to Blizzard's servers (real Winsock, egress 0.0.0.0/0)\n");
+    }
+    if (cfg->net_log_path && cfg->net_log_path[0]) {
+        g_net_log_fd = open(cfg->net_log_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        if (g_net_log_fd < 0) {
+            fprintf(stderr, "d2r-launch: cannot write the network log %s (errno %d)\n",
+                    cfg->net_log_path, errno);
+            return -1;
+        }
+        d2r_winsock_set_traffic_log(g_net_log_fd);
+    }
     if (d2r_register_kernel32_memory() < 0) return -1;
     if (d2r_register_kernel32_process() < 0) return -1;
     if (d2r_register_kernel32_files() < 0) return -1;
@@ -537,7 +564,7 @@ static int register_all_adapters(d2r_memory *mem, int enable_audio) {
     if (d2r_register_socket_stubs() < 0) return -1;
     if (d2r_register_winsock() < 0) return -1;
     if (d2r_register_win32_114d(mem) < 0) return -1;
-    if (enable_audio) {
+    if (cfg->enable_audio) {
         if (d2r_register_dsound_adapters() < 0) return -1;
     }
     return 0;
@@ -547,6 +574,11 @@ static void reset_all_adapters(int skip_sync_reset) {
     d2r_user32_set_backend(NULL);
     d2r_win32_114d_reset();
     d2r_winsock_reset();
+    if (g_net_log_fd >= 0) {
+        d2r_winsock_set_traffic_log(-1);
+        close(g_net_log_fd);
+        g_net_log_fd = -1;
+    }
     d2r_socket_stub_reset();
     d2r_kernel32_boot_reset();
     (void)d2r_audio_set_bink_lifecycle(NULL);
@@ -677,7 +709,7 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
     }
     if (g_reg_file[0]) d2r_registry_set_persist(launch_registry_save, NULL, NULL);
 
-    if (register_all_adapters(arena, cfg->enable_audio) != 0) {
+    if (register_all_adapters(arena, cfg) != 0) {
         fprintf(stderr, "d2r-launch: adapter registration failed\n");
         reset_all_adapters(0);
         d2r_dispatch_shutdown();
