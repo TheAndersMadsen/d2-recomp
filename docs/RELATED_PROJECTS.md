@@ -66,9 +66,10 @@ written against this project's own layer and tests.
   the Linux lab against the real game: into the Den of Evil and out of it
   with a scripted controller, and in again with the touch layer's main
   button.
-- A doorway is not offered while the hero still stands in it. The first
-  version went in and out of the cave five times in one lab run that meant to
-  go in once.
+- A doorway is not offered while the hero still stands in it. With the first
+  version one lab run passed the cave's doorway five times where it meant to
+  go in once and come out once: a press still held on arrival took the hero
+  straight back.
 - The cursor rests on what the next press is for, so the game itself lights
   it up and writes its name: "To The Den of Evil" under the cave's mouth.
 - A controller reaches what the **More** list holds for a thumb, shows what

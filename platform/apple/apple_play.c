@@ -316,9 +316,10 @@ static const d2r_game_unit *pick_enemy(d2r_apple_play *p) {
  * to the hero, while there is nobody to fight.
  *
  * The hero comes into an area standing in its doorway, so the way back is at
- * hand at once, and the press after the one that brought him takes him back
- * (in the lab, 2026-12-08: in and out of the Den of Evil five times in one
- * run that meant to go in once). A doorway is therefore not offered until he
+ * hand at once, and a press still held when he arrives, or the next one,
+ * takes him back (in the lab, 2026-12-08: through the Den of Evil's doorway
+ * five times in one run that meant to go in once and come out once, twice a
+ * third of a second after going in). A doorway is therefore not offered until he
  * has taken a few steps from where he came in; a finger on it still is a
  * click on it. */
 static void update_context(d2r_apple_play *p) {
