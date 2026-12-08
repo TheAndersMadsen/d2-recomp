@@ -205,6 +205,31 @@ log into `build/bnet/root/dl/`; never committed).
   packet carries the socket's real address (`getsockname`), so the protocol
   is not affected; at start-up the game deletes stale `CheckRevision.mpq`
   and `CheckRevision.dll`.
+- **`live-02`** (the lane, after its temp-folder fix): `C:\Temp\
+  CheckRevision.dll` is now created (`CreateFileA … eax=0000000d`); the game
+  then fails its signature check of the module — its `LoadLibraryA
+  "advapi32.dll"` for that is refused (`eax=0`) and the CRYPT32/WINTRUST
+  shims are unimplemented — deletes both files and disconnects. So the
+  chain is now exactly: temp folder (fixed) → real signature check → run
+  the module → key check → logon.
+- **Feasibility probe — the project's own pipeline translates the module.**
+  Root ran the real export and lifter on the extracted `CheckRevision.dll`
+  (`build/bnet/root/lift/`; nothing committed):
+  - `tools/ghidra/run_headless.sh -k checkrev … seed_functions.py` (empty
+    seed list): wall 41 s; 1,373 non-thunk functions; 330,762 P-code ops;
+    PCODEFAIL 0; BRANCHIND 51 (39 with resolved targets), CALLIND 572;
+    x87 float ops in 66 functions. About 9 % of `Game.exe` (14,638
+    functions, 3,800,882 ops).
+  - `tools/recomp/pcodelift.py … --chunk 200`: 5.9 s; **330,668 of
+    330,762 ops lifted, 4 hooked, 90 trapped (0.03 %)** — the 90 are
+    INT_LEFT/INT_OR/INT_RIGHT/INT_ZEXT in one unmapped space (id 417).
+  - All 7 generated translation units and `targets.c` pass
+    `gcc -std=c11 -O1 -Wall -Wextra -Werror -fsyntax-only` unchanged.
+  So "translate the module ahead of time and run it natively, like the
+  game itself" is realistic; what remains is the known work: the trapped
+  space, the indirect-call targets, import thunks for its 90 imports
+  (18 crypto/trust/version ones do not exist yet), the module's own CRT
+  and TLS start-up, and a real Authenticode check.
 - The exe-info string's date: `0x416400` returns a file's last-write
   FILETIME (direct file: `GetFileTime`; MPQ file: the entry's FILETIME). No
   `mm/dd/yy` format string exists in the binary, so the string is assembled
