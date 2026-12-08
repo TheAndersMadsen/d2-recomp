@@ -310,6 +310,7 @@ static int press_landed(d2r_apple_script *s, int id, uint64_t since) {
         fail(s, "press: the finger never arrived on", d2r_apple_hud_name(id));
         return -1;
     }
+    if (seen->waits) return 0; /* at the screen's edge, held back a moment (apple_play.c) */
     if (!strcmp(on, s->press_miss[id] ? "gap" : d2r_apple_hud_name(id))) return 1;
     char what[64];
     snprintf(what, sizeof what, "%s, it landed on %s", d2r_apple_hud_name(id), on);

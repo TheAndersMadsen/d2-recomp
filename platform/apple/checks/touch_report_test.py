@@ -98,11 +98,33 @@ class TouchReport(unittest.TestCase):
         self.assertIn("beside a control (no more than 12 pt from where it would have counted): 1", text)
         self.assertIn("came down on gap, 4 pt from cast3", text)
         self.assertIn("other: 1 between the keys or just off the rim of one (it does nothing)", text)
-        self.assertIn("stick: 1 uses, held 2000 ms and pushed 43 pt (medians); 0 were taps", text)
+        self.assertIn("stick: 1 uses, held 2000 ms and pushed 43 pt (medians); taps among them: 0", text)
         self.assertIn("by screen: menu 1, world 6", text)
         only_script = touch_report.report(self.touches, by="script")
         self.assertIn("1 fingers down (0 by hand, 1 by script)", only_script)
         self.assertIn("no finger came down", touch_report.report([]))
+
+    def test_fingers_that_came_down_at_the_edge_of_the_screen(self):
+        log = LOG[:5] + [
+            # up from the bottom edge, as one leaves the app: held back, then let run
+            PHONE + "d2r-touch: [1000] down f=2a01 src=finger at=803,661 on=edge game=720,592 mode=world",
+            PHONE + "d2r-touch: [1116] up f=2a01 src=finger at=744,356 on=edge held=116 reach=311 from=803,661",
+            # the same spot pressed and held: the main button after all
+            PHONE + "d2r-touch: [2000] down f=2a02 src=finger at=803,661 on=edge game=720,592 mode=world",
+            PHONE + "d2r-touch: [2300] up f=2a02 src=finger at=804,660 on=attack held=300 reach=1 from=803,661",
+            # down from the top beside a key, and the app went away under it
+            PHONE + "d2r-touch: [3000] down f=2a03 src=finger at=760,3 on=edge game=545,2 mode=world",
+        ]
+        touches = touch_report.parse(log)
+        self.assertEqual([(t["on"], t["edge"]) for t in touches],
+                         [("edge", True), ("attack", True), ("edge", True)])
+        table = touch_report.per_control(touches)
+        self.assertEqual(sorted(table), ["attack"])              # counted as what it turned out to be,
+        self.assertAlmostEqual(table["attack"]["dy"], 56.0)      # where it came down
+        self.assertEqual(touch_report.beside(touches, 12), [])   # a swipe by a key is no missed key
+        text = touch_report.report(touches)
+        self.assertIn("other: 2 swiped from the top or bottom edge of the screen", text)
+        self.assertIn("at the screen's edge and not swipes: 1 (attack 1)", text)
 
 
 if __name__ == "__main__":

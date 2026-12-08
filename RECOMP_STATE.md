@@ -166,10 +166,13 @@ Lane report with the full evidence and limits:
   through the camp (`platform/apple/scripts/phone_camp_tour.script`), and they
   were played by hand for about eight minutes (fights, loot, the map, a new
   hero). Three faults from that play are fixed (keyboard left up, touches
-  between the keys, the pick-up key vanishing); the build with the fixes is
-  installed and has not been started on the phone. No game has been looked at
-  with the phone folded. No physical controller has been connected (a
-  scripted one played the game through SDL on Linux).
+  between the keys, the pick-up key vanishing); the build with the fixes was
+  installed and opened by hand for 40 seconds, where the swipes meant to
+  leave the app reached the game. That, and a pause menu that could open on
+  the wrong line, are fixed in the sources (`apple_play.c`: `EDGE_PT`,
+  `parked`) and not yet on the phone. No game has been looked at with the
+  phone folded. No physical controller has been connected (a scripted one
+  played the game through SDL on Linux).
 
 ## Exact next actions (post-Wave 94)
 

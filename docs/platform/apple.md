@@ -151,11 +151,34 @@ sent the hero walking out of a fight; they were second contacts of the
 thumb, 17 to 70 ms ahead of the key press that followed. The game's own bar
 and its buttons keep their taps there, and so does a panel.
 
+A finger that comes down within 24 pt of the top or bottom edge of the
+screen is held back for a moment, 50 ms at most. The app asks iOS to leave
+the first swipe from an edge to the game (that is what keeps the home
+indicator out of the picture), so a swipe that is meant to leave the app
+arrives as an ordinary touch. One that runs 16 pt away from the edge within
+that moment is taken for such a swipe and does nothing; so is one that had
+already begun and then runs 60 pt within a quarter of a second, whose key is
+let go and whose click is not sent. A finger that stays, or lifts where it
+came down, is the touch it would have been at that place: the lowest part of
+the main button, the game's belt and bar and the top of **Menu** still take
+taps and holds. The stick is exempt, so a thumb may come down low on its
+ring and push at once. Played by hand on a phone, six swipes up from the
+bottom edge that were meant to leave the app all reached the game: two sent
+the hero running, one drank a potion, one talked to a townsperson, one was a
+click that closed the list that came up, and the sixth came down on the belt
+as the app went.
+
 With nothing in hand the game's cursor rests on whoever or whatever the main
-button would act on, so the game lights it up and names it. It keeps still
-for half a second after Esc: the pause menu selects the line a moving
-cursor crosses, and one that followed a townsperson while the menu opened
-left it on Save and Exit Game.
+button would act on, so the game lights it up and names it. The pause menu
+is the exception, because it takes the line the cursor lies on or crosses.
+A cursor that followed a townsperson while the menu opened left it on Save
+and Exit Game; one at rest on the chest did the same the second time the
+menu was opened in a game, and **Up** and **Select** then led into Options.
+So **Menu** (and a controller's Start) first lets go of the mouse buttons
+and puts the cursor in a corner of the picture, where the menu and the pages
+under Options have no line, and sends Esc a tenth of a second later. The
+cursor stays there while the menu is up, and for half a second after an Esc
+it does not go back to rest on anybody.
 
 The keys do not depend on what lies under the cursor. Each press of the main
 button, a skill key, the pick-up key or a controller's buttons names its
@@ -233,15 +256,18 @@ the mode, the game's state, the buttons and target sent, and which controls
 and controller buttons are held. It logs every finger as well: a line
 `d2r-touch: [ms] down f=ID src=finger|script at=X,Y on=NAME game=GX,GY
 mode=...` when one comes down, where `on` is the control it landed on, or
-`picture`, `stick`, `belt` or `gap` (between the keys), and an `up` line
-with how long it stayed and how far it strayed. And it lists the controls
+`picture`, `stick`, `belt`, `gap` (between the keys) or `edge` (held back at
+the top or bottom of the screen), and an `up` line with how long it stayed
+and how far it strayed. A finger that was held back and was no swipe has
+what it turned out to be in its `up` line. And it lists the controls
 with their rectangles whenever their arrangement changes (`d2r-play: hud
 N@MS ... item=NAME at=x,y,wxh ...`).
 [`scripts/touch_report.py`](../../platform/apple/scripts/touch_report.py)
 reads such a log and prints, control by control, how often it was pressed,
 for how long, how far from its middle the fingers came down and how many
 were past its drawn rim, then the touches that came down just beside a
-control (`--by finger` leaves a script's own fingers out).
+control and those at the screen's edge (`--by finger` leaves a script's own
+fingers out).
 `--snap-layouts` takes one picture of each
 distinct arrangement of the controls as it comes up. `D2R_TARGET_HOOK=off`
 leaves targets to the cursor and `walk-only` names only "nothing" for walking;
@@ -418,15 +444,28 @@ and the layer was changed for each:
   tapping it, and the next tap was a click on the ground. The key now stays
   for a second.
 
-The build with those changes was installed on the phone the same day. It has
-not been started there: nothing that this section says about the phone has
-been seen with it. That includes the line for every finger in the trace,
-which only this build writes, so there are no measurements yet of where a
-thumb lands on a key. Not seen on the phone with any build: an item read,
-lifted or dragged in a panel, a long press there, **Zoom**, the stash or a
-shop, a skill chosen or bound in the skill fly-out, and the two routes
-`phone_field_tour.script` and `phone_folded_tour.script`, which have run
-only in the Linux lab.
+The build with those changes was installed on the phone the same day and
+opened there by hand once, for 40 seconds in the camp, with the trace on.
+Its log has 22 fingers: the stick held twice, a tap that opened a
+townsperson's list and five more while it was up, **Map** pressed once, and
+then the swipes that were meant to leave the app and reached the game
+instead (see Controls). That is all this build has shown on the phone. The
+main button was touched once in it, by one of those swipes, and no skill key
+at all, so there are still no measurements of where a thumb lands on a key.
+
+Two rules were written after that session and are not on the phone: the one
+for a finger at the screen's edge, and the cursor's corner for the pause
+menu. They have been seen only in the checks and against the real game in
+the Linux lab, where scripted swipes from both edges did nothing, taps and a
+held press at the same places did what they should, and the menu opened on
+Return to Game three times in one game. A scripted finger is not a thumb,
+and the lab is not iOS: whether a real swipe to leave the app is caught, and
+whether the 50 ms can be felt on a key at the edge, is not known.
+
+Not seen on the phone with any build: an item read, lifted or dragged in a
+panel, a long press there, **Zoom**, the stash or a shop, a skill chosen or
+bound in the skill fly-out, and the two routes `phone_field_tour.script` and
+`phone_folded_tour.script`, which have run only in the Linux lab.
 
 The phone folded has been read once, in portrait at the start screen: a
 window of 466 × 678 pt with a safe area of 382 × 644 (84 pt off the right,

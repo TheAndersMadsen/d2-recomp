@@ -214,6 +214,19 @@ static void press(int hud_id, int finger_id) {
     assert(item(hud_id) == NULL || item(hud_id)->pressed || hud_id == HUD(MORE) || hud_id == HUD(BIND));
 }
 static void lift(int finger_id) { finger(finger_id, -1, 0, 0); }
+/* A finger that came down at the top or bottom edge of the screen is held
+ * back for a moment (a swipe there is the system's): let that moment pass.
+ * Returns whether it was. */
+static int edge_wait(int finger_id) {
+    for (int i = 0; i < D2R_APPLE_PLAY_TOUCHES; ++i)
+        if (play.touches[i].active && play.touches[i].id == finger_id && play.touches[i].waits) {
+            now_ms += 60;
+            d2r_apple_play_tick(&play, now_ms);
+            assert(!play.touches[i].waits);
+            return 1;
+        }
+    return 0;
+}
 static void tap_key(int hud_id) { press(hud_id, 7); lift(7); }
 static void tap_at(int game_x, int game_y) {
     finger_at(8, 1, game_x, game_y);
@@ -1200,9 +1213,21 @@ static void menus(void) {
     assert(d2r_apple_play_hud(&play)->mode == MODE(MENU));
 }
 
-/* The game's menu opens on Return to Game and takes whatever entry a moving
- * cursor crosses. So the cursor that rests on a townsperson keeps still from
- * the moment Esc goes down, also while the look still shows the world. */
+/* The game's menu opens on Return to Game and takes the entry the cursor
+ * lies on. So Esc in the world waits: the cursor that rests on a townsperson
+ * goes to a corner of the picture first, the key goes down once it has rested
+ * there, and there it stays, while the look still shows the world and for as
+ * long as the menu is up. */
+static int find_move(int from, int x, int y) {
+    for (int i = from; i >= 0 && i < event_count; ++i)
+        if (events[i].kind == 'P' && events[i].a == x && events[i].b == y) return i;
+    return -1;
+}
+static int count_keys(int from, uint32_t vk, int down) {
+    int n = 0;
+    for (int i = find_key(from, vk, down); i >= 0; i = find_key(i + 1, vk, down)) ++n;
+    return n;
+}
 static void menu_opens_still(void) {
     opened_out();
     world();
@@ -1217,25 +1242,32 @@ static void menu_opens_still(void) {
     int from = mark();
     press(HUD(MENU), 1);
     run(20);
-    assert(find_key(from, D2R_VK_ESCAPE, 1) >= 0);
+    assert(cur_x == 2 && cur_y == 2 && !cur_buttons);  /* out of the way at once, */
+    assert(find_key(from, D2R_VK_ESCAPE, 1) < 0);       /* and the key waits for that */
+    run(100);
+    int clear = find_move(from, 2, 2), esc = find_key(from, D2R_VK_ESCAPE, 1);
+    assert(clear >= 0 && esc > clear && gap(clear, esc) >= 90);
     npc->sx = 330;
     npc->sy = 230;
     look();
     run(60);
-    assert(cur_x == 310 && cur_y == 170); /* the world still shows; he walked on, the cursor did not */
+    assert(cur_x == 2 && cur_y == 2); /* the world still shows; he walked on, the cursor did not follow */
     lift(1);
     game.ui = BIT(GAME) | BIT(ESC_MENU);
     look();
     run(900);
-    assert(play.mode == MODE(MENU) && cur_x == 310 && cur_y == 170 && !cur_buttons);
+    assert(play.mode == MODE(MENU) && cur_x == 2 && cur_y == 2 && !cur_buttons);
     assert(find_press(from, LB) < 0 && find_press(from, RB) < 0);
-    /* Back in the world it is hands off again, a moment after the Esc that closed the menu. */
+    assert(count_keys(from, D2R_VK_ESCAPE, 1) == 1 && key_tapped(from, D2R_VK_ESCAPE, 80));
+    /* In the menu the key does not wait. Back in the world it is hands off
+     * again, a moment after the Esc that closed the menu. */
     from = mark();
     tap_key(HUD(BACK));
+    assert(find_key(from, D2R_VK_ESCAPE, 1) >= 0);
     game.ui = BIT(GAME);
     look();
     run(200);
-    assert(play.mode == MODE(WORLD) && cur_x == 310 && cur_y == 170);
+    assert(play.mode == MODE(WORLD) && cur_x == 2 && cur_y == 2);
     run(500);
     assert(cur_x == 330 && cur_y == 200 && by_cursor());
     /* A controller's Start is the same key. */
@@ -1243,13 +1275,107 @@ static void menu_opens_still(void) {
     look();
     run(100);
     assert(cur_x == 350);
+    from = mark();
     d2r_apple_play_pad_button(&play, D2R_APPLE_PAD_START, 1, now_ms);
     run(20);
+    assert(cur_x == 2 && cur_y == 2 && find_key(from, D2R_VK_ESCAPE, 1) < 0);
     npc->sx = 370;
     look();
-    run(60);
+    run(100);
     d2r_apple_play_pad_button(&play, D2R_APPLE_PAD_START, 0, now_ms);
-    assert(cur_x == 350 && cur_y == 200);
+    assert(cur_x == 2 && cur_y == 2 && find_key(from, D2R_VK_ESCAPE, 1) >= 0);
+}
+/* What else that wait has to get right. */
+static void menu_waits_for_the_cursor(void) {
+    /* The quickest tap on the key is still a whole press of it, after the wait. */
+    opened_out();
+    world();
+    unit(D2R_GAME_UNIT_OBJECT, D2R_GAME_ROLE_OBJECT, 17, 272, 212, 4); /* a chest, where the menu has an entry */
+    look();
+    run(100);
+    assert(cur_x == 272 && !cur_buttons);
+    int from = mark();
+    tap_key(HUD(MENU));
+    run(60);
+    assert(find_key(from, D2R_VK_ESCAPE, 1) < 0 && cur_x == 2 && cur_y == 2);
+    run(200);
+    assert(count_keys(from, D2R_VK_ESCAPE, 1) == 1 && key_tapped(from, D2R_VK_ESCAPE, 80));
+    assert(gap(find_move(from, 2, 2), find_key(from, D2R_VK_ESCAPE, 1)) >= 90);
+    game.ui = BIT(GAME) | BIT(ESC_MENU);
+    look();
+    run(600);
+    assert(play.mode == MODE(MENU) && cur_x == 2 && cur_y == 2);
+
+    /* With the thumb on the stick the hero is walking, the button down
+     * somewhere ahead of him: it comes up, then the cursor goes, then the key. */
+    opened_out();
+    world();
+    look();
+    const d2r_apple_hud_item *ring = item(HUD(STICK));
+    int cx = ring->rect.x + ring->rect.w / 2, cy = ring->rect.y + ring->rect.h / 2;
+    finger(1, 1, cx, cy);
+    run(40);
+    finger(1, 0, cx + ring->rect.w / 2, cy);
+    run(200);
+    assert(cur_buttons == LB && cur_x > 320);
+    from = mark();
+    press(HUD(MENU), 2);
+    run(300);
+    int up = find_release(from, LB), clear = find_move(from, 2, 2), esc = find_key(from, D2R_VK_ESCAPE, 1);
+    assert(up >= 0 && clear >= up && esc > clear && gap(clear, esc) >= 90);
+    assert(find_press(from, LB) < 0 && !cur_buttons && cur_x == 2 && cur_y == 2);
+    /* No menu came of it (the game had something else to close): the stick,
+     * which the thumb never left, has the hero walking again. */
+    lift(2);
+    run(400);
+    assert(play.mode == MODE(WORLD) && cur_buttons == LB && cur_x > 320);
+    assert(count_keys(from, D2R_VK_ESCAPE, 1) == 1);
+    finger(1, -1, cx, cy);
+    run(200);
+    assert(!cur_buttons);
+
+    /* The button is down at that very corner (a finger has just come down
+     * on the picture there): it comes up before the key goes. */
+    start(640, 960, (d2r_apple_rect){0, 0, 640, 960}, 640, 480); /* a point of the screen is a pixel of the game */
+    world();
+    look();
+    run(100);
+    from = mark();
+    finger_at(1, 1, 2, 2);
+    for (int i = 0; i < 40 && !cur_buttons; ++i) run(10);
+    assert(cur_buttons == LB && cur_x == 2 && cur_y == 2);
+    press(HUD(MENU), 2);
+    run(300);
+    up = find_release(from, LB);
+    esc = find_key(from, D2R_VK_ESCAPE, 1);
+    assert(up >= 0 && esc > up && !cur_buttons);
+    lift(1);
+    lift(2);
+
+    /* The screen changes while the key still waits: it was meant for the
+     * screen that is gone, and is not sent to the one that came. */
+    opened_out();
+    world();
+    look();
+    run(100);
+    from = mark();
+    press(HUD(MENU), 1);
+    run(20);
+    assert(find_key(from, D2R_VK_ESCAPE, 1) < 0);
+    game.ui |= BIT(INVENTORY);
+    game.panel_side = D2R_GAME_SIDE_RIGHT;
+    look();
+    run(600);
+    lift(1);
+    run(300);
+    assert(play.mode == MODE(PANEL) && find_key(from, D2R_VK_ESCAPE, 1) < 0);
+    /* There, Close is Esc at once, and the cursor is left where it is. */
+    int x = cur_x, y = cur_y;
+    from = mark();
+    tap_key(HUD(CLOSE));
+    assert(find_key(from, D2R_VK_ESCAPE, 1) >= 0 && cur_x == x && cur_y == y);
+    run(200);
+    assert(find_move(from, 2, 2) < 0);
 }
 
 static void picker(void) {
@@ -1765,6 +1891,7 @@ static unsigned long hud_geometry(void) {
                     if (id == HUD(STICK)) continue;
                     scene();
                     finger(3, 1, r.x + r.w / 2, r.y + r.h / 2);
+                    edge_wait(3); /* a few lie at the very top of a small screen */
                     int held = 0;
                     for (int t = 0; t < D2R_APPLE_PLAY_TOUCHES; ++t)
                         if (play.touches[t].active && play.touches[t].item == id) held = 1;
@@ -3093,6 +3220,188 @@ static void between_the_keys(void) {
     d2r_apple_play_cancel(&play);
 }
 
+/* The top and bottom edges of the screen are the system's: a swipe from there
+ * is not for the game. On a phone, swipes up that were made to leave the app
+ * drank a potion, talked to a townsperson and clicked on the ground
+ * (2026-12-08); these are the places they came down on, on that screen. */
+static const char *on_finger(int id) { return d2r_apple_play_finger_on(&play, id, NULL); }
+/* A flick of a tenth of a second, a step every 20 ms. */
+static void swipe(int id, int x, int y, int dy) {
+    finger(id, 1, x, y);
+    for (int i = 1; i <= 4; ++i) { run(20); finger(id, 0, x - 4 * i, y + dy * i / 5); }
+    run(20);
+    finger(id, -1, x - 20, y + dy);
+}
+static void edge_swipes(void) {
+    start(951, 669, (d2r_apple_rect){0, 0, 951, 635}, 800, 600);
+    world();
+    game.screen_w = 800; game.screen_h = 600;
+    game.hero.sx = 400; game.hero.sy = 284;
+    game.belt_known = 1;
+    for (int i = 0; i < 4; ++i) game.belt[i] = D2R_GAME_BELT_LIFE;
+    unit(D2R_GAME_UNIT_MONSTER, D2R_GAME_ROLE_NPC, 9, 500, 262, 5); /* at hand: the main button talks */
+    look();
+    run(100);
+    const d2r_apple_hud_item *mb = item(HUD(ATTACK)), *menu = item(HUD(MENU)), *ring = item(HUD(STICK));
+    assert(mb && menu && ring && mb->hollow);
+    /* Low on the main button, 8 pt from the edge of the glass. */
+    int bx = mb->rect.x + mb->rect.w / 2 + 8, by = 669 - 8;
+    {
+        int dx = bx - (mb->rect.x + mb->rect.w / 2), dy = by - (mb->rect.y + mb->rect.h / 2), r = mb->rect.w / 2;
+        assert(dx * dx + dy * dy <= r * r);
+    }
+    /* Up from there, as one leaves the app: nothing happens. */
+    int from = mark();
+    swipe(1, bx, by, -305);
+    assert(!strcmp(on_finger(1), "edge"));
+    run(400);
+    assert(count_presses(from, LB) == 0 && count_presses(from, RB) == 0 && !cur_buttons);
+    /* One that starts slowly is still one. */
+    from = mark();
+    finger(1, 1, bx, by);
+    run(20); finger(1, 0, bx, by - 5);
+    run(20); finger(1, 0, bx - 2, by - 30);
+    assert(!strcmp(on_finger(1), "edge") && !play.touches[0].waits);
+    run(40); finger(1, 0, bx - 6, by - 140);
+    run(20); finger(1, -1, bx - 8, by - 200);
+    run(400);
+    assert(count_presses(from, LB) == 0 && !item(HUD(ATTACK))->pressed);
+    /* Pressed and held there, a thumb that wanders a little: after the moment
+     * it was held back it is the main button. */
+    from = mark();
+    finger(1, 1, bx, by);
+    assert(!strcmp(on_finger(1), "edge") && !item(HUD(ATTACK))->pressed);
+    run(20);
+    finger(1, 0, bx + 1, by - 6);
+    run(20);
+    assert(!item(HUD(ATTACK))->pressed && count_presses(from, LB) == 0);
+    run(20);
+    assert(!strcmp(on_finger(1), "attack") && item(HUD(ATTACK))->pressed);
+    run(300);
+    assert(count_presses(from, LB) == 1);
+    finger(1, -1, bx + 1, by - 6);
+    run(300);
+    assert(!cur_buttons && !item(HUD(ATTACK))->pressed);
+    /* A tap shorter than that moment: its press goes out all the same. */
+    from = mark();
+    finger(1, 1, bx, by);
+    run(30);
+    finger(1, -1, bx + 2, by - 3);
+    assert(!strcmp(on_finger(1), "attack"));
+    run(400);
+    assert(count_presses(from, LB) == 1 && !cur_buttons);
+    /* It had begun, and then it ran: the key is let go. */
+    from = mark();
+    finger(1, 1, bx, by);
+    run(60);
+    assert(item(HUD(ATTACK))->pressed);
+    finger(1, 0, bx - 10, by - 90);
+    assert(!item(HUD(ATTACK))->pressed && !strcmp(on_finger(1), "edge"));
+    finger(1, -1, bx - 20, by - 300);
+    run(400);
+    assert(!cur_buttons);
+    /* Held for a while and then slid away: that was no swipe. */
+    finger(1, 1, bx, by);
+    run(400);
+    finger(1, 0, bx - 10, by - 90);
+    assert(item(HUD(ATTACK))->pressed && !strcmp(on_finger(1), "attack"));
+    finger(1, -1, bx - 10, by - 90);
+    run(300);
+    /* The game's belt lies in that strip as well. A swipe from a slot of it
+     * drinks nothing; a tap drinks. */
+    int sx = 0, sy = 0;
+    assert(d2r_apple_play_to_window(&play, 400 + 22 + 3 * 31 + 15, 600 - 20, &sx, &sy) && sy >= 669 - 24);
+    from = mark();
+    swipe(1, sx, sy, -218);
+    run(300);
+    assert(find_key(from, '4', 1) < 0 && count_presses(from, LB) == 0);
+    from = mark();
+    finger(1, 1, sx, sy);
+    run(30);
+    finger(1, -1, sx, sy);
+    assert(!strcmp(on_finger(1), "belt"));
+    run(300);
+    assert(key_tapped(from, '4', 80) && find_press(from, LB) < 0);
+    /* The game's bar beside the belt: no click from a swipe, one from a tap. */
+    assert(d2r_apple_play_to_window(&play, 600, 590, &sx, &sy) && sy >= 669 - 24);
+    from = mark();
+    swipe(1, sx, sy, -215);
+    run(400);
+    assert(count_presses(from, LB) == 0);
+    from = mark();
+    finger(1, 1, sx, sy);
+    run(30);
+    finger(1, -1, sx, sy);
+    assert(!strcmp(on_finger(1), "picture"));
+    run(400);
+    int click = find_press(from, LB); /* the cursor goes back to rest on him afterwards */
+    assert(count_presses(from, LB) == 1 && near(events[click].a, 600, 2) && near(events[click].b, 590, 2));
+    /* Down from the top by the Menu key, as one pulls the system's panel:
+     * not the game's menu. A tap on that part of the key is the key. */
+    int mx = menu->rect.x + menu->rect.w / 2, my = menu->rect.y + 6;
+    assert(my < 24);
+    from = mark();
+    swipe(1, mx, my, 200);
+    run(300);
+    assert(find_key(from, D2R_VK_ESCAPE, 1) < 0 && count_presses(from, LB) == 0);
+    from = mark();
+    finger(1, 1, mx, my);
+    run(30);
+    finger(1, -1, mx, my);
+    assert(!strcmp(on_finger(1), "menu"));
+    run(300);
+    assert(key_tapped(from, D2R_VK_ESCAPE, 80));
+    /* The stick is not held back: a thumb low on its ring that pushes up is
+     * the stick at once, and stays it. */
+    int rx = ring->rect.x + ring->rect.w / 2, ry = 669 - 6;
+    from = mark();
+    finger(1, 1, rx, ry);
+    assert(!strcmp(on_finger(1), "stick"));
+    run(20);
+    finger(1, 0, rx, ry - 40);
+    run(20);
+    finger(1, 0, rx, ry - 90);
+    run(200);
+    assert((cur_buttons & LB) && cur_y < game.hero.sy && !strcmp(on_finger(1), "stick"));
+    finger(1, -1, rx, ry - 90);
+    run(300);
+    assert(!cur_buttons);
+    /* The screen changes under a finger that is being held back: it belonged
+     * to the screen that is gone and never begins. */
+    from = mark();
+    finger(1, 1, bx, by);
+    game.ui |= BIT(INVENTORY);
+    game.panel_side = D2R_GAME_SIDE_RIGHT;
+    look();
+    run(200);
+    assert(play.mode == MODE(PANEL) && count_presses(from, LB) == 0);
+    assert(!strcmp(on_finger(1), "edge")); /* not the key that stands there now */
+    for (int i = 0; i < d2r_apple_play_hud(&play)->count; ++i) assert(!d2r_apple_play_hud(&play)->items[i].pressed);
+    finger(1, -1, bx, by);
+    run(300);
+    assert(count_presses(from, LB) == 0);
+    d2r_apple_play_cancel(&play);
+    /* Folded and upright the picture has the top of the screen: a swipe down
+     * from its top edge is no click on the ground there, a tap is. */
+    start(466, 678, (d2r_apple_rect){0, 0, 382, 644}, 640, 480);
+    world();
+    look();
+    run(100);
+    from = mark();
+    swipe(1, 200, 6, 180);
+    assert(!strcmp(on_finger(1), "edge"));
+    run(400);
+    assert(count_presses(from, LB) == 0);
+    from = mark();
+    finger(1, 1, 200, 6);
+    run(30);
+    finger(1, -1, 200, 6);
+    assert(!strcmp(on_finger(1), "picture"));
+    run(400);
+    assert(count_presses(from, LB) == 1);
+    d2r_apple_play_cancel(&play);
+}
+
 int main(int argc, char **argv) {
     front_end();
     walking();
@@ -3104,6 +3413,7 @@ int main(int argc, char **argv) {
     panels();
     menus();
     menu_opens_still();
+    menu_waits_for_the_cursor();
     picker();
     text_entry();
     changes();
@@ -3121,6 +3431,7 @@ int main(int argc, char **argv) {
     scripted_fingers(argc > 1 ? argv[1] : ".");
     fingers_described();
     between_the_keys();
+    edge_swipes();
     printf("apple play layer: PASS (front end, stick, attack, casts, what is at hand, touches "
            "given to what they land beside, belt and globes, loot labels and key taps, panel "
            "taps drags and long presses with zoom, lists, skill fly-out, chat keyboard, screen "
@@ -3128,7 +3439,8 @@ int main(int argc, char **argv) {
            "with the screen to itself, the controls on it on a screen with a camera corner, "
            "mapping, scripted input with a controller of its own or the host's, a script's "
            "fingers on the controls straight and by the host's touch events, what a trace "
-           "reads about a finger, touches between the keys; %lu sink events)\n",
+           "reads about a finger, touches between the keys, swipes from the screen's edge, "
+           "the cursor out of the game menu's way; %lu sink events)\n",
            reached, screens_checked, total_events);
     return 0;
 }

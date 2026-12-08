@@ -163,6 +163,8 @@ typedef struct d2r_apple_play_finger {
     int64_t id;
     uint8_t active, role, item, moved;
     uint8_t came;        /* the role it came down with; `role` may be taken from it later */
+    uint8_t edge;        /* it came down at the bottom (1) or the top (2) edge of the window */
+    uint8_t waits;       /* and is held back until it is known not to be a swipe for the system */
     int x0, y0, x, y;
     int reach2;          /* the furthest it has been from where it came down, squared */
     uint64_t t0;
@@ -261,7 +263,9 @@ typedef struct d2r_apple_play {
     uint32_t click_seq;
     /* keys tapped through a control stay down for a moment */
     uint64_t key_at[D2R_APPLE_ACTION_COUNT];
-    uint64_t esc_at;                 /* when Esc last went down: the cursor keeps still for the menu it opens */
+    uint64_t esc_at;                 /* when Esc last went down: a cursor at rest keeps still for the menu it opens */
+    uint64_t esc_asked;              /* Esc is owed since then: it waits for the cursor to lie clear of that menu */
+    uint64_t esc_sent;               /* when one that waited went down */
     uint8_t key_held[D2R_APPLE_ACTION_COUNT];
     /* what the game has been told */
     struct {

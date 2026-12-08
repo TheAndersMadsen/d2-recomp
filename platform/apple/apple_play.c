@@ -23,13 +23,21 @@ enum {
     BUSY_MS = 1200,     /* a press waits this long at most for the hero to be free */
     AIM_MS = 2500,      /* a cursor moved with the right stick aims this long */
     ESC_MS = 500,       /* and one at rest keeps still this long after Esc, for the menu that opens */
+    ESC_OPEN_MS = 240,  /* that menu is in the look this soon after the key, or none came */
+    ESC_LATE_MS = 400,  /* Esc goes down this long after it was asked for at the latest */
+    PARK_X = 2, PARK_Y = 2, /* game pixels: here the cursor lies on no entry of the game's menu */
     SLOP = 12,          /* a finger may wander this far and still tap */
+    EDGE_PT = 24,       /* a finger that comes down this near the top or bottom of the screen */
+    EDGE_MS = 50,       /* is held back this long, */
+    EDGE_RUN = 16,      /* and one that runs this far from the edge meanwhile was a swipe for the system; */
+    EDGE_FAR = 60,      /* so was one that ran this far */
+    EDGE_SOON_MS = 250, /* this soon after it had begun */
     FINGER = 26,        /* a tap this near something is meant for it */
     ENEMY_RANGE = 30, ITEM_RANGE = 16, NPC_RANGE = 18, OBJECT_RANGE = 12,
     LOOT_RANGE = 26,
     BAR = 48            /* game pixels: the game's own bar under the playfield */
 };
-enum { ROLE_NONE, ROLE_ITEM, ROLE_STICK, ROLE_PICTURE, ROLE_SECOND, ROLE_DEAD, ROLE_HOT, ROLE_GAP };
+enum { ROLE_NONE, ROLE_ITEM, ROLE_STICK, ROLE_PICTURE, ROLE_SECOND, ROLE_DEAD, ROLE_HOT, ROLE_GAP, ROLE_EDGE };
 enum { G_NONE, G_DIRECT, G_DOWN, G_DRAG, G_HOVER };
 enum { OWNER_NONE, OWNER_STICK, OWNER_ATTACK, OWNER_CONTEXT, OWNER_CAST, OWNER_TOUCH,
        OWNER_CLICK, OWNER_PAD };
@@ -1049,19 +1057,28 @@ static void set_alt(d2r_apple_play *p, int down) {
 }
 /* Windows turns a key pressed under Alt into a system key, which the game
  * does not take for its hotkeys; so the labels' Alt steps aside for it. */
-static void key_down(d2r_apple_play *p, int action) {
-    if (action < 0 || action >= D2R_APPLE_ACTION_COUNT) return;
+static void key_send(d2r_apple_play *p, int action) {
     set_alt(p, 0);
     send(p, (d2r_apple_action)action, 1);
     p->key_at[action] = p->now ? p->now : 1;
     if (action == D2R_APPLE_ESCAPE) p->esc_at = p->key_at[action];
+}
+static void key_down(d2r_apple_play *p, int action) {
+    if (action < 0 || action >= D2R_APPLE_ACTION_COUNT) return;
     p->key_held[action] = 1;
+    /* Esc in the world opens the game's menu, which wants the cursor out of
+     * its way first: the key goes down from the tick (see parked). */
+    if (action == D2R_APPLE_ESCAPE && p->mode == D2R_APPLE_PLAY_WORLD && !p->key_at[action]) {
+        if (!p->esc_asked) p->esc_asked = p->now ? p->now : 1;
+        return;
+    }
+    key_send(p, action);
 }
 static void key_up(d2r_apple_play *p, int action) {
     if (action >= 0 && action < D2R_APPLE_ACTION_COUNT) p->key_held[action] = 0;
 }
 static int keys_busy(const d2r_apple_play *p) {
-    if (p->cast_key_at) return 1;
+    if (p->cast_key_at || p->esc_asked) return 1;
     for (int i = 0; i < D2R_APPLE_ACTION_COUNT; ++i)
         if (p->key_at[i]) return 1;
     return 0;
@@ -1215,16 +1232,33 @@ static void world_want(d2r_apple_play *p, want *w) {
      * the game's menu opens on Return to Game, but takes the entry a moving
      * cursor crosses, and the look that shows the menu comes a frame or two
      * after the key. A cursor that followed a townsperson through those
-     * frames left the menu on Save and Exit Game (in the lab, 2026-12-08). */
+     * frames left the menu on Save and Exit Game (in the lab, 2026-12-08).
+     * An Esc pressed in the world has put it in a corner by then (parked). */
     const d2r_game_unit *near = p->ctx_role ? d2r_game_find(&p->snap, p->ctx_type, p->ctx_id) : NULL;
     if (near && !(p->aim_at && p->now - p->aim_at < AIM_MS) && !(p->esc_at && p->now - p->esc_at < ESC_MS)) {
         d2r_game_unit_aim(near, &w->x, &w->y);
         if (on_field(p, w->x, w->y)) w->has_point = 1;
     }
 }
+/* The game's menu opens on Return to Game, but it can take the entry the
+ * cursor lies on instead. Opened for the second time in a game, with the
+ * cursor at rest on the chest, where Save and Exit Game is written, it stood
+ * on that entry, and Up and Select led into Options (in the lab, 2026-12-08;
+ * the first menu of a game had not done that with the cursor in such a place,
+ * so it seems to go by where it last saw the cursor). So Esc in the world
+ * waits. The cursor goes to a corner of the picture, where no entry of the
+ * menu or of the pages under Options is, with no button down; it rests there
+ * as long as it does before a click; then the key goes down, and the cursor
+ * stays until the menu is in the look (nothing moves it after that) or it is
+ * plain that none came. A thumb on the stick or on a key waits that long too. */
+static int parked(const d2r_apple_play *p) {
+    if (p->mode != D2R_APPLE_PLAY_WORLD) return 0;
+    return p->esc_asked || (p->esc_sent && p->now - p->esc_sent < ESC_OPEN_MS);
+}
 static void compute_want(d2r_apple_play *p, want *w) {
     memset(w, 0, sizeof *w);
     w->shift = (uint8_t)(p->latch_shift || p->pad[D2R_APPLE_PAD_L2]);
+    if (parked(p)) { w->has_point = 1; w->x = PARK_X; w->y = PARK_Y; return; }
     if (p->click_count) {
         const d2r_apple_play_click *c = &p->clicks[0];
         w->owner = OWNER_CLICK;
@@ -1547,7 +1581,8 @@ static void touch_move(d2r_apple_play *p, d2r_apple_play_finger *t) {
         }
     }
 }
-static void touch_end(d2r_apple_play *p, d2r_apple_play_finger *t, int cancelled) {
+/* What a finger was doing ends; the finger itself may still be down. */
+static void end_role(d2r_apple_play *p, d2r_apple_play_finger *t, int cancelled) {
     if (t->role == ROLE_ITEM) item_up(p, t->item);
     else if (t->role == ROLE_STICK) {
         int tap = p->stick_tap && !p->stick_moved && !cancelled && p->now - t->t0 < LONG_MS &&
@@ -1559,7 +1594,48 @@ static void touch_end(d2r_apple_play *p, d2r_apple_play_finger *t, int cancelled
     }
     else if (t->role == ROLE_PICTURE) picture_end(p, cancelled);
     else if (t->role == ROLE_SECOND) p->pic_right = 0;
+}
+static void touch_end(d2r_apple_play *p, d2r_apple_play_finger *t, int cancelled) {
+    end_role(p, t, cancelled);
     t->active = 0;
+}
+/* The top and bottom edges of the screen are the system's: a swipe up from
+ * the bottom goes home, one down from the top brings its panels. The app asks
+ * the system to wait for a second swipe (SDL_HINT_IOS_HIDE_HOME_INDICATOR in
+ * apple_ui.c), or a thumb pushing the stick up from the bottom would leave
+ * the game. That also means the first swipe, and any the system does not
+ * take, arrives here whole. On a phone, six swipes up in three seconds that
+ * were made to leave the app drank a potion, talked to a townsperson and
+ * clicked on the ground and in his list (2026-12-08). So a finger that comes
+ * down in that strip is held back for a moment. One that runs from the edge
+ * was not for the game and does nothing. One that stays, or is gone again
+ * without having run, is the touch it would have been, where it came down.
+ * The stick is not held back: a thumb that lands low on its ring and pushes
+ * up is just such a swipe, and all a swipe can do there is a step. */
+static int edge_of(const d2r_apple_play *p, int y) {
+    if (p->win_h < 8 * EDGE_PT) return 0;
+    return y >= p->win_h - EDGE_PT ? 1 : y < EDGE_PT ? 2 : 0;
+}
+static int edge_run(const d2r_apple_play_finger *t) {
+    return t->edge == 1 ? t->y0 - t->y : t->edge == 2 ? t->y - t->y0 : 0;
+}
+static int starts_stick(const d2r_apple_play *p, int x, int y) {
+    return p->hud.shown && p->mode == D2R_APPLE_PLAY_WORLD && !p->stick_held &&
+           in_rect(p->stick_zone, x, y, 0) && !hit_item(p, x, y) && !beside_a_key(p, x, y);
+}
+/* A touch that was held back begins, where it came down. */
+static void edge_begin(d2r_apple_play *p, d2r_apple_play_finger *t) {
+    int x = t->x, y = t->y;
+    t->waits = 0;
+    t->x = t->x0; t->y = t->y0;
+    touch_begin(p, t);
+    t->x = x; t->y = y;
+    if (t->moved) touch_move(p, t);
+}
+/* It had begun, and then ran from the edge after all. */
+static int edge_ran(const d2r_apple_play *p, const d2r_apple_play_finger *t) {
+    return t->edge && (t->role == ROLE_ITEM || t->role == ROLE_PICTURE || t->role == ROLE_SECOND) &&
+           p->now - t->t0 < EDGE_SOON_MS && edge_run(t) >= EDGE_FAR;
 }
 const char *d2r_apple_play_finger_on(const d2r_apple_play *p, int64_t finger,
                                      const d2r_apple_play_finger **seen) {
@@ -1579,6 +1655,7 @@ const char *d2r_apple_play_finger_on(const d2r_apple_play *p, int64_t finger,
     case ROLE_SECOND: return "second";
     case ROLE_HOT: return "belt";
     case ROLE_GAP: return "gap";
+    case ROLE_EDGE: return "edge";
     default: return "none";
     }
 }
@@ -1598,7 +1675,9 @@ void d2r_apple_play_touch(d2r_apple_play *p, int64_t finger, int phase, int x, i
         t->id = finger; t->active = 1;
         t->x0 = t->x = x; t->y0 = t->y = y;
         t->t0 = now;
-        touch_begin(p, t);
+        t->edge = (uint8_t)edge_of(p, y);
+        if (t->edge && p->attached && !starts_stick(p, x, y)) { take(t, ROLE_EDGE); t->waits = 1; }
+        else touch_begin(p, t);
     } else if (!t) {
         return;
     } else if (phase == 0) {
@@ -1607,8 +1686,23 @@ void d2r_apple_play_touch(d2r_apple_play *p, int64_t finger, int phase, int x, i
         if (dx > SLOP || dx < -SLOP || dy > SLOP || dy < -SLOP) t->moved = 1;
         if (dx > -4096 && dx < 4096 && dy > -4096 && dy < 4096 && dx * dx + dy * dy > t->reach2)
             t->reach2 = dx * dx + dy * dy;
-        touch_move(p, t);
+        if (t->waits) {
+            if (edge_run(t) >= EDGE_RUN) { t->waits = 0; t->role = ROLE_DEAD; } /* the system's: `came` says so */
+            else if (now - t->t0 >= EDGE_MS) edge_begin(p, t);
+        } else if (edge_ran(p, t)) {
+            /* What it started is taken back, as far as that still goes: a
+             * key is let go, a click that has not gone out never does. */
+            end_role(p, t, 1);
+            t->role = ROLE_DEAD; t->came = ROLE_EDGE;
+        } else touch_move(p, t);
     } else {
+        if (t->waits) {
+            /* Gone before it was let through: the tap it would have been,
+             * unless it went up far from where it came down. */
+            int run = phase == -1 ? (t->edge == 1 ? t->y0 - y : y - t->y0) : EDGE_RUN;
+            if (run < EDGE_RUN) edge_begin(p, t);
+            else { t->waits = 0; t->role = ROLE_DEAD; }
+        }
         if (phase == -1) {
             t->x = x; t->y = y;
             if (t->role == ROLE_PICTURE && p->gesture != G_DOWN)
@@ -1726,8 +1820,9 @@ static void drop_everything(d2r_apple_play *p) {
     p->idle_since = 0;
     p->pad_click = 0;
     for (int i = 0; i < D2R_APPLE_PLAY_TOUCHES; ++i)
-        if (p->touches[i].active) p->touches[i].role = ROLE_DEAD;
+        if (p->touches[i].active) { p->touches[i].role = ROLE_DEAD; p->touches[i].waits = 0; }
     memset(p->key_held, 0, sizeof p->key_held);
+    p->esc_asked = p->esc_sent = 0; /* an Esc that was still waiting was meant for the screen that is gone */
 }
 static void set_mode(d2r_apple_play *p, int mode) {
     if (mode == p->mode) return;
@@ -1818,6 +1913,10 @@ void d2r_apple_play_tick(d2r_apple_play *p, uint64_t now) {
     follow_cancel(p);
     p->now = now;
     if (!p->attached) { refresh(p); return; }
+    /* A finger at the screen's edge that has stayed: it was not a swipe. */
+    for (int i = 0; i < D2R_APPLE_PLAY_TOUCHES; ++i)
+        if (p->touches[i].active && p->touches[i].waits && now - p->touches[i].t0 >= EDGE_MS)
+            edge_begin(p, &p->touches[i]);
     for (int i = 0; i < D2R_APPLE_ACTION_COUNT; ++i)
         if (p->key_at[i] && !p->key_held[i] && now - p->key_at[i] >= KEY_MS) {
             send(p, (d2r_apple_action)i, 0);
@@ -1845,6 +1944,15 @@ void d2r_apple_play_tick(d2r_apple_play *p, uint64_t now) {
     want w;
     compute_want(p, &w);
     apply(p, &w);
+    if (p->esc_asked) {
+        int clear = !p->out.left && !p->out.right && p->out.placed && p->out.x == PARK_X && p->out.y == PARK_Y &&
+                    now - p->out.moved_at >= SETTLE_MS;
+        if (clear || now - p->esc_asked >= ESC_LATE_MS) {
+            p->esc_asked = 0;
+            key_send(p, D2R_APPLE_ESCAPE);
+            p->esc_sent = p->key_at[D2R_APPLE_ESCAPE];
+        }
+    }
     /* Item labels: while the latch is on, or loot lay near a moment ago. Not
      * while a key is being tapped (see key_down). */
     int labels = p->mode == D2R_APPLE_PLAY_WORLD &&

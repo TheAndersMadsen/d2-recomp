@@ -15,6 +15,12 @@ A round control takes a touch up to 5 pt outside its rim and a square one up
 to 2 pt (hit_item in apple_play.c); "beside" is measured from there. In play
 a touch up to 16 pt off the rim of a round key that reaches none does nothing
 (`on=gap`); further off it is a touch on the picture.
+
+A finger that comes down within 24 pt of the top or bottom edge of the screen
+is held back for a moment (`on=edge` in its first line): a swipe from there is
+the system's. If it stays, its last line says what it turned out to be, and it
+is counted as that; if that line still says `edge`, it was a swipe and did
+nothing.
 """
 import argparse
 import math
@@ -53,7 +59,8 @@ def parse(lines):
         if m:
             touch = {"t": int(m.group(1)), "f": m.group(2), "src": m.group(3), "x": int(m.group(4)),
                      "y": int(m.group(5)), "on": m.group(6), "game": m.group(7), "mode": m.group(8),
-                     "held": None, "reach": None, "ended": None, "controls": controls, "window": window}
+                     "held": None, "reach": None, "ended": None, "edge": m.group(6) == "edge",
+                     "controls": controls, "window": window}
             touches.append(touch)
             down_now[m.group(2)] = touch
             continue
@@ -61,6 +68,8 @@ def parse(lines):
         if m and m.group(3) in down_now:
             touch = down_now.pop(m.group(3))
             touch["ended"], touch["held"], touch["reach"] = m.group(2), int(m.group(8)), int(m.group(9))
+            if touch["edge"]:
+                touch["on"] = m.group(7)  # held back at the screen's edge: what it turned out to be
     return touches
 
 
@@ -122,6 +131,8 @@ def beside(touches, near):
             continue
         if t["on"] == "stick" and not is_tap(t):
             continue  # the stick in use; its part of the screen reaches up to the keys
+        if t["on"] == "edge":
+            continue  # a swipe for the system, not a key that was missed
         best = None
         for name, place in t["controls"].items():
             if place[4] == SHAPE_RING:
@@ -170,7 +181,7 @@ def report(touches, near=12, by="all"):
     if stick:
         taps = sum(1 for t in stick if is_tap(t))
         out.append(f"stick: {len(stick)} uses, held {show(median(t['held'] for t in stick), ' ms')} and "
-                   f"pushed {show(median(t['reach'] for t in stick), ' pt')} (medians); {taps} were taps")
+                   f"pushed {show(median(t['reach'] for t in stick), ' pt')} (medians); taps among them: {taps}")
     picture = [t for t in touches if t["on"] == "picture"]
     if picture:
         taps = sum(1 for t in picture if is_tap(t))
@@ -179,12 +190,21 @@ def report(touches, near=12, by="all"):
                    f"{len(picture) - taps - drags} held still for {TAP_MS} ms or more or not ended)")
     other = {}
     for t in touches:
-        if t["on"] in ("belt", "second", "gap", "none"):
+        if t["on"] in ("belt", "second", "gap", "edge", "none"):
             other[t["on"]] = other.get(t["on"], 0) + 1
     if other:
         names = {"belt": "on the game's belt or a globe (a potion key)", "second": "a second finger on the picture",
-                 "gap": "between the keys or just off the rim of one (it does nothing)", "none": "on nothing"}
+                 "gap": "between the keys or just off the rim of one (it does nothing)",
+                 "edge": "swiped from the top or bottom edge of the screen (the system's: it does nothing)",
+                 "none": "on nothing"}
         out.append("other: " + "; ".join(f"{count} {names[kind]}" for kind, count in sorted(other.items())))
+    held_back = [t for t in touches if t["edge"] and t["on"] != "edge"]
+    if held_back:
+        kinds = {}
+        for t in held_back:
+            kinds[t["on"]] = kinds.get(t["on"], 0) + 1
+        out.append(f"at the screen's edge and not swipes: {len(held_back)} ("
+                   + ", ".join(f"{name} {count}" for name, count in sorted(kinds.items())) + ")")
     modes = {}
     for t in touches:
         modes[t["mode"]] = modes.get(t["mode"], 0) + 1

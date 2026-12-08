@@ -66,7 +66,9 @@ short tour of the camp, and it has since been played there by hand: fights in th
 the main button and the skill keys, loot with the pick-up key, the map, the game menu. That play
 showed three faults (a keyboard that stayed up, touches between the keys that sent the hero
 walking, a pick-up key that vanished under the thumb). They are fixed, and the build with the fixes
-is installed but not yet played. The layout modes and the full key tables are in
+was opened on the phone once, for 40 seconds. Leaving it showed a fourth: the swipes meant for iOS
+reached the game, where one drank a potion and one talked to a townsperson. That is fixed in the
+sources, and not yet on the phone. The layout modes and the full key tables are in
 [docs/platform/apple.md](docs/platform/apple.md#controls).
 
 <p align="center">
@@ -167,10 +169,11 @@ started on. 1.14d is the target, and everything dated December refers to it.
 
 ### Not verified, or not there yet
 
-- The newest build under a finger. It holds the fixes for what the hand-played sessions showed and
-  is installed on the phone, but has not been started there. No item has been read, lifted or
-  dragged in a panel on a phone with any build, and there are no measurements yet of where a
-  thumb lands on a key.
+- The newest controls under a finger. The build on the phone has been opened by hand for 40
+  seconds. Two rules written since then (a swipe from the screen's edge is left to iOS, and the
+  cursor moves out of the pause menu's way) have run only in the checks and in the Linux lab. No
+  item has been read, lifted or dragged in a panel on a phone with any build, and there are no
+  measurements yet of where a thumb lands on a key.
 - The phone folded. Its folded window was read once, in portrait at the start screen. No game has
   been seen in it.
 - The macOS app beyond building it. It has never been launched.
