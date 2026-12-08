@@ -10,7 +10,7 @@ or an older revision must FAIL the checks that target its bug).
 Part 1 (always runs, no Blizzard bytes): synthetic DC6/palette assets are
 packed into tiny archives by tools/mpq.py's writer and into a directory tree.
 The viewer is built strictly (-Werror -pedantic) and under ASan/UBSan with
-leak checking, then driven headless (SDL_VIDEO_DRIVER=offscreen):
+leak checking, then driven headless (SDL_VIDEO_DRIVER=offscreen, software renderer):
   * directory source and archive source must give identical, independently
     recomputed pixels (palette, tile sheet, DC6 anchor/offset, clipping,
     transparency, animation frame selection);
@@ -228,7 +228,11 @@ def first_diff(a, b):
 
 # -------------------------------------------------------------------- run
 def run(cmd, env=None, expect=0, timeout=120):
-    e = dict(os.environ, SDL_VIDEO_DRIVER="offscreen",
+    # The pixels are compared with a Python composition, so the renderer is
+    # pinned to SDL's software one. Left to itself SDL takes a GPU backend when
+    # the machine offers one; on GitHub's x86-64 Ubuntu runner that is Mesa's
+    # OpenGL, and the leak check then reports 240 bytes from that stack.
+    e = dict(os.environ, SDL_VIDEO_DRIVER="offscreen", SDL_RENDER_DRIVER="software",
              ASAN_OPTIONS="detect_leaks=1:halt_on_error=1",
              UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1")
     if env:
