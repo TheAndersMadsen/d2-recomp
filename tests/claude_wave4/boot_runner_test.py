@@ -438,6 +438,32 @@ class BootRunnerTest(unittest.TestCase):
             with self.assertRaises(rb.InputError):
                 rb.prepare_install(dest)
 
+    def test_install_data_stages_temp_and_keeps_file_times(self):
+        # A Windows install always has a temp directory; the game writes into
+        # it (Battle.net extracts its version module there). And the copies
+        # keep the install's file times: the game tells Battle.net the date
+        # of Game.exe at logon.
+        src = SCRATCH / "install-src"
+        src.mkdir()
+        (src / "d2data.mpq").write_bytes(b"mpq-bytes")
+        image = SCRATCH / "Game-stamped.exe"
+        image.write_bytes(b"MZ-synthetic")
+        stamp = 1464721344807491200      # the patcher's FILETIME for 1.14d Game.exe
+        os.utime(image, ns=(stamp, stamp))
+        os.utime(src / "d2data.mpq", ns=(stamp + 1000000000,) * 2)
+        root = SCRATCH / "sandbox-temp"
+        rec = rb.install_data(root, src, image=image)
+        self.assertTrue((root / rb.TEMP_DIR).is_dir())
+        self.assertIn(rb.TEMP_DIR, rec["profile_dirs"])
+        for d in rb.PROFILE_DIRS:
+            self.assertTrue((root / d).is_dir(), d)
+        guest = root / "Diablo II"
+        self.assertEqual((guest / "Game.exe").stat().st_mtime_ns, stamp)
+        self.assertEqual((guest / "d2data.mpq").stat().st_mtime_ns,
+                         stamp + 1000000000)
+        self.assertEqual([f["mtime_ns"] for f in rec["files"] if f["name"] == "Game.exe"],
+                         [stamp])
+
     def test_missing_inputs(self):
         p, rep = self.run_boot("miss", "--image", str(SCRATCH / "nope.exe"))
         self.assertEqual(p.returncode, 2)

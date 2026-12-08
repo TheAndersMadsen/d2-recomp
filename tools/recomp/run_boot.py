@@ -923,9 +923,13 @@ INSTALL_SUBDIR = "Diablo II"          # guest C:\Diablo II\
 INSTALL_GUEST = f"C:\\{INSTALL_SUBDIR}"
 INSTALL_SUFFIXES = (".mpq", ".lng")
 # The user-profile folders a Windows install always has (misc lane's
-# SHGetFolderPathA answers under C:\Users\Player).
+# SHGetFolderPathA answers under C:\Users\Player), and the temp folder the
+# import-gap lane's GetTempPathA names (C:\Temp\). Windows always has a temp
+# directory; the game writes into it (Battle.net extracts its version module
+# there, w95-bncs live-01), so the sandbox has it too.
 PROFILE_DIRS = ("Users/Player/My Documents", "Users/Player/Application Data",
                 "Users/Player/Local Settings/Application Data")
+TEMP_DIR = "Temp"
 # What the LoD installer writes (HKLM); the game itself adds the HKCU
 # values it needs on first start (BOOT_PROGRESS.md).
 INSTALL_REGISTRY = (
@@ -1012,13 +1016,15 @@ def install_data(root: Path, src: Path | None, image: Path | None = None,
     in the guest install folder (C:/Diablo II). Optional `patch_d2` supplies
     or overrides C:/Diablo II/patch_d2.mpq without mutating `src`. Files are
     reflink (copy-on-write) copies - instant on XFS/btrfs, a plain copy
-    elsewhere - never links, so guest writes cannot reach priv/. Then the
-    persistent state's files (--state-dir DIR/files) go on top. Without
-    `src` the sandbox stays empty apart from the state files."""
+    elsewhere - never links, so guest writes cannot reach priv/ - and they
+    keep the install's file times: the game reports Game.exe's date to
+    Battle.net at logon. Then the persistent state's files
+    (--state-dir DIR/files) go on top. Without `src` the sandbox stays
+    empty apart from the state files."""
     rec = {"profile_dirs": [], "files": [], "state_files": [],
            "state_files_before": {}}
     if src is not None:
-        for d in PROFILE_DIRS:
+        for d in (*PROFILE_DIRS, TEMP_DIR):
             (root / d).mkdir(parents=True, exist_ok=True)
         dest = root / INSTALL_SUBDIR
         dest.mkdir(exist_ok=True)
@@ -1031,12 +1037,14 @@ def install_data(root: Path, src: Path | None, image: Path | None = None,
         if image is not None:
             copies.append((image, "Game.exe"))
         for f, name in copies:
-            subprocess.run(["cp", "-L", "--reflink=auto", "--", str(f), str(dest / name)],
+            subprocess.run(["cp", "-L", "--preserve=timestamps", "--reflink=auto",
+                            "--", str(f), str(dest / name)],
                            check=True)
             rec["files"].append({"name": name, "size": f.stat().st_size,
-                                 "source": str(f),
+                                  "source": str(f),
+                                  "mtime_ns": (dest / name).stat().st_mtime_ns,
                                  "sha256": file_digest(dest / name)["sha256"]})
-        rec.update(profile_dirs=list(PROFILE_DIRS), dir=str(dest),
+        rec.update(profile_dirs=[*PROFILE_DIRS, TEMP_DIR], dir=str(dest),
                    guest_dir=INSTALL_GUEST)
     if state is not None and (state / "files").is_dir():
         base = state / "files"
