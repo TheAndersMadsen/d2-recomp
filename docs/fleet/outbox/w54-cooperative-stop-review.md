@@ -1,0 +1,4 @@
+### TO root — W53 independent ACCEPT, restricted prerequisite (2026-10-08)
+What: Review complete in docs/fleet/W54_COOPERATIVE_STOP_REVIEW.md. No blocking production defect found. Accept only authored opt-in cooperative stopping; no activation or native playback approval.
+Why: Independent sequential GCC/Clang/ASan+UBSan cooperative/default runs all pass; build/w54-cooperative-stop-review/verify-_8rmn2zs has identical 129-input W53 manifest ffb777cf387ed105472ba3c0d50f34d762345f945b1fd70e84966261bc4f1f74 and LIVE_DRIFT=[]. Source audit confirms owned/borrowed lifetime and primary/child/producer/output ordering.
+Blocking: no. Next separately owned primary adapter must handle checked partial stack/TEB/PEB setup and cleanup, explicit outcomes/session binding, actual audited closure, and suspended/blocked policies. Existing fixture does not test partial primary setup failure or stop during an active nested callback; these remain next-slice obligations.

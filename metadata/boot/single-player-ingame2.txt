@@ -1,0 +1,126 @@
+# single-player-ingame2.txt -- in-world probe extension (impl-ingame2, wave-44).
+# Owner: impl-ingame2. Data-only input script; no runtime, probe, runner or
+# build code touched; no Blizzard bytes.
+#
+# Structure: the header below the REPLAY marker is metadata/boot/
+# single-player-ingame.txt LINES 1-77 BYTE-VERBATIM (the 89-step impl-ingame
+# baseline: boot -> world entry -> walk -> Warriv greeting -> the in-game ESC
+# menu, which is LEFT OPEN at that script's end). The EXTENSION block at the
+# end runs the two named follow-up probes on the still-running game:
+#
+#   PROBE 2 -- menu-isolated INVENTORY toggle: one ESCAPE closes the modal
+#     menu (shot proves the close), then `key I` with the menu off the stack;
+#     shots before/during/after prove the panel renders (impl-ingame's `I`
+#     presses were swallowed by the open modal menu).
+#   PROBE 1 -- SAVE AND EXIT GAME: reopen the menu (ESCAPE), then click the
+#     w24-observed SAVE AND EXIT GAME row at (400,260). Measured: sandbox
+#     Save/FleetHero.d2s + FleetHero.ma0 rewrites (per-run before-snapshot vs
+#     post-run sha256), the CreateFileA(write)/WriteFile surface delta, and
+#     the post-save screen (exploratory run: the main title screen).
+#
+# Presents budget: the 89-step prefix lands at presents=1144 and this tail's
+# scenes (ESC menu, save transition) present slowly -- the exploratory
+# 121-step run (waits 12/35/15/12/60/60) had its final wait+shot cut by the
+# 65 s watchdog at presents=1302 -- so the waits below are sized (6/16/6,
+# 8/60/6) to land every step before the kill.
+#
+# ==== REPLAY: metadata/boot/single-player-ingame.txt lines 1-77 verbatim ====
+# single-player-ingame.txt -- in-world input extension (impl-ingame, wave-44).
+# Lines below the REPLAY marker reproduce metadata/boot/single-player-create.txt
+# verbatim (the 39-step boot baseline: menu -> Barbarian -> FleetHero -> create
+# -> Rogue Camp world entry). Every line after the IN-WORLD marker acts on the
+# running game: click-hold walk, attack-attempt click, plain-click walk, an NPC
+# interaction attempt, an inventory toggle -- each screenshot-bracketed.
+# Grammar: platform/host/boot_probe.c input_load() (--input schema):
+# wait/move/ldown|lup|rdown|rup/click|rclick/key|keydown|keyup/text/shot/log;
+# 800x600 client pixels; a `click` expands to 5 parser steps, a `key` to 3.
+# Step provenance: the NPC click (300,260) and the one-tile-east walk click
+# (500,340) are the w24-attempt2/3 observed steps recorded in
+# docs/fleet/GAMEPLAY_INPUT_PLANS.md; the inventory `I` toggle is that
+# document's review-status hypothesis (no accepted run has proven it).
+# Honesty: waits only let frames settle; they are not success proof. The left
+# click is the game's attack verb only when a monster is under the cursor --
+# the grammar is target-agnostic, so the ATTACK-ATTEMPT click may resolve as a
+# walk on empty town ground. Presents budget: the baseline INPUT done lands at
+# presents=888 and the 65 s watchdog fired at presents=1303/1334; this tail
+# spends ~250 presents so every step should execute before the watchdog.
+#
+# ==== REPLAY: metadata/boot/single-player-create.txt lines 3-18 verbatim ====
+wait presents 300
+shot menu
+click 400 307
+wait presents 200
+shot hero-before
+click 400 300
+wait presents 80
+shot selected-form
+text FleetHero
+wait presents 30
+shot named-form
+click 690 555
+wait presents 60
+shot after-create
+wait presents 200
+shot world-or-blocker
+# ==== IN-WORLD: the guest is alive in the Rogue Camp; steps 40+ follow ====
+wait presents 8
+shot ingame-00-idle
+# WALK 1 (click-hold): press and hold LMB south-east of the hero for 20
+# presents, release, let the walk animation settle, screenshot.
+log WALK-HOLD-BEGIN
+ldown 500 340
+wait presents 20
+lup 500 340
+wait presents 25
+shot ingame-01-walk-hold
+# ATTACK-ATTEMPT: a left click is the attack verb when a monster is under the
+# cursor; empty town ground resolves as a walk. Bracketed for the reviewer.
+log ATTACK-CLICK
+click 560 320
+wait presents 15
+shot ingame-02-attack-click
+# WALK 2 (plain click): the w24-observed one-tile-east walk target.
+log WALK-CLICK
+click 500 340
+wait presents 15
+shot ingame-03-walk-click
+# NPC INTERACTION ATTEMPT: the w24-observed Warriv click (greeting +
+# Talk/Cancel menu there); 90 presents cover walking to the NPC + greeting.
+log NPC-CLICK
+click 300 260
+wait presents 90
+shot ingame-04-npc-greeting
+# dismiss whatever the NPC click opened (ESC stacking is review-status, so one
+# ESCAPE only, screenshot after)
+key ESCAPE
+wait presents 12
+shot ingame-05-after-esc
+# INVENTORY TOGGLE (review-status hotkey): open, screenshot, close, screenshot.
+key I
+wait presents 35
+shot ingame-06-inventory
+key I
+wait presents 15
+shot ingame-07-panel-closed
+# ==== EXTENSION (impl-ingame2): the two probes; the ESC menu is OPEN here ====
+# PROBE 2 -- menu-isolated INVENTORY toggle.
+log PROBE2-INVENTORY-ISOLATED
+key ESCAPE
+wait presents 6
+shot probe2-00-menu-closed
+key I
+wait presents 16
+shot probe2-01-inventory-open
+key I
+wait presents 6
+shot probe2-02-inventory-closed
+# PROBE 1 -- SAVE AND EXIT GAME (the in-world d2s save path).
+log PROBE1-SAVE-AND-EXIT
+key ESCAPE
+wait presents 8
+shot probe1-00-menu-reopened
+click 400 260
+wait presents 60
+shot probe1-01-after-save-click
+wait presents 6
+shot probe1-02-exit-result

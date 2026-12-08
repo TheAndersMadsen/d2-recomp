@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Optional Extended Virtual Addressing, configured for a matching signing
+     profile. This is distinct from increased-memory-limit and from JIT. -->
+<plist version="1.0"><dict>
+@D2R_IOS_EXTENDED_VA_ENTRY@
+</dict></plist>

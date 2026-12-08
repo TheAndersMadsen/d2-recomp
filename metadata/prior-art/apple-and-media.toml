@@ -1,0 +1,423 @@
+# apple-and-media.toml: machine-readable twin of
+# docs/research/prior-art/apple-and-media.md (agent prior-art/apple-and-media,
+# 2026-10-07). Facts only: URLs, licenses, status, reuse verdicts. No code or
+# Blizzard bytes.
+#
+# license_class: permissive | weak_copyleft | copyleft | noncommercial | unknown
+# reuse:         link        = may be linked/shipped by an MIT repo (with notices)
+#                link_dyn    = only as a separate embedded dynamic library (LGPL)
+#                reference   = read for design/facts only, never copy or link
+#                avoid       = do not adopt (license or provenance)
+# evidence:      verified  = checked by command / file read this session
+#                read      = primary web page / GitHub API this session
+#                secondhand = search summary or third-party claim (lead only)
+#
+# Check:  python3 -c "import tomllib,sys; d=tomllib.load(open('metadata/prior-art/apple-and-media.toml','rb')); print(len(d['project']), len(d['recommendation']))"
+
+[meta]
+agent = "prior-art/apple-and-media"
+date = "2026-10-07"
+doc = "docs/research/prior-art/apple-and-media.md"
+extends = "docs/research/apple-targets.md"
+
+# --------------------------------------------------------------------------
+# Projects
+# --------------------------------------------------------------------------
+
+[[project]]
+id = "devilutionx"
+name = "DevilutionX"
+url = "https://github.com/diasurgical/devilutionX"
+license = "Sustainable Use License v1.0"
+license_class = "noncommercial"
+reuse = "reference"
+evidence = "verified"
+topics = ["apple", "touch", "controller", "audio", "smacker", "byo-files"]
+apple_status = "v1.5.5 (2025-10-30) releases: unsigned iOS IPA (sideload), macOS universal/intel/tiger-ppc DMG; CI DMG has no codesign/notarize; no App Store listing found"
+reusable = [
+  "iOS build recipe: CMake ios.toolchain.cmake -DPLATFORM=OS64, zip Payload to IPA",
+  "Info.plist keys: UIFileSharingEnabled, LSSupportsOpeningDocumentsInPlace, UIApplicationSupportsIndirectInputEvents, CADisableMinimumFrameDurationOnPhone, UIRequiresFullScreen, landscape only",
+  "Virtual gamepad geometry: inch-based button sizes from DPI (menu 0.2in, pad 0.3in, spacing 0.1in), d-pad bottom-left, 4-button diamond bottom-right, isUsable predicates",
+  "Smacker playback pattern: decode to palettised SDL_Surface + SDL_AudioStream, pause on focus loss, skip on key/mouse-up/controller",
+  "Controller scheme: stick move, A attack, X pickup, L1/R1 potions, right stick = automap or simulated mouse, [Padmapping] remap",
+]
+constraints = [
+  "non-commercial and no sublicensing: cannot embed any code in a shipped build",
+  "Files.app MPQ-copy route documented as 'may no longer work'; Finder/iTunes File Sharing works",
+]
+checked_at = "dac104babfb6187415432f428ac2516747ffc154"
+
+[[project]]
+id = "deviltouch"
+name = "DevilTouch (DevilutionX iPad)"
+url = "https://github.com/chrissotraidis/deviltouch"
+license = "Sustainable Use License v1.0 (inherited)"
+license_class = "noncommercial"
+reuse = "reference"
+evidence = "read"
+topics = ["apple", "touch", "byo-files"]
+apple_status = "iPad developer preview; unsigned IPA via AltStore/SideStore/Sideloadly; no TestFlight, no App Store"
+reusable = [
+  "First-run native Files picker, validate filenames + MPQ headers, copy into Files-visible Documents, never copy executables/movies",
+  "Direct touch default: tap=act, hold=held left click, drag=retarget, two-finger tap=context action, select-then-confirm menu rows, swipe lists",
+  "Optional virtual D-pad overlay, off by default",
+]
+constraints = ["README discloses substantial AI assistance (treat as UX spec, not vetted code)", "37 stars"]
+
+[[project]]
+id = "zelda64recomp"
+name = "Zelda 64: Recompiled (with N64Recomp, RT64)"
+url = "https://github.com/Zelda64Recomp/Zelda64Recomp"
+license = "GPL-3.0 (N64Recomp MIT, RT64 MIT)"
+license_class = "copyleft"
+reuse = "reference"
+evidence = "read"
+topics = ["apple", "metal", "recomp", "byo-files"]
+apple_status = "macOS.zip in v1.2.1/v1.2.2 (Aug 2025); Apple Silicon or Intel 7th gen, macOS 13+, Metal Argument Buffers Tier 2; MoltenVK PR #382 closed, PR #537 macOS support closed 2025-03-14"
+reusable = [
+  "Application Support save path + portable mode handling (PRs #552/#553)",
+  "ROM chosen from main menu (BYO)",
+]
+constraints = [
+  "issue #713 (open): Metal crash on exit, RT64 worker threads lack autorelease pools; fix rt64 PR #256",
+  "issue #619 (closed): macOS crash on 8BitDo controller reconnect",
+]
+
+[[project]]
+id = "unleashedrecomp"
+name = "Unleashed Recompiled"
+url = "https://github.com/hedge-dev/UnleashedRecomp"
+license = "GPL-3.0"
+license_class = "copyleft"
+reuse = "reference"
+evidence = "read"
+topics = ["apple", "metal", "ios", "recomp"]
+apple_status = "PR #745 macOS support merged; PR #1648 Metal (plume + XenosRecomp MSL) open; PR #1767 iOS port open since 2026-06-06; releases still Windows/Flatpak only; README FAQ stale"
+reusable = ["list of iOS blockers: lock deadlocks, perf gap vs macOS, BC textures need A17 Pro+/M-series (not an issue for 8-bit D2)"]
+constraints = ["nativefiledialog-extended has no iOS backend: iOS needs a custom file picker"]
+
+[[project]]
+id = "plume"
+name = "plume (rendering hardware interface)"
+url = "https://github.com/renderbag/plume"
+license = "MIT"
+license_class = "permissive"
+reuse = "link"
+evidence = "read"
+topics = ["metal"]
+note = "Overkill for an index-texture + palette pipeline; recorded in case SDL_GPU is outgrown."
+
+[[project]]
+id = "openrct2-ios-forks"
+name = "OpenRCT2 iPad forks (kkirby/openrct2touch, cjgaspari/OpenRCT2-iOS)"
+url = "https://github.com/kkirby/openrct2touch"
+license = "GPL-3.0"
+license_class = "copyleft"
+reuse = "reference"
+evidence = "read"
+topics = ["apple", "ios", "touch", "byo-files"]
+apple_status = "upstream OpenRCT2 has macOS + Android only (no iOS dir in src/); forks are source-only previews, SDL Metal renderer for software framebuffer, user-owned data"
+
+[[project]]
+id = "openttd-ios"
+name = "OpenTTD iOS"
+url = "https://github.com/OpenTTD/OpenTTD"
+license = "GPL-2.0"
+license_class = "copyleft"
+reuse = "reference"
+evidence = "read"
+apple_status = "no iOS port found by GitHub search"
+
+[[project]]
+id = "scummvm"
+name = "ScummVM"
+url = "https://github.com/scummvm/scummvm"
+license = "GPL-3.0"
+license_class = "copyleft"
+reuse = "reference"
+evidence = "read"
+topics = ["apple", "app-store", "byo-files", "bink", "smacker", "touch"]
+apple_status = "App Store listing id6446184412 (free, 9+, developer Eugene Sandulenko); launch date April 2024 and 'approved as non-emulator' are secondhand"
+app_store_url = "https://apps.apple.com/app/id6446184412"
+reusable = [
+  "BYO data UX: Files app, Finder file sharing, iCloud copy, cloud (Dropbox/OneDrive/GDrive/Box), LAN web server",
+  "Touch: direct vs touchpad mode, two-finger tap = right click, pinch toggles keyboard, controllers iOS 14+",
+  "bundles two free demos so the app is not empty on first launch",
+]
+constraints = ["video/bink_decoder.cpp and smk_decoder.cpp are GPL-3 (FFmpeg-derived): not linkable"]
+precedent = "closest App Store precedent: reimplemented engine + user-supplied game data"
+
+[[project]]
+id = "crossover-wine-gptk"
+name = "CrossOver / Wine / GPTK / Whisky"
+url = "https://www.applegamingwiki.com/wiki/Diablo_II"
+license = "Wine LGPL-2.1; Whisky GPL-3.0 (repo archived 2025-05-11)"
+license_class = "weak_copyleft"
+reuse = "reference"
+evidence = "read"
+topics = ["apple", "hints"]
+facts = [
+  "D2 rated Perfect on CrossOver 21 (M1) and Wine+GPTK 1.04 (Sonoma); Parallels Playable",
+  "windowed -w is the working mode; cinematics are disabled in windowed mode",
+  "D2GL supports 'MacOS with Wine (CrossOver)', needs OpenGL 3.3",
+  "Wine runs the game's own binkw32/ijl11 natively, so codec seams never showed up as problems there",
+]
+
+# --- audio -----------------------------------------------------------------
+
+[[project]]
+id = "sdl3-audio"
+name = "SDL3 (audio, 3.4.18) / SDL3_mixer 3.2.4"
+url = "https://github.com/libsdl-org/SDL"
+license = "zlib"
+license_class = "permissive"
+reuse = "link"
+evidence = "read"
+topics = ["audio"]
+note = "Use SDL_AudioStream output; SDL_mixer is the wrong abstraction (D2 supplies raw PCM Lock/Unlock rings)."
+
+[[project]]
+id = "miniaudio"
+name = "miniaudio"
+url = "https://github.com/mackron/miniaudio"
+license = "Unlicense OR MIT-0"
+license_class = "permissive"
+reuse = "link"
+evidence = "verified"
+topics = ["audio"]
+note = "Viable alternative device layer; no advantage over SDL3 for us."
+
+[[project]]
+id = "dsoal"
+name = "DSOAL (DirectSound over OpenAL Soft, EAX)"
+url = "https://github.com/kcat/dsoal"
+license = "LGPL-2.1"
+license_class = "weak_copyleft"
+reuse = "reference"
+evidence = "read"
+topics = ["audio", "directsound"]
+note = "Complete DirectSound reimplementation (EAX up to v4). Semantics reference only, together with Wine dsound (LGPL-2.1+)."
+
+[[project]]
+id = "d2moo-d2sound"
+name = "D2MOO source/D2Sound"
+url = "https://github.com/ThePhrozenKeep/D2MOO"
+license = "MIT"
+license_class = "permissive"
+reuse = "reference"
+evidence = "verified"
+topics = ["audio"]
+note = "142 lines: stub .def with 71 ordinals @10000-@10070 (2 named). No implementation; irrelevant for 1.14 where D2Sound is inside Game.exe."
+
+[[project]]
+id = "opend2-audio"
+name = "OpenD2 Engine/Audio_SDL.cpp"
+url = "https://github.com/eezstreet/OpenD2"
+license = "GPL-3.0"
+license_class = "copyleft"
+reuse = "reference"
+evidence = "verified"
+topics = ["audio"]
+note = "SDL_mixer, Mix_OpenAudio(44100, ..., 2, 1024); 220 lines; ignores most of Sounds.txt."
+
+[[project]]
+id = "riiablo"
+name = "Riiablo"
+url = "https://github.com/collinsmith/riiablo"
+license = "Apache-2.0"
+license_class = "permissive"
+reuse = "reference"
+evidence = "verified"
+topics = ["audio", "bink", "formats"]
+note = "audio/Audio.java plays Sounds.txt rows (TODO: group size, global vs local); video/BIK.java + BinkAudio.java = container + audio only (rev 'i' asserted), BinkVideo.java is an empty stub."
+
+# --- video -----------------------------------------------------------------
+
+[[project]]
+id = "ffmpeg-bink"
+name = "FFmpeg libavcodec/bink.c, binkaudio.c, libavformat/bink.c"
+url = "https://github.com/FFmpeg/FFmpeg"
+license = "LGPL-2.1-or-later"
+license_class = "weak_copyleft"
+reuse = "link_dyn"
+evidence = "verified"
+topics = ["bink", "smacker"]
+verified = [
+  "ffprobe on D2 .bik: binkvideo BIKi 640x240 12fps; binkaudio_rdft 44100 Hz 2ch",
+  "ffmpeg -f null decodes logo (640x240), 2200-frame Act IV ending (183 s), 10.5 MB outro: rc=0, no stderr, 0.3-0.4 s wall",
+]
+configure = "--disable-everything --enable-decoder=binkvideo,binkaudio_rdft,binkaudio_dct --enable-demuxer=bink (no --enable-gpl / --enable-nonfree); custom AVIO over MPQ/guest memory"
+constraints = ["embedded dynamic framework + source offer for iOS", "needs av_tx RDFT (libavutil) for binkaudio"]
+
+[[project]]
+id = "bonkdec"
+name = "Helco/bonkdec"
+url = "https://github.com/Helco/bonkdec"
+license = "MIT"
+license_class = "permissive"
+reuse = "reference"
+evidence = "read"
+topics = ["bink"]
+note = "C#; spec-derived from MultimediaWiki; tested on i-revision with RDFT audio (matches D2); no Bink 2. Cross-check for a clean-room C decoder."
+
+[[project]]
+id = "bink-audio-c"
+name = "jbendtsen/bink-audio"
+url = "https://github.com/jbendtsen/bink-audio"
+license = "MIT"
+license_class = "permissive"
+reuse = "reference"
+evidence = "read"
+topics = ["bink"]
+note = "Single-file C Bink audio decoder; 0 stars, unvetted."
+
+[[project]]
+id = "bink-decoder-c"
+name = "1372704087/Bink-Decoder"
+url = "https://github.com/1372704087/Bink-Decoder"
+license = "LGPL-2.1-or-later"
+license_class = "weak_copyleft"
+reuse = "reference"
+evidence = "read"
+topics = ["bink"]
+note = "Dependency-free C port of FFmpeg's Bink demux+video+audio claiming bit-exactness; 0 stars, created recently, unaudited."
+
+[[project]]
+id = "yoink"
+name = "americusmaximus/Yoink"
+url = "https://github.com/americusmaximus/Yoink"
+license = "MIT (Bink.h header carries RAD Game Tools copyright)"
+license_class = "unknown"
+reuse = "avoid"
+evidence = "read"
+topics = ["bink", "abi"]
+note = "Appears to reimplement Bink 1.0Q (2000-07-10) binkw32; provenance unclear, do not adopt. Useful only as evidence that an API-shaped replacement is feasible."
+
+[[project]]
+id = "libsmacker"
+name = "libsmacker / diasurgical libsmackerdec"
+url = "https://github.com/greg-kennedy/libsmacker"
+license = "LGPL-2.1"
+license_class = "weak_copyleft"
+reuse = "reference"
+evidence = "read"
+topics = ["smacker"]
+note = "Not needed: zero .smk files in any 1.14d MPQ; smackw32 stays failure stubs."
+
+# --- network ---------------------------------------------------------------
+
+[[project]]
+id = "pvpgn"
+name = "PvPGN-PRO"
+url = "https://github.com/pvpgn/pvpgn-server"
+license = "GPL-2.0"
+license_class = "copyleft"
+reuse = "reference"
+evidence = "read"
+topics = ["net"]
+note = "Battle.net emulator; supports Diablo II and LoD 1.10 through 1.14d; last commit 2026-08-08."
+
+[[project]]
+id = "d2-dedicated-server"
+name = "jaenster/d2-dedicated-server"
+url = "https://github.com/jaenster/d2-dedicated-server"
+license = "MIT"
+license_class = "permissive"
+reuse = "reference"
+evidence = "read"
+topics = ["net", "mac-client"]
+facts = [
+  "realmd replaces PvPGN daemons; unmodified 1.14d client logs in/creates/joins on :6112 (BNCS+MCP)",
+  "d2gs headless (injected into Game.exe under Wine) and d2gs-native: Blizzard's macOS 1.14d i386 Mach-O mapped and run directly on i386 Linux",
+  "Mac build keeps __FILE__ assert strings: 237 strings, 236 files, 1,146 of 11,977 functions anchored; Windows 1.14d lacks them",
+  "TCP/IP host = in-process server: connection type 8 -> QSERVER_CreateAndInit(CONNECTIONTYPE_SERVER,1) + OpenServerThread; 9 = join; 6/7 = open Battle.net host/join",
+  "game traffic TCP 4000, realm 6112",
+]
+note = "Mac analysis is third-party; Windows 1.14b equivalence unconfirmed."
+
+# --------------------------------------------------------------------------
+# D2-local verified facts (derived from the user's own files; facts only)
+# --------------------------------------------------------------------------
+
+[d2_local]
+bink_revision = "i"
+bink_audio = "44100 Hz, stereo, 16-bit, RDFT (flags 0xE000, DCT bit clear)"
+bink_fps = "12/1"
+smk_files_in_mpqs = 0
+d2video_bik_count = 16
+d2music_bik_count = 8
+bink_variant_heights = [292, 146]
+binkw32_build = "RAD 1998-1999; 68 exports; game imports 9"
+binkw32_imports_used = ["_BinkOpen@8", "_BinkClose@4", "_BinkDoFrame@4", "_BinkNextFrame@4", "_BinkWait@4", "_BinkCopyToBuffer@28", "_BinkSetSoundSystem@8", "_BinkOpenDirectSound@4", "_BinkDDSurfaceType@4"]
+mpq_audio_compression = "Huffman + MPQ ADPCM: mask 0x41 (mono: sfx, speech, xtalk), 0x81 (stereo: music); tools/mpq.py cannot extract (sampled 25/archive, 10 in d2xmusic)"
+wav_counts = { d2sfx = 2328, d2speech = 1565, d2xtalk = 476, d2music = 33, d2xmusic = 10 }
+sounds_txt = { rows = 3587, stream_1 = 1284, reverb_1 = 3493, defer_inst_1 = 1603, stop_inst_1 = 1197, priority_255 = 1302, falloff_values = [0, 1, 2, 3, 4] }
+
+# --------------------------------------------------------------------------
+# Apple constraints
+# --------------------------------------------------------------------------
+
+[[constraint]]
+id = "local-network-privacy"
+source = "https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy"
+evidence = "verified"
+text = "iOS/iPadOS 14+, macOS 15+: outgoing TCP to local addresses and receiving UDP broadcast need user consent (NSLocalNetworkUsageDescription); accepting incoming TCP does not; applies to BSD sockets; iOS multicast needs entitlement (not macOS)."
+
+[[constraint]]
+id = "guideline-4.7"
+source = "https://developer.apple.com/app-store/review/guidelines/"
+evidence = "read"
+text = "4.7 now covers retro game console AND PC emulator apps offering downloadable games, sub-rules 4.7.1-4.7.5; we host no downloadable software."
+
+[[constraint]]
+id = "guideline-2.5.2"
+source = "https://developer.apple.com/app-store/review/guidelines/"
+evidence = "read"
+text = "Apps self-contained, no read/write outside the container, no downloading/executing code that changes features; BYO import copies into container or uses picker/security-scoped URL."
+
+[[constraint]]
+id = "guideline-5.2.1-2.3.7"
+source = "https://developer.apple.com/app-store/review/guidelines/"
+evidence = "read"
+text = "No protected third-party material or trademark-packed metadata; no Diablo name/art/sounds in listing or bundle."
+
+[[constraint]]
+id = "lgpl-ios"
+source = "https://trac.ffmpeg.org/ticket/1229"
+evidence = "secondhand"
+text = "Static-linking LGPL on iOS needs relinkable objects; embedded dynamic framework is the usual answer; VLC removed Jan 2011 (GPL) and returned 2013 after LGPL relicense."
+
+# --------------------------------------------------------------------------
+# Top-5 adopt
+# --------------------------------------------------------------------------
+
+[[recommendation]]
+rank = 1
+id = "bink-via-minimal-ffmpeg"
+title = "Bink via minimal LGPL FFmpeg embedded framework behind a 9-import binkw32 shim"
+detail = "binkvideo + binkaudio_rdft/dct + bink demuxer only, no GPL/nonfree, custom AVIO over MPQ/guest memory, YUV to Metal texture. Smacker stays failure stubs (no .smk files). Optional phase B: permissive clean-room C decoder (bonkdec MIT as cross-check)."
+depends_on = ["HBINK field reads and BinkOpen source (file vs memory) from reversing"]
+
+[[recommendation]]
+rank = 2
+id = "byo-import-flow"
+title = "DevilTouch-style first-run picker + ScummVM as App Store precedent"
+detail = "UIDocumentPicker/NSOpenPanel, validate by MPQ header + names, copy into container (or security-scoped bookmark), never bundle Blizzard files, keep file-sharing plist keys as secondary route, no 'Diablo' in listing."
+
+[[recommendation]]
+rank = 3
+id = "sdl3-audio-own-mixer"
+title = "One SDL3 audio stream + own DirectSound-semantics mixer"
+detail = "No SDL_mixer/OpenAL. Wine dsound/DSOAL as read-only semantics reference. E_NOINTERFACE for 3D/EAX. Sounds.txt facts drive priority/stream/falloff."
+
+[[recommendation]]
+rank = 4
+id = "input-three-tiers"
+title = "Host-side input translator: direct touch, controller cursor, then D2R-style targeting from guest memory"
+detail = "DevilTouch gestures (default), PD2/Xpadder cursor emulation, cone targeting via unit lists; DevilutionX inch-based overlay geometry optional and off by default."
+
+[[recommendation]]
+rank = 5
+id = "staged-distribution-and-metal-hygiene"
+title = "Staged distribution and macOS/Metal hygiene from working recomps"
+detail = "Notarised macOS first (Application Support + portable marker), @autoreleasepool around non-main-thread Metal frames (Zelda64Recomp #713), gamepad hot-plug tests, iOS via TestFlight/AltStore first, App Store after codec/IP posture is clean, NSLocalNetworkUsageDescription for LAN. Do not use DevilutionX/DevilTouch code (non-commercial)."

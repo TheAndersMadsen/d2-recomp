@@ -1,0 +1,945 @@
+# Original research summaries only; no third-party or Blizzard code.
+schema_version = 1
+agent = "prior-art/recomp-tooling"
+checked_date = "2026-10-07"
+report = "docs/research/prior-art/recomp-tooling.md"
+target = "Diablo II 1.14b PE32 MSVC -> portable C11 / arm64 macOS+iOS"
+unseeded_functions = 10445
+local_documented_seeded_functions = 13226
+local_documented_thunks = 127
+third_party_built_or_played = false
+performance_measured = false
+effort_is_estimate = true
+license_policy = "Permissive candidates require notices/dependency audit; GPL/AGPL study only; LGPL separate decision."
+
+[[project]]
+id = "ia32rtools"
+name = "notaz ia32rtools / StarCraft Pandora"
+url = "https://github.com/notaz/ia32rtools"
+license = "BSD-3-Clause"
+license_url = "https://github.com/notaz/ia32rtools/blob/master/COPYING"
+maturity = "Historical released game port; reusable translator source"
+reuse = "permissive-candidate"
+evidence = "source inspected; StarCraft execution author-reported"
+revision = "75b4a70dafd7faf3c27b963fa8e67462538f91d4"
+mid_function = "IDA labels within curated bodies; no universal interior-entry guarantee."
+indirect = "Typed call/prototype recovery and code-pointer discovery plugin."
+x87 = "Local float/double stack, not exact extFloat80."
+seh = "Removes recognized SEH setup; restricted finally rewrites."
+teb_fs = "SEH FS patterns reduced; Windows APIs via ARM winelib."
+threading = "Wine provides OS surface in historical port; not a portable C11 thread library."
+performance = "Local register/float emission and bridge generation."
+limitations = "SEH elimination and reduced precision are inappropriate fidelity defaults."
+sources = ["https://github.com/notaz/ia32rtools/blob/master/tools/translate.c", "https://github.com/notaz/ia32rtools/blob/master/ida/findptr/findptr.cpp", "https://pyra-handheld.com/boards/threads/starcraft.73844/"]
+
+[[project]]
+id = "srw"
+name = "M-HT SR / SRW"
+url = "https://github.com/M-HT/SR"
+license = "MIT author code; optional GPL/LGPL alternatives; dependencies separate"
+license_url = "https://github.com/M-HT/SR/blob/master/README.md"
+maturity = "Long-lived released DOS and Windows game ports"
+reuse = "permissive-candidate"
+evidence = "source inspected; release inventory checked"
+revision = "ac690ddf3010bc3d2c875cb1b5e8da4f53a8d5b3"
+mid_function = "Displaced labels/code ranges curated separately from noreturn annotations."
+indirect = "Executable facts/fixups and external-procedure metadata; llasm/LLVM output."
+x87 = "Portable Septerra helper double-backed."
+seh = "Chain layout support does not establish general unwind."
+teb_fs = "Non-Windows Septerra helper only FS:[0], process global."
+threading = "Game-specific adapters, no general per-thread TEB guarantee established."
+performance = "llasm lowers to LLVM; instruction flag metadata."
+limitations = "Not direct C11; title-specific runtime assumptions."
+sources = ["https://github.com/M-HT/SR/blob/master/SRW/SR_source_code_information.c", "https://github.com/M-HT/SR/blob/master/SRW/README.md", "https://github.com/M-HT/SR/blob/master/games/Septerra%20Core/SR-Septerra/X86_FS_mem.c"]
+
+[[project]]
+id = "recomp_kit"
+name = "recomp-kit"
+url = "https://github.com/veritr1x/recomp-kit"
+license = "MIT native tools/runtime; dependencies separate"
+license_url = "https://github.com/veritr1x/recomp-kit/blob/main/LICENSE"
+maturity = "New 2026 kit with concrete runtime/translator tests"
+reuse = "permissive-candidate"
+evidence = "source inspected; not built by this task"
+revision = "eb32cc42623e0e9e868b9d27423a57d5a5cba56b"
+mid_function = "Whole/alternate/block/continuation tables; in-body instruction switch; resumable CALL returns."
+indirect = "Sorted module registry and generic dispatch; runtime interpreter may handle misses."
+x87 = "Explicit double-backed stack/tags; not full 80-bit arithmetic."
+seh = "Arena chain/context records and live checkpoints; Delphi scope."
+teb_fs = "Per-context fs_base, arena TEB/stack validation."
+threading = "Cooperative guest scheduler with separate CPU/stack/TEB."
+performance = "Hot helper inlining and generated C; no D2 benchmark."
+limitations = "C++ runtime; MSVC handler3/4/C++ EH completeness not established; unknown-call zero-return policy rejected."
+sources = ["https://github.com/veritr1x/recomp-kit/blob/main/tools/recomp/translate.py", "https://github.com/veritr1x/recomp-kit/blob/main/runtime/cpu.cpp", "https://github.com/veritr1x/recomp-kit/blob/main/runtime/seh.cpp", "https://github.com/veritr1x/recomp-kit/blob/main/runtime/x86.h", "https://github.com/veritr1x/recomp-kit/blob/main/runtime/kernel32.cpp"]
+
+[[project]]
+id = "populous"
+name = "populous-recomp"
+url = "https://github.com/veritr1x/populous-recomp"
+license = "MIT native implementation; original materials excluded"
+license_url = "https://github.com/veritr1x/populous-recomp/blob/main/LICENSE"
+maturity = "Author-reported native macOS/iPad port with gameplay scripts"
+reuse = "permissive-candidate"
+evidence = "project README/license inspected"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Uses recomp-kit recovery/continuations."
+indirect = "Uses recomp-kit dispatch."
+x87 = "Uses double-backed kit helpers."
+seh = "Uses kit; no blanket MSVC EH guarantee."
+teb_fs = "Kit arena TEB."
+threading = "Kit scheduling; behavior depends on title."
+performance = "Native C consumer, no transferable measured speedup."
+limitations = "Consumer of recomp-kit; no independent gameplay verification."
+sources = ["https://github.com/veritr1x/populous-recomp/blob/main/README.md"]
+
+[[project]]
+id = "nfsmw"
+name = "nfsmw-recomp"
+url = "https://github.com/veritr1x/nfsmw-recomp"
+license = "MIT native implementation; original materials excluded"
+license_url = "https://github.com/veritr1x/nfsmw-recomp/blob/main/LICENSE"
+maturity = "Author-reported menus and intermittent race completion"
+reuse = "permissive-candidate"
+evidence = "project README/license inspected"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Uses recomp-kit recovery/continuations."
+indirect = "Uses recomp-kit dispatch."
+x87 = "Uses double-backed kit helpers."
+seh = "Uses kit; no blanket MSVC EH guarantee."
+teb_fs = "Kit arena TEB."
+threading = "Kit scheduling; behavior depends on title."
+performance = "Native C consumer, no transferable measured speedup."
+limitations = "Known loading hang; prior pins for some platforms; heap-code interpreter used."
+sources = ["https://github.com/veritr1x/nfsmw-recomp/blob/main/README.md"]
+
+[[project]]
+id = "xboxrecomp"
+name = "Original Xbox x86-to-C toolkit"
+url = "https://github.com/sp00nznet/xboxrecomp"
+license = "MIT core; third-party notices separate"
+license_url = "https://github.com/sp00nznet/xboxrecomp/blob/main/LICENSE"
+maturity = "New 2026 toolkit with instruction conformance and recovery tests"
+reuse = "permissive-candidate"
+evidence = "source inspected; gameplay not independently verified"
+revision = "b3700e1d60bcd9c3dfaad734f45149b6f0bc5cb4"
+mid_function = "Evidence-qualified coalescence; block dispatch inventory is experimental."
+indirect = "Cumulative site/target feedback; filtered seeds; sorted address map."
+x87 = "Instruction handling/tests; exact extFloat80 not established."
+seh = "Explicitly unimplemented guest dispatch; frame setup retained."
+teb_fs = "Xbox TIB model, not full PE32 Windows TEB."
+threading = "Kernel replacements; register globals/bridges need audit."
+performance = "Block inventory estimates table size, not deployed block backend."
+limitations = "XBE not PE; reject skip-vtable/zero-return workarounds."
+sources = ["https://github.com/sp00nznet/xboxrecomp/blob/main/docs/technical/function-coalescence.md", "https://github.com/sp00nznet/xboxrecomp/blob/main/tools/recomp/icall_feedback.py", "https://github.com/sp00nznet/xboxrecomp/blob/main/docs/technical/seh-handling.md", "https://github.com/sp00nznet/xboxrecomp/blob/main/tools/recomp/block_dispatch.py"]
+
+[[project]]
+id = "xenonrecomp"
+name = "XenonRecomp / XenonAnalyse"
+url = "https://github.com/hedge-dev/XenonRecomp"
+license = "MIT"
+license_url = "https://github.com/hedge-dev/XenonRecomp/blob/main/LICENSE.md"
+maturity = "Tool used by released UnleashedRecomp"
+reuse = "permissive-candidate"
+evidence = "source inspected"
+revision = "ddd128bcca99fe8bfbb99bea583c972351fa6ace"
+mid_function = "Manual bounds and PPC save/restore entries; no general arbitrary-entry support."
+indirect = "Pattern-derived TOML switch metadata and indirect function lookup."
+x87 = "PPC input; no x87."
+seh = "Exceptions explicitly unsupported; native setjmp/longjmp redirection."
+teb_fs = "PPC context, no x86 FS."
+threading = "Per-thread guest context supplied by consumer."
+performance = "ABI-qualified local registers, skipped save/restore calls."
+limitations = "PPC .pdata/ABI assumptions do not transfer to PE32."
+sources = ["https://github.com/hedge-dev/XenonRecomp/blob/main/README.md", "https://github.com/hedge-dev/XenonRecomp/blob/main/XenonAnalyse/function.cpp"]
+
+[[project]]
+id = "unleashed"
+name = "UnleashedRecomp"
+url = "https://github.com/hedge-dev/UnleashedRecomp"
+license = "GPL-3.0"
+license_url = "https://github.com/hedge-dev/UnleashedRecomp/blob/main/COPYING"
+maturity = "Released native PPC game port"
+reuse = "study-only"
+evidence = "README/license and tool relationship checked"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Uses XenonRecomp curated recovery."
+indirect = "Curated switch tables and native runtime lookup."
+x87 = "Not applicable: PPC."
+seh = "No evidence of x86 Windows exception implementation."
+teb_fs = "Platform-specific kernel context."
+threading = "Native kernel/thread adapters."
+performance = "Real consumer of local-register optimization; not a D2 speed prediction."
+limitations = "GPL port, MIT recompiler separate."
+sources = ["https://github.com/hedge-dev/UnleashedRecomp/blob/main/UnleashedRecompLib/config/SWA_switch_tables.toml", "https://github.com/hedge-dev/UnleashedRecomp/blob/main/README.md"]
+
+[[project]]
+id = "n64recomp"
+name = "N64Recomp"
+url = "https://github.com/N64Recomp/N64Recomp"
+license = "MIT"
+license_url = "https://github.com/N64Recomp/N64Recomp/blob/main/LICENSE"
+maturity = "Mature static MIPS-to-C tool"
+reuse = "permissive-candidate"
+evidence = "source inspected"
+revision = "ffb39cdad1da5de07eaaa48bd1db4a89a7986771"
+mid_function = "Local labels; known external tail calls; unknown direct external branches fail."
+indirect = "Recovered switch labels; register-call lookup; unclassified JR treated as tail call."
+x87 = "Not applicable: MIPS."
+seh = "No Win32 SEH."
+teb_fs = "No x86 FS."
+threading = "Consumer runtime supplies OS emulation."
+performance = "Direct instruction-to-C; clean known-target fast path."
+limitations = "No generic arbitrary x86 interior-entry solution."
+sources = ["https://github.com/N64Recomp/N64Recomp/blob/main/src/recompilation.cpp", "https://github.com/N64Recomp/N64Recomp/blob/main/src/analysis.cpp"]
+
+[[project]]
+id = "revng"
+name = "rev.ng"
+url = "https://github.com/revng/revng"
+license = "GPL-2.0 core; component licensing varies"
+license_url = "https://github.com/revng/revng/blob/develop/LICENSE"
+maturity = "Active LLVM/QEMU analysis framework"
+reuse = "study-only"
+evidence = "documentation, papers and license inspected"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Block-first root realm plus isolated functions and escape/unwind."
+indirect = "Data harvesting, SET/OSRA range analysis, root PC dispatcher."
+x87 = "QEMU helper lineage; file-specific semantics/license."
+seh = "Translator escape is not Windows guest SEH."
+teb_fs = "PE support does not imply complete Windows runtime."
+threading = "Not established as a Win32 game-thread runtime."
+performance = "Isolate functions for optimization; cold escape preserves transfers."
+limitations = "x86/PE supported to varying QA; not turnkey PE32 C11."
+sources = ["https://rev.ng/blog/open-sourcing-renvg-decompiler-ui-closed-beta", "https://rev.ng/blog/fuzzing-binaries", "https://github.com/revng/revng/blob/develop/docs/Overview.rst"]
+
+[[project]]
+id = "remill"
+name = "Remill"
+url = "https://github.com/lifting-bits/remill"
+license = "Apache-2.0"
+license_url = "https://github.com/lifting-bits/remill/blob/master/LICENSE"
+maturity = "Maintained instruction-semantic LLVM library"
+reuse = "permissive-candidate"
+evidence = "source inspected"
+revision = "56918a8c2554088e93389e97d292f4035286506c"
+mid_function = "Instruction lifting; CFG/entries supplied externally."
+indirect = "Intrinsics require external CFG/runtime."
+x87 = "Source explicitly uses double on non-x86; not exact ARM80."
+seh = "Not a Windows EH runtime."
+teb_fs = "State representation can encode segments; lifecycle external."
+threading = "State per invocation; host lifecycle external."
+performance = "LLVM lowering; selective semantics reuse rather than pipeline swap."
+limitations = "Instruction coverage is not cross-ISA precision proof."
+sources = ["https://github.com/lifting-bits/remill/blob/master/lib/Arch/X86/Semantics/X87.cpp", "https://github.com/lifting-bits/remill/blob/master/include/remill/Arch/Runtime/Definitions.h"]
+
+[[project]]
+id = "mcsema"
+name = "McSema"
+url = "https://github.com/lifting-bits/mcsema"
+license = "AGPL-3.0"
+license_url = "https://github.com/lifting-bits/mcsema/blob/master/LICENSE"
+maturity = "Archived 2022"
+reuse = "study-only"
+evidence = "repository metadata/limitations checked"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "IDA-derived CFG, boundaries and adapters."
+indirect = "Recovered CFG plus Remill control intrinsics."
+x87 = "Remill instruction support; inherits precision limitations."
+seh = "Explicitly pretends exceptions do not exist."
+teb_fs = "No sufficient Windows TEB runtime established."
+threading = "Not supplied or not established by inspected sources."
+performance = "LLVM whole-program lift; not portable C output."
+limitations = "Archived, IDA dependency, no SEH solution."
+sources = ["https://github.com/lifting-bits/mcsema/blob/master/docs/Limitations.md"]
+
+[[project]]
+id = "anvill"
+name = "Anvill"
+url = "https://github.com/lifting-bits/anvill"
+license = "AGPL-3.0"
+license_url = "https://github.com/lifting-bits/anvill/blob/master/LICENSE"
+maturity = "Research lifting/pass components; last push 2024 in checked catalog"
+reuse = "study-only"
+evidence = "source inspected"
+revision = "9948d26cd993952d6010a59f27a198cbe3c79c1d"
+mid_function = "Function lifting requires specifications."
+indirect = "Z3-proved signed/unsigned conservative index bounds and switch lowering."
+x87 = "Remill based; no independent exact x87 backend established."
+seh = "Not supplied or not established by inspected sources."
+teb_fs = "Not supplied or not established by inspected sources."
+threading = "Not supplied or not established by inspected sources."
+performance = "High-quality LLVM bitcode goal."
+limitations = "Not Apache-licensed despite Remill dependency."
+sources = ["https://github.com/lifting-bits/anvill/blob/master/lib/Passes/JumpTableAnalysis.cpp", "https://github.com/lifting-bits/anvill/blob/master/lib/Passes/TransformRemillJumpIntrinsics.cpp"]
+
+[[project]]
+id = "rellic"
+name = "Rellic"
+url = "https://github.com/lifting-bits/rellic"
+license = "Apache-2.0"
+license_url = "https://github.com/lifting-bits/rellic/blob/master/LICENSE"
+maturity = "Maintained research LLVM-to-C tool"
+reuse = "permissive-candidate"
+evidence = "README/license inspected"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Consumes already lifted IR."
+indirect = "Reconstructs structured C from IR, not binary target discovery."
+x87 = "Not supplied or not established by inspected sources."
+seh = "Not supplied or not established by inspected sources."
+teb_fs = "Not supplied or not established by inspected sources."
+threading = "Not supplied or not established by inspected sources."
+performance = "AST restructuring/readability."
+limitations = "No PE loader, x87 CPU or Windows runtime."
+sources = ["https://github.com/lifting-bits/rellic/blob/master/README.md"]
+
+[[project]]
+id = "retdec"
+name = "RetDec"
+url = "https://github.com/avast/retdec"
+license = "MIT"
+license_url = "https://github.com/avast/retdec/blob/master/LICENSE"
+maturity = "Established decompiler; not archived at check"
+reuse = "permissive-candidate"
+evidence = "README/license/catalog checked"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Analysis CFG/decompilation output."
+indirect = "Switch/type/ABI analysis as second reading aid."
+x87 = "Not supplied or not established by inspected sources."
+seh = "Not supplied or not established by inspected sources."
+teb_fs = "Not supplied or not established by inspected sources."
+threading = "Not supplied or not established by inspected sources."
+performance = "No faithful lifted-game execution benchmark established."
+limitations = "Human-readable C is not guaranteed executable guest semantics."
+sources = ["https://github.com/avast/retdec/blob/master/README.md"]
+
+[[project]]
+id = "ghidra"
+name = "Ghidra"
+url = "https://github.com/NationalSecurityAgency/ghidra"
+license = "Apache-2.0"
+license_url = "https://github.com/NationalSecurityAgency/ghidra/blob/master/LICENSE"
+maturity = "Mature; existing project front end"
+reuse = "permissive-candidate"
+evidence = "existing project pipeline/documentation read"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Export instruction/block evidence and alternate ownership explicitly."
+indirect = "Switch analysis/references, supplemented by curated targets."
+x87 = "Raw semantics require state/fidelity supplementation already demonstrated locally."
+seh = "Analysis of static helpers; no native exception runtime supplied."
+teb_fs = "FS_OFFSET lowered to guest TEB in project."
+threading = "Existing project CPU and winshim lifecycle."
+performance = "Raw P-code emission; optimization belongs to project."
+limitations = "Decompiler C differs from faithful lifting."
+sources = ["https://github.com/NationalSecurityAgency/ghidra", "https://ghidra.re/ghidra_docs/languages/html/pcoderef.html"]
+
+[[project]]
+id = "pcode2c"
+name = "pcode2c"
+url = "https://github.com/philzook58/pcode2c"
+license = "Unestablished"
+license_url = "https://github.com/philzook58/pcode2c/blob/main/pyproject.toml"
+maturity = "Explicit WIP verification prototype"
+reuse = "no-source-reuse-established"
+evidence = "README/pyproject/root inspected"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Low-P-code specialized C interpreter."
+indirect = "Not supplied or not established by inspected sources."
+x87 = "Not supplied or not established by inspected sources."
+seh = "Not supplied or not established by inspected sources."
+teb_fs = "Not supplied or not established by inspected sources."
+threading = "Not supplied or not established by inspected sources."
+performance = "Use for bounded translation-validation ideas."
+limitations = "No explicit license established; no production game/SEH/x87 proof."
+sources = ["https://github.com/philzook58/pcode2c/blob/main/README.md", "https://www.philipzucker.com/pcode2c/"]
+
+[[project]]
+id = "ghidrecomp"
+name = "ghidrecomp"
+url = "https://github.com/clearbluejar/ghidrecomp"
+license = "GPL-3.0"
+license_url = "https://github.com/clearbluejar/ghidrecomp/blob/main/LICENSE"
+maturity = "Working bulk-decompiler CLI"
+reuse = "study-only"
+evidence = "README/license inspected"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Exports Ghidra decompiler functions."
+indirect = "Callgraph/export analysis aid."
+x87 = "Not supplied or not established by inspected sources."
+seh = "Not supplied or not established by inspected sources."
+teb_fs = "Not supplied or not established by inspected sources."
+threading = "Not supplied or not established by inspected sources."
+performance = "Not supplied or not established by inspected sources."
+limitations = "Does not supply executable CPU/memory/SEH runtime."
+sources = ["https://github.com/clearbluejar/ghidrecomp/blob/main/README.md"]
+
+[[project]]
+id = "reccmp"
+name = "reccmp"
+url = "https://github.com/isledecomp/reccmp"
+license = "AGPL-3.0"
+license_url = "https://github.com/isledecomp/reccmp/blob/master/COPYING"
+maturity = "Active x86 MSVC matching-decomp tools"
+reuse = "study-only"
+evidence = "project/API license and support statement checked"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Matching/comparison assists manual ownership/layout."
+indirect = "Vtable and function comparison evidence."
+x87 = "Not supplied or not established by inspected sources."
+seh = "Not supplied or not established by inspected sources."
+teb_fs = "Not supplied or not established by inspected sources."
+threading = "Not supplied or not established by inspected sources."
+performance = "Not supplied or not established by inspected sources."
+limitations = "Not automated binary-to-port translation."
+sources = ["https://github.com/isledecomp/reccmp"]
+
+[[project]]
+id = "cpp2c"
+name = "cpp2c"
+url = "https://github.com/realead/cpp2c"
+license = "Unlicense"
+license_url = "https://github.com/realead/cpp2c/blob/master/LICENSE"
+maturity = "C++-interface-to-C wrapper proof of concept"
+reuse = "permissive-candidate"
+evidence = "README/license inspected"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Not supplied or not established by inspected sources."
+indirect = "Not supplied or not established by inspected sources."
+x87 = "Not supplied or not established by inspected sources."
+seh = "Not supplied or not established by inspected sources."
+teb_fs = "Not supplied or not established by inspected sources."
+threading = "Not supplied or not established by inspected sources."
+performance = "Not supplied or not established by inspected sources."
+limitations = "Name collision: no binary lifting or relevant runtime solution."
+sources = ["https://github.com/realead/cpp2c/blob/master/README.md"]
+
+[[project]]
+id = "ida_batch"
+name = "IDA2C / ida-batch-decompile"
+url = "https://pypi.org/project/ida-batch-decompile/0.1.0/"
+license = "MIT wrapper; proprietary IDA/Hex-Rays required"
+license_url = "https://pypi.org/project/ida-batch-decompile/0.1.0/"
+maturity = "2026 batch export package"
+reuse = "permissive-candidate"
+evidence = "publisher description/license field checked"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Hex-Rays decompile_many function export."
+indirect = "Not supplied or not established by inspected sources."
+x87 = "Not supplied or not established by inspected sources."
+seh = "Not supplied or not established by inspected sources."
+teb_fs = "Not supplied or not established by inspected sources."
+threading = "Not supplied or not established by inspected sources."
+performance = "Not supplied or not established by inspected sources."
+limitations = "No executable-state fidelity; dependency license distinct."
+sources = ["https://pypi.org/project/ida-batch-decompile/0.1.0/"]
+
+[[project]]
+id = "openrct2"
+name = "OpenRCT2"
+url = "https://github.com/OpenRCT2/OpenRCT2"
+license = "GPL-3.0"
+license_url = "https://github.com/OpenRCT2/OpenRCT2/blob/develop/licence.txt"
+maturity = "Released manual reverse-engineered reimplementation"
+reuse = "study-only"
+evidence = "README/license/official forum checked"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Manual replacement of original routines, not automatic CFG lift."
+indirect = "Reconstructed source-level dispatch."
+x87 = "Not supplied or not established by inspected sources."
+seh = "Not supplied or not established by inspected sources."
+teb_fs = "Not supplied or not established by inspected sources."
+threading = "Not supplied or not established by inspected sources."
+performance = "Not supplied or not established by inspected sources."
+limitations = "Historical contrast and behavioral-comparison workflow only."
+sources = ["https://github.com/OpenRCT2/OpenRCT2/blob/develop/readme.md", "https://forums.openrct2.org/topic/2524-rct2-and-assembly/"]
+
+[[project]]
+id = "openbw"
+name = "OpenBW"
+url = "https://github.com/OpenBW/openbw"
+license = "Unestablished in inspected root/headers"
+license_url = "https://github.com/OpenBW/openbw"
+maturity = "Existing StarCraft engine reimplementation"
+reuse = "no-source-reuse-established"
+evidence = "repository/readme/headers inspected"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Not supplied or not established by inspected sources."
+indirect = "Not supplied or not established by inspected sources."
+x87 = "Not supplied or not established by inspected sources."
+seh = "Not supplied or not established by inspected sources."
+teb_fs = "Not supplied or not established by inspected sources."
+threading = "Not supplied or not established by inspected sources."
+performance = "Not supplied or not established by inspected sources."
+limitations = "Distinct from notaz static recomp; no MIT assumption without notice."
+sources = ["https://github.com/OpenBW/openbw/blob/master/README.md"]
+
+[[project]]
+id = "softfloat"
+name = "Berkeley SoftFloat 3e"
+url = "https://www.jhauser.us/arithmetic/SoftFloat.html"
+license = "BSD-3-Clause"
+license_url = "https://github.com/ucb-bar/berkeley-softfloat-3/blob/master/COPYING.txt"
+maturity = "Stable C arithmetic library"
+reuse = "permissive-library-candidate"
+evidence = "official API/license/source inspected"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Not supplied or not established by inspected sources."
+indirect = "Not supplied or not established by inspected sources."
+x87 = "extFloat80 arithmetic/conversions; PC 00/10/11 -> precision 32/64/80; RC and sticky flags."
+seh = "Not supplied or not established by inspected sources."
+teb_fs = "Not supplied or not established by inspected sources."
+threading = "THREAD_LOCAL globals configurable; save/restore for same-thread CPU switches or explicit-state adaptation."
+performance = "Exact baseline; no measured D2 speedup."
+limitations = "No transcendental x87 opcodes, tags/TOP, denormal operand flag or SEH by itself."
+sources = ["https://www.jhauser.us/arithmetic/SoftFloat-3/doc/SoftFloat.html", "https://github.com/ucb-bar/berkeley-softfloat-3/blob/master/source/softfloat_state.c"]
+
+[[project]]
+id = "fex"
+name = "FEX-Emu"
+url = "https://github.com/FEX-Emu/FEX"
+license = "MIT core; BSD-3-Clause SoftFloat subtree; dependencies separate"
+license_url = "https://github.com/FEX-Emu/FEX/blob/main/LICENSE"
+maturity = "Active ARM64 x86/x86-64 translator"
+reuse = "permissive-candidate"
+evidence = "source/config inspected"
+revision = "d58a4e0da26bde9b7bc3f2cb41ec588f4a6d6cb0"
+mid_function = "DBT blocks avoid assuming only function entries."
+indirect = "Runtime translated-block dispatch; retain static equivalent in D2."
+x87 = "SoftFloat 3e explicit state pointer; separate accurate/reduced paths; higher-precision transcendental helpers."
+seh = "Wine PE integration separates guest exception handling from emulator."
+teb_fs = "Segment state translated; Windows TEB supplied by compatibility layer."
+threading = "Per-thread CPU/FP state; ARM memory-order emulation."
+performance = "x87 stack pass, register caching, reduced mode explicit tradeoff."
+limitations = "DBT/Linux/PE infrastructure not iOS static runtime; audit each dependency."
+sources = ["https://github.com/FEX-Emu/FEX/blob/main/FEXCore/Source/Common/SoftFloat.h", "https://github.com/FEX-Emu/FEX/blob/main/External/SoftFloat-3e/include/SoftFloat-3e/softfloat.h", "https://github.com/FEX-Emu/FEX/blob/main/FEXCore/Source/Interface/IR/Passes/x87StackOptimizationPass.cpp"]
+
+[[project]]
+id = "box86"
+name = "box86"
+url = "https://github.com/ptitSeb/box86"
+license = "MIT"
+license_url = "https://github.com/ptitSeb/box86/blob/master/LICENSE"
+maturity = "Mature x86 Linux translator primarily for ARM32"
+reuse = "permissive-candidate"
+evidence = "catalog/license checked"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Basic-block translation rather than function-only execution."
+indirect = "Runtime block lookup."
+x87 = "Software/FPU emulation; exact 80-bit arm64 guarantee not established."
+seh = "Wine remains Windows exception layer."
+teb_fs = "Guest segments with Wine-provided TEB."
+threading = "Native library/thread wrapping."
+performance = "Native-library fast seams and lazy flags."
+limitations = "ARM32 core; examine box64/WoW64 for ARM64."
+sources = ["https://github.com/ptitSeb/box86"]
+
+[[project]]
+id = "box64"
+name = "box64 / 32-bit-WoW64 paths"
+url = "https://github.com/ptitSeb/box64"
+license = "MIT"
+license_url = "https://github.com/ptitSeb/box64/blob/main/LICENSE"
+maturity = "Mature DBT; newer 32-bit/PE paths"
+reuse = "permissive-candidate"
+evidence = "source/config inspected"
+revision = "2f47bdff3ae9b3b7fb462fea0579cd3e87551e75"
+mid_function = "Secondary translated-block entries."
+indirect = "Sparse multilevel jump table and fallback dispatch."
+x87 = "FPU caches/conversion and configurable rounding/precision tradeoffs."
+seh = "Wine context bridge; ARM64EC code not proof of x86-32 completeness."
+teb_fs = "Guest segment state; Wine TEB."
+threading = "Native thread/wrapper support and configurable strong memory model."
+performance = "CALL/RET optimizations, COSIM, register/FPU cache."
+limitations = "JIT/ELF/PE backend not portable C11; exact extFloat80 not assumed."
+sources = ["https://github.com/ptitSeb/box64/blob/main/docs/COMPILE.md", "https://github.com/ptitSeb/box64/blob/main/docs/USAGE.md", "https://github.com/ptitSeb/box64/blob/main/src/emu/x87emu_private.c", "https://github.com/ptitSeb/box64/blob/main/wine/box64ec/box64ec_exception.c"]
+
+[[project]]
+id = "qemu"
+name = "QEMU TCG x87"
+url = "https://github.com/qemu/qemu"
+license = "Mixed GPL/LGPL/BSD/SoftFloat; fpu_helper.c LGPL-2.1+"
+license_url = "https://github.com/qemu/qemu/blob/master/LICENSE"
+maturity = "Mature emulator"
+reuse = "study-only"
+evidence = "file-level source notices inspected"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "PC-based translation blocks."
+indirect = "Runtime TB lookup/chaining."
+x87 = "floatx80 + per-CPU float_status/CW/SW/tags; instruction-specific precision."
+seh = "CPU faults, not Win32 SEH by itself."
+teb_fs = "Segment emulation; Windows OS state external."
+threading = "CPU/process execution mode dependent."
+performance = "TCG and specialized helpers; ISA behavioral reference."
+limitations = "fpu/softfloat.c mixed licenses, not a blanket BSD source."
+sources = ["https://github.com/qemu/qemu/blob/master/target/i386/tcg/fpu_helper.c", "https://github.com/qemu/qemu/blob/master/fpu/softfloat.c"]
+
+[[project]]
+id = "rosetta2"
+name = "Rosetta 2"
+url = "https://support.apple.com/guide/security/rosetta-2-on-a-mac-with-apple-silicon-secebb113be1/web"
+license = "Proprietary"
+license_url = "https://support.apple.com/guide/security/secebb113be1/web"
+maturity = "Mature Apple x86_64 translator"
+reuse = "proprietary-reference"
+evidence = "Apple documentation checked"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Closed translation implementation."
+indirect = "Closed implementation."
+x87 = "No complete public precision contract or reusable library established."
+seh = "Not a Windows runtime; Wine provides that layer."
+teb_fs = "Not a Win32 TEB implementation."
+threading = "Not supplied or not established by inspected sources."
+performance = "Host comparison only."
+limitations = "macOS translation product, not native iOS C11."
+sources = ["https://developer.apple.com/documentation/apple-silicon/about-the-rosetta-translation-environment"]
+
+[[project]]
+id = "rosettax87"
+name = "rosettax87_jit"
+url = "https://github.com/Lifeisawful/rosettax87_jit"
+license = "MIT"
+license_url = "https://github.com/Lifeisawful/rosettax87_jit/blob/main/LICENSE"
+maturity = "Experimental Rosetta extension/tests"
+reuse = "permissive-candidate"
+evidence = "README/license inspected"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Not supplied or not established by inspected sources."
+indirect = "Not supplied or not established by inspected sources."
+x87 = "Alternative AArch64 handlers/JIT and x87 benchmark fixtures."
+seh = "Not supplied or not established by inspected sources."
+teb_fs = "Not supplied or not established by inspected sources."
+threading = "Not supplied or not established by inspected sources."
+performance = "Study lowering/tests, not private hooks."
+limitations = "Runtime JIT/private integration unsuitable for task; Wine environment integration deprecated."
+sources = ["https://github.com/Lifeisawful/rosettax87_jit/blob/main/README.md"]
+
+[[project]]
+id = "wine"
+name = "Wine i386 SEH / TEB"
+url = "https://github.com/wine-mirror/wine"
+license = "LGPL-2.1-or-later"
+license_url = "https://github.com/wine-mirror/wine/blob/master/LICENSE"
+maturity = "Mature Windows compatibility runtime"
+reuse = "lgpl-study-reference"
+evidence = "i386 dispatcher/CRT/TEB source inspected"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Handlers/funclets resume arbitrary guest/native x86 locations; needs static entry adaptation."
+indirect = "Handler pointers and filter/finally calls."
+x87 = "CONTEXT/exception boundary, not standalone ext80 library."
+seh = "Registration search; separate global/local unwind; handler3/4 and C++ maps."
+teb_fs = "NT_TIB/TEB per thread with exception chain, self, stack, TLS, LastError."
+threading = "Thread startup/teardown and Windows synchronization semantics."
+performance = "Reference protocol; do not emulate full Wine."
+limitations = "Handler4 cookie validation FIXME; host assembly and addresses require rewrite."
+sources = ["https://github.com/wine-mirror/wine/blob/master/dlls/msvcrt/except_i386.c", "https://github.com/wine-mirror/wine/blob/master/dlls/ntdll/signal_i386.c", "https://github.com/wine-mirror/wine/blob/master/dlls/ntdll/unix/signal_i386.c", "https://github.com/wine-mirror/wine/blob/master/include/winternl.h"]
+
+[[project]]
+id = "hangover"
+name = "Hangover"
+url = "https://github.com/AndreRH/hangover"
+license = "LGPL-2.1; emulator dependencies separately licensed"
+license_url = "https://github.com/AndreRH/hangover"
+maturity = "Active ARM64 Wine project"
+reuse = "lgpl-study-reference"
+evidence = "README/current integrations/catalog checked"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Emulator blocks, not static functions."
+indirect = "Emulator DLL boundary and guest/native API transfers."
+x87 = "Selected emulator backend, currently FEX/box64 paths."
+seh = "Wine handles guest exception protocol; emulator translates state."
+teb_fs = "WoW64 guest/native per-thread contexts."
+threading = "Wine thread lifecycle and native syscalls."
+performance = "Only application code emulated; native API boundary."
+limitations = "QEMU integration removed in current main; no iOS AOT library."
+sources = ["https://github.com/AndreRH/hangover/blob/master/README.md"]
+
+[[project]]
+id = "unicorn"
+name = "Unicorn"
+url = "https://github.com/unicorn-engine/unicorn"
+license = "GPL-2.0"
+license_url = "https://github.com/unicorn-engine/unicorn/blob/master/COPYING"
+maturity = "Mature offline CPU emulation oracle"
+reuse = "offline-tool-only"
+evidence = "API/samples/license inspected"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Execute original instructions at arbitrary legal addresses for chain comparison."
+indirect = "Code/block hooks collect site/target evidence."
+x87 = "QEMU-family oracle; complement with hardware snippets."
+seh = "CPU exception detection, no Win32 OS/SEH without harness."
+teb_fs = "Harness installs segmentation/TEB."
+threading = "Harness manages contexts; save/restore excludes memory rollback."
+performance = "Use snapshots/dirty writes and bounded traces for tests."
+limitations = "No proof of unexecuted targets; isolate GPL tool from shipped runtime."
+sources = ["https://github.com/unicorn-engine/unicorn/blob/master/include/unicorn/unicorn.h", "https://github.com/unicorn-engine/unicorn/blob/master/samples/sample_x86.c"]
+
+[[project]]
+id = "cases2016"
+name = "Jump-target identification (CASES 2016)"
+url = "https://rev.ng/downloads/cases-2016-paper.pdf"
+license = "Paper/artifact licenses distinct; no permissive code reuse established"
+license_url = "https://rev.ng/downloads/cases-2016-paper.pdf"
+maturity = "Published paper; GPL rev.ng lineage"
+reuse = "study-only"
+evidence = "primary paper/author abstract checked"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Not supplied or not established by inspected sources."
+indirect = "SET/OSRA + global harvesting enumerate bounded affine tables."
+x87 = "Not supplied or not established by inspected sources."
+seh = "Not supplied or not established by inspected sources."
+teb_fs = "Not supplied or not established by inspected sources."
+threading = "Not supplied or not established by inspected sources."
+performance = "SET/OSRA + global harvesting enumerate bounded affine tables."
+limitations = "Not verified PE32 MSVC x87/SEH game runtime; estimates do not transfer to D2."
+sources = ["https://rev.ng/downloads/cases-2016-paper.pdf"]
+
+[[project]]
+id = "cc2017"
+name = "CFG/function boundary recovery (CC 2017)"
+url = "https://rev.ng/downloads/cc-2017-paper.pdf"
+license = "Paper/artifact licenses distinct; no permissive code reuse established"
+license_url = "https://rev.ng/downloads/cc-2017-paper.pdf"
+maturity = "Published framework paper; GPL core"
+reuse = "study-only"
+evidence = "primary paper/author abstract checked"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Block/state-use analysis guides function ownership."
+indirect = "Not supplied or not established by inspected sources."
+x87 = "Not supplied or not established by inspected sources."
+seh = "Not supplied or not established by inspected sources."
+teb_fs = "Not supplied or not established by inspected sources."
+threading = "Not supplied or not established by inspected sources."
+performance = "Block/state-use analysis guides function ownership."
+limitations = "Not verified PE32 MSVC x87/SEH game runtime; estimates do not transfer to D2."
+sources = ["https://rev.ng/downloads/cc-2017-paper.pdf"]
+
+[[project]]
+id = "bar2019"
+name = "Performance, Correctness, Exceptions: Pick Three"
+url = "https://rev.ng/downloads/bar-2019-paper.pdf"
+license = "Paper/artifact licenses distinct; no permissive code reuse established"
+license_url = "https://rev.ng/downloads/bar-2019-paper.pdf"
+maturity = "Published prototype; GPL rev.ng lineage"
+reuse = "study-only"
+evidence = "primary paper/author abstract checked"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Isolated functions escape through portable host unwind to root dispatch."
+indirect = "Not supplied or not established by inspected sources."
+x87 = "Not supplied or not established by inspected sources."
+seh = "Not supplied or not established by inspected sources."
+teb_fs = "Not supplied or not established by inspected sources."
+threading = "Not supplied or not established by inspected sources."
+performance = "Isolated functions escape through portable host unwind to root dispatch."
+limitations = "Not verified PE32 MSVC x87/SEH game runtime; estimates do not transfer to D2."
+sources = ["https://rev.ng/downloads/bar-2019-paper.pdf"]
+
+[[project]]
+id = "llbt"
+name = "LLBT / retargetable ARM static translation"
+url = "https://scholar.nycu.edu.tw/en/publications/llbt-an-llvm-based-static-binary-translator/"
+license = "Paper/artifact licenses distinct; no permissive code reuse established"
+license_url = "https://scholar.nycu.edu.tw/en/publications/llbt-an-llvm-based-static-binary-translator/"
+maturity = "Published prototype; source license unestablished"
+reuse = "study-only"
+evidence = "primary paper/author abstract checked"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Not supplied or not established by inspected sources."
+indirect = "Compact address maps/code discovery; source ISA is ARM, not x86."
+x87 = "Not supplied or not established by inspected sources."
+seh = "Not supplied or not established by inspected sources."
+teb_fs = "Not supplied or not established by inspected sources."
+threading = "Not supplied or not established by inspected sources."
+performance = "Compact address maps/code discovery; source ISA is ARM, not x86."
+limitations = "Not verified PE32 MSVC x87/SEH game runtime; estimates do not transfer to D2."
+sources = ["https://scholar.nycu.edu.tw/en/publications/llbt-an-llvm-based-static-binary-translator/"]
+
+[[project]]
+id = "efact"
+name = "EFACT external-function completion"
+url = "https://arxiv.org/abs/2405.09132"
+license = "Paper/artifact licenses distinct; no permissive code reuse established"
+license_url = "https://arxiv.org/abs/2405.09132"
+maturity = "2024 research prototype; source license unestablished"
+reuse = "study-only"
+evidence = "primary paper/author abstract checked"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Not supplied or not established by inspected sources."
+indirect = "Not supplied or not established by inspected sources."
+x87 = "Not supplied or not established by inspected sources."
+seh = "Not supplied or not established by inspected sources."
+teb_fs = "Not supplied or not established by inspected sources."
+threading = "Not supplied or not established by inspected sources."
+performance = "Cross-ISA import signature/type completion."
+limitations = "Not verified PE32 MSVC x87/SEH game runtime; estimates do not transfer to D2."
+sources = ["https://arxiv.org/abs/2405.09132"]
+
+[[project]]
+id = "elevator"
+name = "Elevator"
+url = "https://arxiv.org/abs/2605.08419"
+license = "Paper/artifact licenses distinct; no permissive code reuse established"
+license_url = "https://arxiv.org/abs/2605.08419"
+maturity = "May 2026 preprint; source license unestablished"
+reuse = "study-only"
+evidence = "primary paper/author abstract checked"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "All feasible byte interpretations with ISA-derived code tiles."
+indirect = "Not supplied or not established by inspected sources."
+x87 = "Not supplied or not established by inspected sources."
+seh = "Not supplied or not established by inspected sources."
+teb_fs = "Not supplied or not established by inspected sources."
+threading = "Not supplied or not established by inspected sources."
+performance = "All feasible byte interpretations with ISA-derived code tiles."
+limitations = "Not verified PE32 MSVC x87/SEH game runtime; estimates do not transfer to D2."
+sources = ["https://arxiv.org/abs/2605.08419"]
+
+[[project]]
+id = "no_bit_left"
+name = "No Bit Left Behind"
+url = "https://arxiv.org/abs/2609.16423"
+license = "Paper/artifact licenses distinct; no permissive code reuse established"
+license_url = "https://arxiv.org/abs/2609.16423"
+maturity = "September 2026 preprint; source license unestablished"
+reuse = "study-only"
+evidence = "primary paper/author abstract checked"
+revision = "checked branch snapshot, 2026-10-07"
+mid_function = "Superset CFG, every byte entry, branch lookup table, LLVM-to-AArch64."
+indirect = "Superset CFG, every byte entry, branch lookup table, LLVM-to-AArch64."
+x87 = "Not supplied or not established by inspected sources."
+seh = "Not supplied or not established by inspected sources."
+teb_fs = "Not supplied or not established by inspected sources."
+threading = "Not supplied or not established by inspected sources."
+performance = "Superset CFG, every byte entry, branch lookup table, LLVM-to-AArch64."
+limitations = "Not verified PE32 MSVC x87/SEH game runtime; estimates do not transfer to D2."
+sources = ["https://arxiv.org/abs/2609.16423"]
+
+[[recommendation]]
+rank = 1
+id = "resumable_entries"
+technique = "Alternate-entry registry and transfer-result dispatch"
+pain_points = ["cross_function", "mid_function", "noreturn", "seh"]
+projects = ["recomp_kit", "revng"]
+effort = "4-10 engineer-days"
+expected_payoff = "Very high"
+action = "Preserve native calls, but resume legal block entries and propagate mismatched guest returns."
+implemented = false
+measured = false
+
+[[recommendation]]
+rank = 2
+id = "indirect_feedback"
+technique = "Cumulative site/target telemetry and filtered seeds"
+pain_points = ["indirect_calls", "indirect_jumps", "callbacks"]
+projects = ["xboxrecomp"]
+effort = "2-4 engineer-days"
+expected_payoff = "Very high"
+action = "Collect observed targets with provenance; never silently promote all interior targets to functions."
+implemented = false
+measured = false
+
+[[recommendation]]
+rank = 3
+id = "extfloat80"
+technique = "Per-context Berkeley SoftFloat 3e adapter"
+pain_points = ["x87"]
+projects = ["softfloat", "fex"]
+effort = "4-8 days basics; 2-4 weeks broad x87 state/transcendentals"
+expected_payoff = "High"
+action = "Exact arithmetic baseline; explicit FP state, PC/RC and x87 status wrapper."
+implemented = false
+measured = false
+
+[[recommendation]]
+rank = 4
+id = "range_tables"
+technique = "Affine/range target recovery with complete fallback"
+pain_points = ["indirect_jumps", "jump_tables"]
+projects = ["cases2016", "anvill"]
+effort = "3-7 days initial patterns"
+expected_payoff = "High"
+action = "Enumerate tables from bounded expressions; retain dispatcher for unproven targets."
+implemented = false
+measured = false
+
+[[recommendation]]
+rank = 5
+id = "ownership"
+technique = "Evidence-qualified function coalescence"
+pain_points = ["cross_function", "shared_tails", "overlapping_decode"]
+projects = ["xboxrecomp", "srw"]
+effort = "2-5 engineer-days"
+expected_payoff = "High"
+action = "Repair false splits while protecting true callbacks and alternate entries."
+implemented = false
+measured = false
+
+[[recommendation]]
+rank = 6
+id = "hot_helpers"
+technique = "Inline arena validation and proof-qualified register scalarization"
+pain_points = ["performance"]
+projects = ["xenonrecomp", "fex"]
+effort = "3-8 days measured prototype"
+expected_payoff = "Medium/high"
+action = "Profile first; preserve aliasing, full-span validation and precise fault state."
+implemented = false
+measured = false
+
+[[recommendation]]
+rank = 7
+id = "guest_seh"
+technique = "Guest SEH protocol, live checkpoints and funclet dispatch"
+pain_points = ["seh", "nonlocal_unwind"]
+projects = ["wine", "recomp_kit"]
+effort = "2-4 weeks observed SEH; additional weeks C++ EH"
+expected_payoff = "High"
+action = "Inventory MSVC helpers; distinguish search/unwind; resume through legal entries."
+implemented = false
+measured = false
+
+[[recommendation]]
+rank = 8
+id = "thread_abi"
+technique = "Thread lifecycle and memory-order/data-race audit"
+pain_points = ["teb_fs", "threading", "atomics"]
+projects = ["wine", "fex", "hangover"]
+effort = "3-6 days audit; followup findings dependent"
+expected_payoff = "High reliability"
+action = "Preserve arena TEB contract; separate ARM ordering from C11 race semantics."
+implemented = false
+measured = false
+
+[[recommendation]]
+rank = 9
+id = "independent_oracle"
+technique = "Hardware-backed snippets and negative controls"
+pain_points = ["difftest", "x87", "cross_function"]
+projects = ["xboxrecomp", "fex", "unicorn"]
+effort = "2-5 engineer-days"
+expected_payoff = "High confidence"
+action = "Independently compare x86 instructions, lifted C and full chain transitions."
+implemented = false
+measured = false
+
+[[recommendation]]
+rank = 10
+id = "dispatch_perf"
+technique = "Profile-specialized indirect sites and sparse entries"
+pain_points = ["performance", "indirect_calls"]
+projects = ["box64"]
+effort = "1-3 days after hot-site measurements"
+expected_payoff = "Medium"
+action = "Fast frequent-target comparisons; generic fallback remains complete."
+implemented = false
+measured = false
+
+[[recommendation]]
+rank = 11
+id = "superset_islands"
+technique = "Superset lifting for isolated stubborn regions"
+pain_points = ["overlapping_decode", "missing_targets"]
+projects = ["elevator", "no_bit_left"]
+effort = "1-2 weeks experiment"
+expected_payoff = "Uncertain"
+action = "Restrict code-size expansion to regions ordinary analysis cannot settle."
+implemented = false
+measured = false

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  d2r-macos entitlements (hardened runtime).
+
+  - The recompilation is pure AOT C: no JIT, no RWX pages. The no-JIT/no-RWX
+    entitlements are set explicitly false to document that stance (iOS enforces
+    W^X regardless; macOS hardened runtime defaults are locked down here).
+  - App Sandbox is ON. The folder picker needs read-only selected-file access;
+    imported copies and saves are written only inside the application container.
+  - Direct-address LAN hosting/joining uses network server/client entitlements.
+  Validated with python3 plistlib.
+-->
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<key>com.apple.security.files.user-selected.read-only</key>
+	<true/>
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<key>com.apple.security.network.server</key>
+	<true/>
+	<key>com.apple.security.cs.allow-jit</key>
+	<false/>
+	<key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+	<false/>
+	<key>com.apple.security.cs.disable-executable-page-protection</key>
+	<false/>
+</dict>
+</plist>

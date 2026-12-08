@@ -1,0 +1,52 @@
+# Verified waypoint-grid opening in run3, 2026-10-11; see WAYPOINT_OPEN.md.
+# Uses run2 shot10 measured pad centre (635,350); south click did NOT
+# produce the predicted vertical camera shift. Use a fresh private output directory.
+# waypoint-resume-route: approach south of the tent before going east.
+# The final pad coordinate is measured from the east-clearance capture.
+# Baseline prefix is the retained parity2 load/SE approach.
+wait presents 300
+shot menu
+click 400 307
+wait presents 200
+shot hero-list
+click 170 130
+wait presents 30
+shot hero-selected
+click 690 555
+wait presents 60
+shot after-ok
+wait presents 200
+shot world-or-blocker
+wait presents 100
+shot world-later
+log RELOADED-ALIVE-WALK
+ldown 500 340
+wait presents 20
+lup 500 340
+wait presents 25
+shot reloaded-walk
+log WP-WALK-SE-1
+click 560 330
+wait presents 130
+shot wp-walk-1
+log WP-WALK-SE-2
+click 620 280
+wait presents 130
+shot wp-framing
+log WP-SOUTH-CLEARANCE
+click 400 450
+wait presents 150
+shot wp-south-clearance
+log WP-EAST-CLEARANCE
+click 600 278
+wait presents 150
+shot wp-east-clearance
+move 635 350
+wait presents 30
+shot wp-measured-hover
+ldown 635 350
+wait presents 90
+lup 635 350
+wait presents 130
+shot wp-measured-use
+log WAYPOINT-RESUME-CANDIDATE-DONE

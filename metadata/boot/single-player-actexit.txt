@@ -1,0 +1,151 @@
+# single-player-actexit.txt -- the act-exit probe (impl-actexit, wave-44).
+# Owner: impl-actexit. Data-only input script; no runtime, probe, runner or
+# build code touched; no Blizzard bytes.
+#
+# MISSION: the act-exit path -- walk the freshly created FleetHero from the
+# Rogue Camp world-entry position to the camp's east gate and trigger the
+# area transition to the Blood Moor (level id 1 -> 2).
+#
+# Prior-art anchors:
+#   - build/w32-bridge-exit (sealed): the SAME runtime already transitioned
+#     level 1 -> 2 with a sealed observer-probe delta; the SaveHero hero
+#     crossed the camp gate onto the stone road bridge (entrance click landed
+#     tile (4954,4238); the border crossed at (5019,4245); final (5038,4246));
+#     the crossing click (700,450) and the 180 s timeout precedent come from
+#     that lane's exit-route input.
+#   - build/impl-parity2: the Rogue Camp automap renders the NPC labels and
+#     the blue-lit exit road running to the camp's east edge; the two SE walk
+#     legs below (click 560 330, click 620 280, each settled 130 presents --
+#     a walk order completes in ~110) are that lane's deterministic framing
+#     legs, replayed from the CREATE-flow spawn here (parity2 ran them from
+#     the reload spawn ~2-3 tiles south-west, so the landing framing differs
+#     by that spawn delta -- the shots each leg is bracketed with are the
+#     measurement, not the wait).
+#   - metadata/boot/single-player-ingame.txt: the walk-hold leg (ldown 500
+#     340 / 20 / lup / 25) and the 89-step baseline this extension is
+#     compared against.
+#
+# Structure: lines 57-73 are metadata/boot/single-player-create.txt lines
+# 3-18 VERBATIM (the 39-step boot baseline: menu -> Barbarian -> FleetHero
+# -> create -> Rogue Camp world entry). Every later line walks the hero
+# east toward the gate: the proven walk-hold + two SE legs, an automap
+# check (TAB renders the area label + the explored road), four eastward
+# road legs aimed along the road's right-edge bearing, three crossing legs
+# with the w32-proven (700,450) click, an automap re-check, then the
+# proven SAVE AND EXIT tail (ESCAPE -> click 400 260) which -- if the
+# transition fired -- rewrites sandbox FleetHero.d2s from the Blood Moor.
+#
+# Grammar: platform/host/boot_probe.c input_load() (--input schema):
+# wait/move/ldown|lup|rdown|rup/click|rclick/key|keydown|keyup/text/shot/log;
+# 800x600 client pixels; a `click` expands to 6 parser steps, a `key` to 3.
+# Honesty: waits only let frames settle; they are not success proof. The
+# measured result (whether the transition fired, and what the frames show)
+# lives in build/impl-actexit/run{,2} shots/logs -- not in this file.
+# Presents budget: the create prefix lands at presents=888 (the 89-step
+# baseline's measured landing); this script's waits total ~1550 more, so
+# the tail lands ~presents=2460 -- beyond the 65 s watchdog's ~1300-present
+# ceiling (19.8 presents/s measured in impl-ingame2), hence run_boot
+# --timeout 160 (the w32-bridge-exit lane's 180 s long-leash precedent);
+# the run still ends watchdog-killed on the idle title screen.
+
+# ==== REPLAY: metadata/boot/single-player-create.txt lines 3-18 verbatim ====
+wait presents 300
+shot menu
+click 400 307
+wait presents 200
+shot hero-before
+click 400 300
+wait presents 80
+shot selected-form
+text FleetHero
+wait presents 30
+shot named-form
+click 690 555
+wait presents 60
+shot after-create
+wait presents 200
+shot world-or-blocker
+# ==== IN-WORLD: the guest is alive in the Rogue Camp; the exit walk follows ====
+wait presents 8
+shot actexit-00-idle
+log WALK-HOLD-SE
+ldown 500 340
+wait presents 20
+lup 500 340
+wait presents 25
+shot actexit-01-walk-hold
+# The two deterministic SE framing legs (impl-parity2 proven pacing).
+log SE-LEG-1
+click 560 330
+wait presents 130
+shot actexit-02-se1
+log SE-LEG-2
+click 620 280
+wait presents 130
+shot actexit-03-se2
+# Automap check: the area label + the blue-lit exit road around the hero.
+log AUTOMAP-CHECK
+key TAB
+wait presents 10
+shot actexit-04-automap
+key TAB
+wait presents 6
+# Eastward road legs, aimed along the road's right-edge bearing (g10: the
+# road runs to the right edge at y~300-340 in the spawn framing). Each leg
+# is shot so the reviewer can track the hero against the tents, the
+# waypoint pad and the stockade.
+log EAST-LEG-1
+click 730 320
+wait presents 130
+shot actexit-05-east1
+log EAST-LEG-2
+click 755 335
+wait presents 130
+shot actexit-06-east2
+log EAST-LEG-3
+click 765 320
+wait presents 130
+shot actexit-07-east3
+log EAST-LEG-4
+click 760 340
+wait presents 130
+shot actexit-08-east4
+# Gate approach + the w32-proven crossing click (700,450); the transition
+# (loading hitch, then the Blood Moor render) should land inside these legs.
+log GATE-APPROACH
+click 700 420
+wait presents 130
+shot actexit-09-gate1
+log CROSS-1
+click 700 450
+wait presents 130
+shot actexit-10-cross1
+log CROSS-2
+click 700 450
+wait presents 130
+shot actexit-11-cross2
+log CROSS-3
+click 700 450
+wait presents 130
+shot actexit-12-cross3
+# Automap re-check: the label over the new terrain (label text is not
+# asserted -- the frames are the evidence).
+log AUTOMAP-AFTER
+key TAB
+wait presents 10
+shot actexit-13-automap-after
+key TAB
+wait presents 6
+shot actexit-14-after-map
+# SAVE AND EXIT tail (impl-ingame2 probe1 proven grammar): one ESCAPE opens
+# the in-game menu, (400,260) is the measured SAVE AND EXIT GAME row. If the
+# transition fired, this rewrites FleetHero.d2s from the Blood Moor.
+log SAVE-AND-EXIT
+key ESCAPE
+wait presents 12
+shot actexit-15-menu
+click 400 260
+wait presents 60
+shot actexit-16-after-save
+wait presents 15
+shot actexit-17-final

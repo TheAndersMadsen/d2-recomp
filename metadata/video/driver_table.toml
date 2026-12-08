@@ -1,0 +1,1097 @@
+# driver_table.toml — the D2Gfx render-driver function table of the 1.14b
+# monolithic Game.exe (facts only: addresses, offsets, argument roles).
+# Human-readable companion: docs/reversing/VIDEO_SEAM.md. Native
+# implementation: runtime/src/d2gfx_driver.c (d2r_d2gfx_install).
+#
+# Evidence per slot (no code reproduced):
+#   * the D2Gfx wrapper that loads [0x7C0D48]+offset and calls/jumps it
+#     (argument marshaling read instruction by instruction),
+#   * the GDI implementation (table 0x747E00) read in full,
+#   * callee-pop byte counts (`ret imm16`) and ECX/EDX read-before-write of
+#     all four backends (GDI 0x747E00, DirectDraw 0x72D8E8, Glide 0x72D390,
+#     Direct3D 0x747880) — they agree for every slot,
+#   * DirectDraw/Glide implementations for slots GDI leaves as stubs.
+#
+# Convention for every slot: MSVC __fastcall. First dword argument in ECX,
+# second in EDX, the rest on the stack (first stack argument at [ESP+4]
+# on entry, above the return address); the callee pops `callee_pop` bytes;
+# result (if any) in EAX. `stack` lists the stack dwords in order.
+# Byte arguments arrive in DL / the low byte of a stack dword.
+#
+# Names: D2MOO D2GraphicsInterfaceStrc members (MIT) via
+# metadata/prior-art/d2gfx_slots_community.toml (research agent
+# prior-art/render-wrappers); alt_names = D2Ex2 / jaenster D2OpenGL names.
+#
+# confidence:
+#   verified — ABI read from wrapper + all backends; role read in GDI and
+#              confirmed by another backend or by the wrapper's context
+#   high     — ABI verified; role read in the GDI implementation
+#   medium   — ABI verified; role inferred from DirectDraw/Glide (GDI stub)
+#   low      — ABI verified; role not established
+#
+# native: implemented = native C over our framebuffer/palette/backend
+#         delegates   = native slot that marshals the same guest calls the
+#                       GDI driver makes (lifted D2CMP blitters / D2Gfx
+#                       software callbacks) against OUR framebuffer
+#         gdi-parity  = native no-op/constant, identical to the GDI driver
+
+[table]
+entries = 54
+size_bytes = 0xD8
+active_pointer = "0x007C0D48"   # set once in D2Gfx init 0x4F2870
+mode_table = "0x0072C0D0"       # dword[8]: video mode -> driver table
+selector = "0x004F2870"         # inline select; also 0x4F25B0 select(ECX=mode) and 0x4F25E0 reset, no direct callers
+wrapper_range = ["0x004F2610", "0x004F3FB5"]
+convention = "fastcall"
+
+[modes]   # [0x72C0D0 + 4*mode] in the shipped image
+0 = "null"
+1 = "0x00747E00"   # GDI (-w)
+2 = "null"
+3 = "0x0072D8E8"   # DirectDraw (default)
+4 = "0x0072D390"   # Glide (-3dfx)
+5 = "null"         # OpenGL, compiled out
+6 = "0x00747880"   # Direct3D (-d3d)
+7 = "null"
+
+[init_sequence]   # inside 0x4F2870 after RegisterClassA
+order = ["slot12(ECX=8, EDX=windowed?1:0) ignored result",
+         "slot0(ECX=hInstance arg of 0x4F2870) must be nonzero",
+         "if mode < 4: dword 0x72C09C = 0",
+         "slot1(ECX=0x72C098 caps, EDX=0x72C0B0 callbacks); on 0: slot0 then slot1 once more"]
+
+[caps]   # 0x72C098, handed to slot 1 in ECX (dword offsets)
+"0x00" = "perspective enabled (slots 24-27 assert it)"
+"0x04" = "0x72C09C, forced 0 for modes < 4"
+"0x0C" = "gamma (0x72C0A4, default 155) passed to slot 22"
+"0x14" = "shadow/transparency enable read by GDI slots 36/41 (default 1)"
+
+[callbacks]   # 0x72C0B0, handed to slot 1 in EDX: D2Gfx software rasterizer
+cb0 = { va = "0x004F6470", ecx = "bits", edx = "pitch (=width)", stack = ["height", "0"], callee_pop = 8, role = "bind framebuffer for the software tile renderer; (0,0,0,0) unbinds" }
+cb1 = { va = "0x004F54B0", ecx = "tile block data", edx = "x", stack = ["y"], callee_pop = 4, role = "draw tile block" }
+cb2 = { va = "0x004F5660", role = "unused by the GDI driver" }
+cb3 = { va = "0x004F61D0", ecx = "tile", edx = "x", stack = ["y", "slot31 EDX"], callee_pop = 8, role = "draw floor/roof tile (slot 31)" }
+cb4 = { va = "0x004F5730", ecx = "tile block data", edx = "x", stack = ["y", "light quad*"], callee_pop = 8, role = "draw lit tile block (slot 39)" }
+cb5 = { va = "0x004F58E0", ecx = "tile block data", edx = "x", stack = ["y", "0xC0"], callee_pop = 8, role = "draw translucent tile block (slot 41 when caps+0x14)" }
+cb6 = { va = "0x004F5B10", ecx = "tile block data", edx = "x", stack = ["y", "light quad*", "arg"], callee_pop = 12, role = "draw lit tile block, extra arg (slot 40)" }
+
+[gdi_state]   # GDI backend globals, for cross-reference only
+hwnd = "0x007C11C8"
+width = "0x007C11C0"
+height = "0x007C11C4"
+bits = "0x007C11DC"
+caps_ptr = "0x007C11D0"
+callbacks_ptr = "0x007C11D4"
+shift_table_ptr = "0x007C11D8"
+shift_table_copy = "0x00982080"   # 0x48 dwords
+minimized = "0x007C11CC"
+blit_arg_a = "0x009821A8"         # always 0
+blit_arg_b = "0x009821AC"         # 640/800/1344 by resolution code
+rgbquad_palette = "0x00981C80"
+
+[resolution_codes]   # EDX of slots 3 and 9
+0 = "640x480"
+3 = "1344x700"
+other = "800x600"
+
+[draw_modes]   # ECX of GDI helper 0x6C9690: mode -> (shift-table dword, kind)
+# kind 0 = opaque/memset, 1 = dst = T[dst], 2 = dst = T[dst*256 + color]
+0 = { table = 2, kind = 2 }
+1 = { table = 1, kind = 2 }
+2 = { table = 0, kind = 2 }
+3 = { table = 65, kind = 1 }
+4 = { table = 66, kind = 1 }
+5 = { table = "none", kind = 0 }
+6 = { table = 67, kind = 1 }
+7 = { table = "none", kind = 0, light_override = 70 }
+
+[shift_table]   # 0x48 dwords copied by slot 29; guest pointers to 256/64K LUTs
+"0" = "shadow / 75% table (mode 2; slot 36 shadow when caps+0x14)"
+"3..34" = "light level tables: index 3 + (light >> 3)"
+"52+n" = "colormap n (slot 34 last arg, n != 0)"
+"65..67" = "modes 3, 4, 6"
+"70" = "mode 7 light override"
+
+[d2cmp]   # lifted guest functions the cel/tile slots call (stdcall)
+tile_check = { va = "0x005FD120", args = ["tile", "1", "0"], callee_pop = 12 }
+cel_check = { va = "0x005FF440", args = ["cel", "0", "1"], callee_pop = 12 }
+cel_width = { va = "0x00600AC0", args = ["[cel+0x3C]"], callee_pop = 4 }
+cel_height = { va = "0x00600AF0", args = ["[cel+0x3C]"], callee_pop = 4 }
+cel_xoff = { va = "0x00600B20", args = ["[cel+0x3C]"], callee_pop = 4 }
+cel_yoff = { va = "0x00600B50", args = ["[cel+0x3C]"], callee_pop = 4 }
+blit = { va = "0x00600670", args = ["cel", "x", "y", "0", "row-arg", "bits", "height", "width", "light table", "blend table", "palette/colormap"], callee_pop = 44 }
+blit_crop = { va = "0x00600820", args = ["cel", "x", "y", "x0", "x1", "bits", "height", "width", "0", "blend table", "crop a", "crop b", "0"], callee_pop = 52 }
+blit_shadow = { va = "0x00600920", args = ["cel", "x", "y", "0", "row-arg", "bits", "height", "width", "shadow table", "0"], callee_pop = 40 }
+panel_blit = { va = "0x00607D60", args = ["bits + y*width + x", "width"], callee_pop = 8 }
+
+[[slot]]
+index = 0
+offset = 0x00
+name = "Detect"
+d2moo_name = "pfDetect"
+alt_names = ["InitWindow", "Initialize"]
+role = "detect whether the backend can run; nonzero = usable"
+confidence = "verified"
+ecx = "hInstance (0x4F2870 argument)"
+edx = ""
+stack = []
+callee_pop = 0
+returns = "BOOL"
+wrappers = ["0x004F2870"]
+impl = { gdi = "0x006C8EC0", ddraw = "0x0050E170", glide = "0x00506D10", d3d = "0x006B6140" }
+gdi = "returns 1"
+native = "gdi-parity"
+
+[[slot]]
+index = 1
+offset = 0x04
+name = "Init"
+d2moo_name = "pfInit"
+alt_names = ["InitPerspective", "InitPerspective"]
+role = "bind D2Gfx caps struct and software-rasterizer callback table"
+confidence = "verified"
+ecx = "caps* (0x72C098)"
+edx = "callbacks* (0x72C0B0)"
+stack = []
+callee_pop = 0
+returns = "BOOL"
+wrappers = ["0x004F2870"]
+impl = { gdi = "0x006C8ED0", ddraw = "0x0050FE10", glide = "0x00507D90", d3d = "0x006B6C90" }
+gdi = "stores both pointers, allocates + initialises its critical section, returns 1"
+native = "implemented"
+
+[[slot]]
+index = 2
+offset = 0x08
+name = "Close"
+d2moo_name = "pfClose"
+alt_names = ["Release", "Release"]
+role = "driver shutdown (atexit path)"
+confidence = "verified"
+ecx = ""
+edx = ""
+stack = []
+callee_pop = 0
+returns = "BOOL"
+wrappers = ["0x004F2610"]
+impl = { gdi = "0x006C8F10", ddraw = "0x0050FCC0", glide = "0x00507BA0", d3d = "0x006B6850" }
+gdi = "deletes the critical section, returns 1"
+native = "implemented"
+
+[[slot]]
+index = 3
+offset = 0x0C
+name = "CreateSurface"
+d2moo_name = "pfCreateSurface"
+alt_names = ["Init", "CreateWindow"]
+role = "window created: bind hwnd, create framebuffer for the resolution, publish it via cb0"
+confidence = "verified"
+ecx = "hwnd"
+edx = "resolution code"
+stack = []
+callee_pop = 0
+returns = "BOOL"
+wrappers = ["0x004F2BB0"]
+impl = { gdi = "0x006C9060", ddraw = "0x0050F710", glide = "0x00507C20", d3d = "0x006B68E0" }
+gdi = "hwnd->0x7C11C8; zero 1 KiB palette shadow; CreatePalette; 8-bpp top-down DIB (w x -h) bits->0x7C11DC; cb0(bits, w, h, 0); blit args (0, w); debug font"
+native = "implemented"
+
+[[slot]]
+index = 4
+offset = 0x10
+name = "CloseSurface"
+d2moo_name = "pfCloseSurface"
+alt_names = ["Shutdown", "DestroyWindow"]
+role = "window destroyed: drop framebuffer, cb0(0,0,0,0)"
+confidence = "verified"
+ecx = ""
+edx = ""
+stack = []
+callee_pop = 0
+returns = "BOOL"
+wrappers = ["0x004F2EB0"]
+impl = { gdi = "0x006C9140", ddraw = "0x0050FC70", glide = "0x00507830", d3d = "0x006B46A0" }
+gdi = "delete font + DIB, bits = 0, cb0(0,0,0,0), returns 1"
+native = "implemented"
+
+[[slot]]
+index = 5
+offset = 0x14
+name = "PauseSurface"
+d2moo_name = "pfPauseSurface"
+alt_names = ["EndCutscene", "EndCutScene"]
+role = "app (de)activation: nonzero suspends begin_scene"
+confidence = "verified"
+ecx = "hwnd (ignored by GDI)"
+edx = "resolution code (ignored by GDI)"
+stack = ["minimized flag (0x7C13C8)"]
+callee_pop = 4
+returns = "void"
+wrappers = ["0x004F3590"]
+impl = { gdi = "0x006C9180", ddraw = "0x0050FD60", glide = "0x00507C70", d3d = "0x006B6930" }
+gdi = "stores the flag under its critical section (tail-jumps LeaveCriticalSection with the argument slot reused)"
+native = "implemented"
+
+[[slot]]
+index = 6
+offset = 0x18
+name = "StartDraw"
+d2moo_name = "pfStartDraw"
+alt_names = ["BeginScene", "BeginScene"]
+role = "start a frame; optional clear"
+confidence = "verified"
+ecx = "clear flag"
+edx = "DL = clear red"
+stack = ["clear green (byte)", "clear blue (byte)"]
+callee_pop = 8
+returns = "BOOL (0 while minimized)"
+wrappers = ["0x004F36F0"]
+impl = { gdi = "0x006C91D0", ddraw = "0x0050F850", glide = "0x00506D90", d3d = "0x006B6A10" }
+gdi = "0 if minimized; enter critical section; if clear: zero rows [0, h-47) (control panel kept), colour ignored; returns 1"
+native = "implemented"
+
+[[slot]]
+index = 7
+offset = 0x1C
+name = "EndDraw"
+d2moo_name = "pfEndDraw"
+alt_names = ["EndScene1", "EndScene1"]
+role = "finish frame drawing"
+confidence = "verified"
+ecx = ""
+edx = ""
+stack = []
+callee_pop = 0
+returns = "BOOL"
+wrappers = ["0x004F37A0"]
+impl = { gdi = "0x006C9240", ddraw = "0x0050F920", glide = "0x00506F60", d3d = "0x006B6AC0" }
+gdi = "leave critical section, returns 1"
+native = "implemented"
+
+[[slot]]
+index = 8
+offset = 0x20
+name = "Blit"
+d2moo_name = "pfBlit"
+alt_names = ["EndScene2", "EndScene2"]
+role = "show the finished frame (called right after end_scene)"
+confidence = "verified"
+ecx = ""
+edx = ""
+stack = []
+callee_pop = 0
+returns = "BOOL"
+wrappers = ["0x004F37A0"]
+impl = { gdi = "0x006C9280", ddraw = "0x0050F9A0", glide = "0x00506FA0", d3d = "0x006B2EC0" }
+gdi = "SetDIBColorTable(palette) + StretchBlt(DIB -> window client rect) + GdiFlush, returns 1"
+native = "implemented"
+
+[[slot]]
+index = 9
+offset = 0x24
+name = "ChangeRes"
+d2moo_name = "pfChangeRes"
+alt_names = ["ResizeWin", "ResizeWindow"]
+role = "resolution change: recreate framebuffer"
+confidence = "verified"
+ecx = "hwnd"
+edx = "resolution code"
+stack = []
+callee_pop = 0
+returns = "BOOL"
+wrappers = ["0x004F3050"]
+impl = { gdi = "0x006C94F0", ddraw = "0x0050FCA0", glide = "0x00507CF0", d3d = "0x006B6B20" }
+gdi = "delete DIB, cb0(0,0,0,0), new DIB + cb0(bits,w,h,0), blit args; returns 1"
+native = "implemented"
+
+[[slot]]
+index = 10
+offset = 0x28
+name = "GetBackBuffer"
+d2moo_name = "pfGetBackBuffer"
+alt_names = ["GetBackBuffer", "GetBackBuffer"]
+role = "copy the frame as packed 24-bit R,G,B rows (screenshot)"
+confidence = "high"
+ecx = "dst (w*h*3 bytes)"
+edx = ""
+stack = []
+callee_pop = 0
+returns = "BOOL"
+wrappers = ["0x004F3860"]
+impl = { gdi = "0x006C9340", ddraw = "0x0050FAB0", glide = "0x00506FD0", d3d = "0x006B48A0" }
+gdi = "top-down, byte order R,G,B through the current palette; returns 1"
+native = "implemented"
+
+[[slot]]
+index = 11
+offset = 0x2C
+name = "ActivateWindow"
+d2moo_name = "pfActivateWindow"
+alt_names = ["ActivateWindow", "ActivateWindow"]
+role = "ActivateWindow; the 1.14b wrapper 0x4F3000 also stores IsWindowed = (arg == 0) at 0x7C0D3C (no static callers of the wrapper)"
+confidence = "medium"
+ecx = "fullscreen flag"
+edx = "windowed flag (= ECX == 0)"
+stack = []
+callee_pop = 0
+returns = "BOOL (0 = unsupported in GDI/DDraw/Glide)"
+wrappers = ["0x004F3000"]
+impl = { gdi = "0x006C9530", ddraw = "0x0050E4A0", glide = "0x005071C0", d3d = "0x006B3310" }
+gdi = "returns 0"
+native = "gdi-parity"
+
+[[slot]]
+index = 12
+offset = 0x30
+name = "SetOption"
+d2moo_name = "pfSetOption"
+alt_names = ["SetOption", "SetOption"]
+role = "SetOption(nOption, nValue); D2Gfx init sends option 8 (windowed) first; DDraw/Glide handle 10 (get) and 11 (set); GDI handles none"
+confidence = "medium"
+ecx = "option id"
+edx = "value or out pointer"
+stack = []
+callee_pop = 0
+returns = "BOOL handled"
+wrappers = ["0x004F2840", "0x004F2870"]
+impl = { gdi = "0x006C9540", ddraw = "0x0050E4B0", glide = "0x005071D0", d3d = "0x006B3320" }
+gdi = "returns 0"
+native = "gdi-parity"
+
+[[slot]]
+index = 13
+offset = 0x34
+name = "PlayCutscene"
+d2moo_name = "pfPlayCutscene"
+alt_names = ["BeginCutscene", "BeginCutScene"]
+role = "PlayCutscene / BeginCutScene: nonzero = backend can play cinematics now (intro gate in 0x430830)"
+confidence = "verified"
+ecx = ""
+edx = ""
+stack = []
+callee_pop = 0
+returns = "BOOL"
+wrappers = ["0x004F3340"]
+impl = { gdi = "0x006C9110", ddraw = "0x0050FC50", glide = "0x00507D60", d3d = "0x006B47D0" }
+gdi = "returns 0 (mode 1 has no cinematics)"
+native = "gdi-parity"
+
+[[slot]]
+index = 14
+offset = 0x38
+name = "OpenSmackCutscene"
+d2moo_name = "pfOpenSmackCutscene"
+alt_names = ["PlayCutscene", "PlayCutScene"]
+role = "OpenSmackCutscene(file, resMode, pfFrame)"
+confidence = "high"
+ecx = "file"
+edx = "resMode"
+stack = ["pfFrame"]
+callee_pop = 4
+returns = "void"
+wrappers = ["0x004F3370"]
+impl = { gdi = "0x006C9120", ddraw = "0x0050F790", glide = "0x005078F0", d3d = "0x006B69B0" }
+gdi = "no-op"
+native = "gdi-parity"
+
+[[slot]]
+index = 15
+offset = 0x3C
+name = "CheckCutScene"
+d2moo_name = "pfCheckCutScene"
+alt_names = ["CheckCutscene", "CheckCutScene"]
+role = "CheckCutScene: cutscene still running"
+confidence = "low"
+ecx = ""
+edx = ""
+stack = []
+callee_pop = 0
+returns = "dword"
+wrappers = ["0x004F33B0"]
+impl = { gdi = "0x006C9130", ddraw = "0x0050E2A0", glide = "0x00506D80", d3d = "0x006B2E90" }
+gdi = "returns 0"
+native = "gdi-parity"
+
+[[slot]]
+index = 16
+offset = 0x40
+name = "DecodeSmacker"
+d2moo_name = "pfDecodeSmacker"
+alt_names = ["DecodeSmacker", "DecodeSmacker"]
+role = "DecodeSmacker(file, pBuf, ver) — SmackOpen"
+confidence = "high"
+ecx = "file"
+edx = "pBuf"
+stack = ["ver"]
+callee_pop = 4
+returns = "handle or 0"
+wrappers = ["0x004F33E0"]
+impl = { gdi = "0x006CAC40", ddraw = "0x00511590", glide = "0x0050C710", d3d = "0x006BB720" }
+gdi = "SmackOpen + bookkeeping"
+native = "implemented (returns 0 = open failed; no Smacker decoder yet)"
+
+[[slot]]
+index = 17
+offset = 0x44
+name = "PlaySmacker"
+d2moo_name = "pfPlaySmacker"
+alt_names = ["PlaySmacker", "PlayerSmacker"]
+role = "PlaySmacker(ctx) — one frame"
+confidence = "high"
+ecx = "handle"
+edx = ""
+stack = []
+callee_pop = 0
+returns = "BOOL"
+wrappers = ["0x004F3420"]
+impl = { gdi = "0x006CAE30", ddraw = "0x00511770", glide = "0x0050C950", d3d = "0x006BBA80" }
+gdi = "SmackDoFrame/NextFrame/Wait; closes at the end"
+native = "implemented (returns 0)"
+
+[[slot]]
+index = 18
+offset = 0x48
+name = "CloseSmacker"
+d2moo_name = "pfCloseSmacker"
+alt_names = ["CloseSmacker", "CloseSmacker"]
+role = "CloseSmacker(ctx)"
+confidence = "high"
+ecx = "handle"
+edx = ""
+stack = []
+callee_pop = 0
+returns = "BOOL"
+wrappers = ["0x004F3460"]
+impl = { gdi = "0x006CAB80", ddraw = "0x005114D0", glide = "0x0050C160", d3d = "0x006BB2A0" }
+gdi = "SmackClose under its lock"
+native = "implemented (returns 0)"
+
+[[slot]]
+index = 19
+offset = 0x4C
+name = "GetCacheResults"
+d2moo_name = "pfGetCacheResults"
+alt_names = ["GetRenderStats", "GetRenderStatistics"]
+role = "GetCacheResults (Glide returns texture-cache stats 0x7C1150)"
+confidence = "low"
+ecx = ""
+edx = ""
+stack = []
+callee_pop = 0
+returns = "pointer or 0"
+wrappers = ["0x004F2820"]
+impl = { gdi = "0x006C95D0", ddraw = "0x0050E490", glide = "0x005073E0", d3d = "0x006B3300" }
+gdi = "returns 0"
+native = "gdi-parity"
+
+[[slot]]
+index = 20
+offset = 0x50
+name = "GetDimensions"
+d2moo_name = "pfGetDimensions"
+alt_names = ["GetScreenSize", "GetScreenSize"]
+role = "write current width and height"
+confidence = "verified"
+ecx = "int* width"
+edx = "int* height"
+stack = []
+callee_pop = 0
+returns = "void"
+wrappers = ["0x004F2F60"]
+impl = { gdi = "0x006C93D0", ddraw = "0x0050E2B0", glide = "0x005070B0", d3d = "0x006B2EF0" }
+gdi = "*ECX = width, *EDX = height"
+native = "implemented"
+
+[[slot]]
+index = 21
+offset = 0x54
+name = "SetGlobalScale"
+d2moo_name = "pfSetGlobalScale"
+alt_names = ["SetScaleFactor", "UpdateScaleFactor"]
+role = "SetGlobalScale(factor) (0x100 = 1.0)"
+confidence = "low"
+ecx = "factor (0x100 = 1.0)"
+edx = ""
+stack = []
+callee_pop = 0
+returns = "void"
+wrappers = ["0x004F3BD0", "0x004F3C00"]
+impl = { gdi = "0x006C9470", ddraw = "0x0050E410", glide = "0x00506E50", d3d = "0x006B2EA0" }
+gdi = "no-op"
+native = "implemented (value recorded, no effect, like GDI)"
+
+[[slot]]
+index = 22
+offset = 0x58
+name = "SetGamma"
+d2moo_name = "pfSetGamma"
+alt_names = ["SetGamma", "SetGamma"]
+role = "apply gamma (caps+0x0C, default 155)"
+confidence = "verified"
+ecx = "gamma"
+edx = ""
+stack = []
+callee_pop = 0
+returns = "void"
+wrappers = ["0x004F27D0"]
+impl = { gdi = "0x006C9480", ddraw = "0x0050E420", glide = "0x00506E60", d3d = "0x006B4810" }
+gdi = "no-op (DDraw re-applies the palette, Glide sets a hardware ramp)"
+native = "implemented (value recorded, no effect, like GDI)"
+
+[[slot]]
+index = 23
+offset = 0x5C
+name = "GammaCanBeControlled"
+d2moo_name = "pfGammaCanBeControlled"
+alt_names = ["CheckGamma", "CheckGamma"]
+role = "GammaCanBeControlled"
+confidence = "medium"
+ecx = ""
+edx = ""
+stack = []
+callee_pop = 0
+returns = "BOOL"
+wrappers = ["0x004F27F0"]
+impl = { gdi = "0x006C9490", ddraw = "0x0050E430", glide = "0x00506F50", d3d = "0x006B2EB0" }
+gdi = "returns 0"
+native = "gdi-parity"
+
+[[slot]]
+index = 24
+offset = 0x60
+name = "UpdatePerspective"
+d2moo_name = "pfUpdatePerspective"
+alt_names = ["SetPerspectiveScale", "SetPerspectiveScale"]
+role = "UpdatePerspective(sx, sy) — perspective camera centre"
+confidence = "medium"
+ecx = "sx"
+edx = "sy"
+stack = []
+callee_pop = 0
+returns = "void"
+wrappers = ["0x004F3C80"]
+impl = { gdi = "0x006C94B0", ddraw = "0x0050E450", glide = "0x0050BE70", d3d = "0x006BAF50" }
+gdi = "no-op"
+native = "gdi-parity"
+
+[[slot]]
+index = 25
+offset = 0x64
+name = "PerspectiveTransform"
+d2moo_name = "pfPerspectiveTransform"
+alt_names = ["AdjustPerspective", "AdjustPerspectivePosition"]
+role = "PerspectiveTransform(x, y, bias, &dx, &dy)"
+confidence = "medium"
+ecx = "x"
+edx = "y"
+stack = ["bias", "int* dx", "int* dy"]
+callee_pop = 12
+returns = "void"
+wrappers = ["0x004F3D70"]
+impl = { gdi = "0x006C94C0", ddraw = "0x0050E460", glide = "0x0050BE80", d3d = "0x006BAF60" }
+gdi = "no-op (outputs untouched)"
+native = "gdi-parity"
+
+[[slot]]
+index = 26
+offset = 0x68
+name = "PerspectiveTransformScale"
+d2moo_name = "pfPerspectiveTransformScale"
+alt_names = ["ScalePerspectivepos", "PerspectiveScalePosition"]
+role = "PerspectiveTransformScale(x, y, angle, &dx, &dy, order) — wrapper passes angle 0"
+confidence = "medium"
+ecx = "x"
+edx = "y"
+stack = ["angle (0 from wrapper)", "int* dx", "int* dy", "order"]
+callee_pop = 16
+returns = "void"
+wrappers = ["0x004F3DD0"]
+impl = { gdi = "0x006C94D0", ddraw = "0x0050E470", glide = "0x0050BF30", d3d = "0x006BB010" }
+gdi = "no-op"
+native = "gdi-parity"
+
+[[slot]]
+index = 27
+offset = 0x6C
+name = "PerspectiveClearScale"
+d2moo_name = "pfPerspectiveClearScale"
+alt_names = ["SetDefperspectivefactor", "SetDefaultPerspectiveFactor"]
+role = "PerspectiveClearScale (depth scale back to 0x100)"
+confidence = "medium"
+ecx = ""
+edx = ""
+stack = []
+callee_pop = 0
+returns = "void"
+wrappers = ["0x004F3E40"]
+impl = { gdi = "0x006C94E0", ddraw = "0x0050E480", glide = "0x0050C020", d3d = "0x006BB100" }
+gdi = "no-op"
+native = "gdi-parity"
+
+[[slot]]
+index = 28
+offset = 0x70
+name = "SetPalette"
+d2moo_name = "pfSetPalette"
+alt_names = ["SetPalette", "SetPalette"]
+role = "load 256 PALETTEENTRY {R,G,B,flags}"
+confidence = "verified"
+ecx = "PALETTEENTRY[256] (wrapper copies to 0x7C1400 or reuses it when NULL)"
+edx = ""
+stack = []
+callee_pop = 0
+returns = "void"
+wrappers = ["0x004F39E0"]
+impl = { gdi = "0x006C93E0", ddraw = "0x0050E2C0", glide = "0x005070C0", d3d = "0x006B2F00" }
+gdi = "RGBQUAD copy at 0x981C80 + SetPaletteEntries + 1 KiB shadow"
+native = "implemented"
+
+[[slot]]
+index = 29
+offset = 0x74
+name = "SetPaletteTables"
+d2moo_name = "pfSetPaletteTables"
+alt_names = ["SetPalettetable", "SetPaletteTable"]
+role = "install the 0x48-dword table of LUT pointers (lighting/blend)"
+confidence = "high"
+ecx = "dword[0x48]"
+edx = ""
+stack = []
+callee_pop = 0
+returns = "void"
+wrappers = ["0x004F3A20"]
+impl = { gdi = "0x006C9440", ddraw = "0x0050E3F0", glide = "0x005071A0", d3d = "0x006B2FE0" }
+gdi = "copies 0x48 dwords to 0x982080, pointer -> 0x7C11D8"
+native = "implemented"
+
+[[slot]]
+index = 30
+offset = 0x78
+name = "SetAmbientColor"
+d2moo_name = "pfSetAmbientColor"
+alt_names = ["SetGlobalLight", "SetGlobalLight"]
+role = "SetAmbientColor(r, g, b)"
+confidence = "medium"
+ecx = "red (byte)"
+edx = "green (byte)"
+stack = ["blue (byte)"]
+callee_pop = 4
+returns = "void"
+wrappers = ["0x004F3A40"]
+impl = { gdi = "0x006C94A0", ddraw = "0x0050E440", glide = "0x0050BCE0", d3d = "0x006BAE10" }
+gdi = "no-op"
+native = "gdi-parity"
+
+[[slot]]
+index = 31
+offset = 0x7C
+name = "FloorTileDraw"
+d2moo_name = "pfFloorTileDraw"
+alt_names = ["DrawGroundTile", "DrawGroundTile"]
+role = "FloorTileDraw(tile, light, x, y, wx, wy, alpha, panels, data) through helper +0xC"
+confidence = "high"
+ecx = "tile*"
+edx = "light (forwarded as the helper's lightEx)"
+stack = ["x", "y", "wx", "wy", "alpha", "panels (1 left / 2 right half)", "data"]
+callee_pop = 28
+returns = "void"
+wrappers = ["0x004F3EF0"]
+impl = { gdi = "0x006CAB10", ddraw = "0x00511460", glide = "0x0050B7C0", d3d = "0x006BA840" }
+gdi = "if tile_check(tile,1,0): cb3(tile, x-80 (-w/4 if split 1, +w/4 if split 2), y, EDX)"
+native = "delegates"
+
+[[slot]]
+index = 32
+offset = 0x80
+name = "CelFlatSpriteDraw"
+d2moo_name = "pfCelFlatSpriteDraw"
+alt_names = ["DrawPerspectiveImage", "DrawPerspectiveImage"]
+role = "draw_image with one extra argument the software path ignores"
+confidence = "high"
+ecx = "cel*"
+edx = "x"
+stack = ["y", "dwGamma (low byte = intensity, 0xFF none)", "draw mode", "screenMode (ignored)", "palette remap*"]
+callee_pop = 20
+returns = "BOOL"
+wrappers = ["0x004F3A60"]
+impl = { gdi = "0x006C9D50", ddraw = "0x00510540", glide = "0x00508AB0", d3d = "0x006B7AB0" }
+gdi = "== slot 33 with stack[3] dropped (DDraw identical)"
+native = "delegates"
+
+[[slot]]
+index = 33
+offset = 0x84
+name = "CelDraw"
+d2moo_name = "pfCelDraw"
+alt_names = ["DrawImage", "DrawImage"]
+role = "draw a cel with light level and draw mode"
+confidence = "verified"
+ecx = "cel*"
+edx = "x"
+stack = ["y", "dwGamma (low byte = intensity, 0xFF none)", "draw mode 0..7", "palette remap* (256 bytes) or 0"]
+callee_pop = 16
+returns = "BOOL drawn"
+wrappers = ["0x004F3AA0"]
+impl = { gdi = "0x006C9900", ddraw = "0x005100F0", glide = "0x00508F00", d3d = "0x006B7F50" }
+gdi = "cel_check; reject if bounding box (xoff/yoff/width/height) is fully off screen; blit(cel,x,y,0,rowarg,bits,h,w, light table, mode table, palette*)"
+native = "delegates"
+
+[[slot]]
+index = 34
+offset = 0x88
+name = "CelDrawColor"
+d2moo_name = "pfCelDrawColor"
+alt_names = ["DrawColouredImage", "DrawShiftedImage"]
+role = "draw_image with a colormap index from the shift table"
+confidence = "high"
+ecx = "cel*"
+edx = "x"
+stack = ["y", "dwGamma (low byte)", "draw mode", "nGlobalPaletteShift (0 none, 1..12)"]
+callee_pop = 16
+returns = "BOOL drawn"
+wrappers = ["0x004F3AD0"]
+impl = { gdi = "0x006C99E0", ddraw = "0x005101D0", glide = "0x00508FE0", d3d = "0x006B8010" }
+gdi = "as slot 33, last blit arg = shift[52 + index] (0 when index 0)"
+native = "delegates"
+
+[[slot]]
+index = 35
+offset = 0x8C
+name = "CelDrawEx"
+d2moo_name = "pfCelDrawEx"
+alt_names = ["DrawVerticalCropImage", "DrawVerticalCropImage"]
+role = "CelDrawEx(cel, x, y, skipLines, drawLines, mode); wrapper skips drawLines == 0"
+confidence = "high"
+ecx = "cel*"
+edx = "x"
+stack = ["y", "skipLines", "drawLines", "draw mode"]
+callee_pop = 16
+returns = "void"
+wrappers = ["0x004F3B00"]
+impl = { gdi = "0x006C9AE0", ddraw = "0x005102D0", glide = "0x00509090", d3d = "0x006B80C0" }
+gdi = "bounding-box reject; blit_crop(cel,x,y,0,rowarg,bits,h,w,0,mode table,crop a,crop b,0)"
+native = "delegates"
+
+[[slot]]
+index = 36
+offset = 0x90
+name = "CelDrawShadow"
+d2moo_name = "pfCelDrawShadow"
+alt_names = ["DrawShadows", "DrawShadow"]
+role = "draw a cel as a sheared shadow (wrapper passes x+2)"
+confidence = "high"
+ecx = "cel*"
+edx = "x (+2 by wrapper)"
+stack = ["y"]
+callee_pop = 4
+returns = "void"
+wrappers = ["0x004F3B60"]
+impl = { gdi = "0x006C9C20", ddraw = "0x00510410", glide = "0x00509570", d3d = "0x006B8460" }
+gdi = "shadow-shaped reject; blit_shadow(cel,x,y,0,rowarg,bits,h,w, caps+0x14 ? shift[0] : 0, 0)"
+native = "delegates"
+
+[[slot]]
+index = 37
+offset = 0x94
+name = "CelDrawHilight"
+d2moo_name = "pfCelDrawHilight"
+alt_names = ["DrawImageFast", "DrawImageFast"]
+role = "CelDrawHilight(cel, x, y, palIndex) — flat-colour cel; GDI/DDraw no-op"
+confidence = "low"
+ecx = "cel*"
+edx = "x"
+stack = ["y", "palIndex"]
+callee_pop = 8
+returns = "void"
+wrappers = ["0x004F3B80"]
+impl = { gdi = "0x006C9CE0", ddraw = "0x005104D0", glide = "0x00509600", d3d = "0x006B84F0" }
+gdi = "no-op"
+native = "gdi-parity"
+
+[[slot]]
+index = 38
+offset = 0x98
+name = "CelDrawClipped"
+d2moo_name = "pfCelDrawClipped"
+alt_names = ["DrawClippedImage", "DrawClippedImage"]
+role = "draw a cel clipped to a {x0,x1,y0,y1} rectangle"
+confidence = "high"
+ecx = "cel*"
+edx = "x"
+stack = ["y", "clip* {x0, x1, y0, y1}", "draw mode"]
+callee_pop = 12
+returns = "void"
+wrappers = ["0x004F3B30"]
+impl = { gdi = "0x006C9B90", ddraw = "0x00510380", glide = "0x00509390", d3d = "0x006B8330" }
+gdi = "cel_check; GDI-internal clip (0x6C97C0) -> {x0',x1',a,b}; blit_crop(cel,x,y,x0',x1',bits,h,w,0,mode table,a,b,0)"
+native = "delegates (clip computed natively)"
+
+[[slot]]
+index = 39
+offset = 0x9C
+name = "TileDrawLit"
+d2moo_name = "pfTileDrawLit"
+alt_names = ["DrawWallTile", "DrawWallTile"]
+role = "draw a tile's blocks with per-column light through cb4"
+confidence = "high"
+ecx = "tile*"
+edx = "x"
+stack = ["y", "light bytes* (4 per 32-px column)", "panels"]
+callee_pop = 12
+returns = "BOOL any block drawn"
+wrappers = ["0x004F3F30"]
+impl = { gdi = "0x006CA9F0", ddraw = "0x00511350", glide = "0x0050B5D0", d3d = "0x006BA530" }
+gdi = "tile_check; for each 0x14-byte block {s16 x, s16 y, ..., +0x10 data} inside [-32,w)x[-32,h+32) (split narrows x): cb4(data, bx, by, &{l,r,r,l})"
+native = "delegates"
+
+[[slot]]
+index = 40
+offset = 0xA0
+name = "TileDrawTrans"
+d2moo_name = "pfTileDrawTrans"
+alt_names = ["DrawRoofTile", "DrawTransWallTile"]
+role = "TileDrawTrans(tile, x, y, light, panels, alpha) through helper +0x18"
+confidence = "high"
+ecx = "tile*"
+edx = "x"
+stack = ["y", "light bytes*", "panels", "alpha"]
+callee_pop = 16
+returns = "BOOL any block drawn"
+wrappers = ["0x004F3F60"]
+impl = { gdi = "0x006CA8D0", ddraw = "0x00511230", glide = "0x0050B5A0", d3d = "0x006BA500" }
+gdi = "as slot 39 through cb6(data, bx, by, &quad, arg 6)"
+native = "delegates"
+
+[[slot]]
+index = 41
+offset = 0xA4
+name = "ShadowTileDraw"
+d2moo_name = "pfShadowTileDraw"
+alt_names = ["DrawVisTile", "DrawShadowTile"]
+role = "ShadowTileDraw(tile, x, y, mode, panels): blended through helper +0x14 when bBlendedShadows, else +0x4"
+confidence = "high"
+ecx = "tile*"
+edx = "x"
+stack = ["y", "mode (unused by GDI)", "panels"]
+callee_pop = 12
+returns = "BOOL any block drawn"
+wrappers = ["0x004F3F90"]
+impl = { gdi = "0x006CA7B0", ddraw = "0x00511110", glide = "0x0050ADB0", d3d = "0x006B9CD0" }
+gdi = "block loop as slot 39; cb5(data,bx,by,0xC0) or cb1(data,bx,by)"
+native = "delegates"
+
+[[slot]]
+index = 42
+offset = 0xA8
+name = "UtilDiamond"
+d2moo_name = "pfUtilDiamond"
+alt_names = ["DrawRect", "DrawRect"]
+role = "outline the diamond inscribed in a rect (isometric tile frame)"
+confidence = "high"
+ecx = "RECT* {x0, y0, x1, y1}"
+edx = "DL = colour index"
+stack = []
+callee_pop = 0
+returns = "void"
+wrappers = ["0x004F3890"]
+impl = { gdi = "0x006CA3C0", ddraw = "0x00510D50", glide = "0x0050A360", d3d = "0x006B91C0" }
+gdi = "asserts x0<=x1, y0<=y1; four fixed-point DDA lines between the edge midpoints"
+native = "implemented"
+
+[[slot]]
+index = 43
+offset = 0xAC
+name = "UtilRect"
+d2moo_name = "pfUtilRect"
+alt_names = ["DrawRectEx", "DrawRectEx"]
+role = "outline an axis-aligned rect"
+confidence = "high"
+ecx = "RECT* {x0, y0, x1, y1}"
+edx = "DL = colour index"
+stack = []
+callee_pop = 0
+returns = "void"
+wrappers = ["0x004F38B0"]
+impl = { gdi = "0x006CA4A0", ddraw = "0x00510E30", glide = "0x0050A460", d3d = "0x006B92C0" }
+gdi = "asserts ordering; four DDA lines (x0,y0)-(x1,y0)-(x1,y1)-(x0,y1)-(x0,y0)"
+native = "implemented"
+
+[[slot]]
+index = 44
+offset = 0xB0
+name = "UtilFilledRect"
+d2moo_name = "pfUtilFilledRect"
+alt_names = ["DrawSolidRect", "DrawSolidRect"]
+role = "solid fill (rect clamped in place to [0,w-1]x[0,h-1])"
+confidence = "high"
+ecx = "RECT* {x0, y0, x1, y1} (modified)"
+edx = "DL = colour index"
+stack = []
+callee_pop = 0
+returns = "void"
+wrappers = ["0x004F38D0"]
+impl = { gdi = "0x006CA570", ddraw = "0x00510F00", glide = "0x0050A5E0", d3d = "0x006B9440" }
+gdi = "asserts ordering; reject if outside; clamp; memset (x1-x0) bytes on rows y0..y1-1"
+native = "implemented"
+
+[[slot]]
+index = 45
+offset = 0xB4
+name = "UtilPoint"
+d2moo_name = "pfUtilPoint"
+alt_names = ["DrawSquare", "DrawSolidSquare"]
+role = "filled square of side 2*size-1 around a point"
+confidence = "high"
+ecx = "POINT* {x, y}"
+edx = "DL = size (0 = nothing)"
+stack = ["colour index"]
+callee_pop = 4
+returns = "void"
+wrappers = ["0x004F38F0"]
+impl = { gdi = "0x006CA670", ddraw = "0x00511000", glide = "0x0050A630", d3d = "0x006B9490" }
+gdi = "SetRect(x-(s-1), y-(s-1), x+s, y+s) then fill_rect"
+native = "implemented"
+
+[[slot]]
+index = 46
+offset = 0xB8
+name = "DrawBox"
+d2moo_name = "pfDrawBox"
+alt_names = ["DrawSolidRectEx", "DrawSolidRectEx"]
+role = "fill with a draw mode (blend/darken LUT or solid)"
+confidence = "high"
+ecx = "x0"
+edx = "y0"
+stack = ["x1", "y1", "colour index", "draw mode"]
+callee_pop = 16
+returns = "void"
+wrappers = ["0x004F3910"]
+impl = { gdi = "0x006C9EA0", ddraw = "0x00510830", glide = "0x00509E50", d3d = "0x006B8C20" }
+gdi = "clamp to [0,w-1]/[0,h-1]; kind 1: d=T[d]; kind 2: d=T[d*256+c]; else memset c"
+native = "implemented"
+
+[[slot]]
+index = 47
+offset = 0xBC
+name = "DrawBoxAlpha"
+d2moo_name = "pfDrawBoxAlpha"
+alt_names = ["DrawSolidRectAlpha", "DrawSolidRectAlpha"]
+role = "fill with an alpha byte mapped to a draw mode"
+confidence = "high"
+ecx = "x0"
+edx = "y0"
+stack = ["x1", "y1", "colour index", "alpha byte"]
+callee_pop = 16
+returns = "void"
+wrappers = ["0x004F3950"]
+impl = { gdi = "0x006CA040", ddraw = "0x005109D0", glide = "0x0050A040", d3d = "0x006B8E50" }
+gdi = "alpha >=0xC0 -> mode 5, >=0x80 -> 2, >=0x40 -> 1, >0 -> 0, 0 -> nothing; then slot 46"
+native = "implemented"
+
+[[slot]]
+index = 48
+offset = 0xC0
+name = "DrawLine"
+d2moo_name = "pfDrawLine"
+alt_names = ["DrawLine", "DrawLine"]
+role = "Bresenham line, per-pixel clipped"
+confidence = "high"
+ecx = "x0"
+edx = "y0"
+stack = ["x1", "y1", "colour index", "alpha (ignored by GDI)"]
+callee_pop = 16
+returns = "void"
+wrappers = ["0x004F3990"]
+impl = { gdi = "0x006CA0C0", ddraw = "0x00510A50", glide = "0x0050A210", d3d = "0x006B9050" }
+gdi = "plots the start pixel, then max(|dx|,|dy|) steps"
+native = "implemented"
+
+[[slot]]
+index = 49
+offset = 0xC4
+name = "ClearScreen"
+d2moo_name = "pfClearScreen"
+alt_names = ["ClearScreen", "ClearScreen"]
+role = "zero the framebuffer; nonzero keeps the bottom 47 rows (control panel)"
+confidence = "verified"
+ecx = "bPartial (keep the 47 control-panel rows)"
+edx = ""
+stack = []
+callee_pop = 0
+returns = "void"
+wrappers = ["0x004F39C0"]
+impl = { gdi = "0x006CA710", ddraw = "0x00511050", glide = "0x0050A690", d3d = "0x006B94F0" }
+gdi = "memset 0 over h*w or (h-47)*w bytes"
+native = "implemented"
+
+[[slot]]
+index = 50
+offset = 0xC8
+name = "OutputString"
+d2moo_name = "pfOutputString"
+alt_names = ["DrawString", "DrawString"]
+role = "printf-style debug text at (x, y)"
+confidence = "verified"
+ecx = "x"
+edx = "y"
+stack = ["format", "va_list (pointer to the wrapper's varargs)"]
+callee_pop = 8
+returns = "void"
+wrappers = ["0x004F3EA0"]
+impl = { gdi = "0x006C9DB0", ddraw = "0x005107A0", glide = "0x00509B90", d3d = "0x006B8AA0" }
+gdi = "wvsprintfA + DrawTextA into a memory DC"
+native = "implemented (counted, not rendered)"
+
+[[slot]]
+index = 51
+offset = 0xCC
+name = "DebugDraw"
+d2moo_name = "pfDebugDraw"
+alt_names = ["DrawLight", "DrawLight"]
+role = "DebugDraw(light, plLight, x, y) — Glide copies two light tables; others no-op"
+confidence = "low"
+ecx = "light*"
+edx = "plLight*"
+stack = ["x", "y"]
+callee_pop = 8
+returns = "void"
+wrappers = ["0x004F3EC0"]
+impl = { gdi = "0x006C9E80", ddraw = "0x00510810", glide = "0x00509DF0", d3d = "0x006B8B30" }
+gdi = "no-op"
+native = "gdi-parity"
+
+[[slot]]
+index = 52
+offset = 0xD0
+name = "DebugFillBackBuffer"
+d2moo_name = "pfDebugFillBackBuffer"
+alt_names = ["DebugFillBackBuffer", "DebugFillBackBuffer"]
+role = "DebugFillBackBuffer(x, y) — software blit at a framebuffer position (asserts 1<=x<w-80, 1<=y<h-80)"
+confidence = "medium"
+ecx = "x"
+edx = "y"
+stack = []
+callee_pop = 0
+returns = "void"
+wrappers = ["0x004F3BB0"]
+impl = { gdi = "0x006C9CF0", ddraw = "0x005104E0", glide = "0x00509680", d3d = "0x006B8560" }
+gdi = "0x607D60(bits + y*w + x, w)"
+native = "delegates"
+
+[[slot]]
+index = 53
+offset = 0xD4
+name = "ClearCaches"
+d2moo_name = "pfClearCaches"
+alt_names = ["ClearCaches", "ClearCaches"]
+role = "ClearCaches (Glide flushes texture caches; others no-op)"
+confidence = "low"
+ecx = ""
+edx = ""
+stack = []
+callee_pop = 0
+returns = "void"
+wrappers = ["0x004F3330"]
+impl = { gdi = "0x006C8F50", ddraw = "0x0050E290", glide = "0x00506D40", d3d = "0x006B2E50" }
+gdi = "no-op"
+native = "gdi-parity"

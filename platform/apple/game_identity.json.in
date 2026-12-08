@@ -1,0 +1,8 @@
+{
+    "schema_version": 1,
+    "image": {
+        "path": "@D2R_GAME_IMAGE_JSON@",
+        "sha256": "@D2R_GAME_PE_SHA256@",
+        "size_bytes": @D2R_GAME_PE_SIZE@
+    }
+}

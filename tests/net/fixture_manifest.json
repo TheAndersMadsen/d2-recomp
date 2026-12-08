@@ -1,0 +1,29 @@
+{
+  "purpose": "Pinned byte identity of the synthetic protocol fixture and its dissection under the frozen parser. Enforced by tests/net/test_fixture_repro.py. If make_synthetic.py, tools/net/dissect.py or metadata/net/** change intentionally, regenerate these pins via the commands in docs/fleet/PROTOCOL_FIXTURE_MANIFEST.md (maintainer: w15-protocol-fixtures).",
+  "recorded": "2026-10-07",
+  "recorded_by": "w15-protocol-fixtures (wave 15)",
+  "generator": "tests/net/make_synthetic.py",
+  "parser": "tools/net/dissect.py",
+  "scope": "Synthetic parser fixture only. Entirely invented traffic with a synthetic identity Huffman table; not a game session and not game Host/Join evidence.",
+  "files": {
+    "synthetic.pcap": "b8a202b4eb8b7a7f34b36221eb72fb34ed0ff9f40a42d8e5a45e86ff88d5636d",
+    "synthetic.cs": "bbf6c30ab0d22bc5148144cec09907e50b8b433966e8c3f944e76a9e4fc0e095",
+    "synthetic.sc": "b8c00c6e3e8f676fc59c724a62863785014802a29339b939b9849965adae339b",
+    "synthetic-lengths.json": "34677836b55cade7b2c40752e1d1ab71c6f394ac0b493c77abc06d901d98d978"
+  },
+  "dissection": {
+    "command": "python3 tools/net/dissect.py synthetic.pcap --format pcap --code-lengths synthetic-lengths.json",
+    "records": 8,
+    "jsonl_sha256": "777fbd2234705c2cdffae40142a0193319fbae4ff2b58660d8097e01d1a623cc",
+    "summary": [
+      ["cs", "packet", "0x68", 37, null, 14],
+      ["cs", "packet", "0x6b", 1, null, null],
+      ["cs", "packet", "0x03", 5, null, null],
+      ["cs", "packet", "0x6d", 13, null, null],
+      ["sc", "packet", "0xaf", 2, null, null],
+      ["sc", "frame", null, 10, true, null],
+      ["sc", "packet", "0x02", 1, null, null],
+      ["sc", "packet", "0x01", 8, null, null]
+    ]
+  }
+}

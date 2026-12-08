@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400" role="img" aria-labelledby="title desc">
+  <title id="title">Milestones of d2-recomp</title>
+  <desc id="desc">A timeline with six points. 6 October 2026, first lift: x86 to C to native, fib(10) = 55. By 8 October 2026, in the world: walk, talk, fight, save and reload, on 1.14b. 12 October 2026, over TCP/IP: two native processes in one game, on 1.14b. 15 October 2026, 1.14d pinned: Game.exe matched to retail copies. 7 December 2026, 1.14d runs: on Linux, in the iOS simulator and on one iPhone. Next, still open: Mac launch, a real gamepad, sound, safe points. A point of light travels along the finished part of the line and the newest point glows slowly.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; text-anchor: middle; }
+    .eyebrow { font-size: 15px; font-weight: 600; letter-spacing: 2.2px; fill: #4ade80; }
+    .head    { font-size: 40px; font-weight: 700; letter-spacing: -.8px; fill: #f5f5f7; }
+    .date    { font-size: 13.5px; font-weight: 600; letter-spacing: 1.7px; fill: #8e8e99; }
+    .now     { fill: #4ade80; }
+    .next    { fill: #e0bd6a; }
+    .what    { font-size: 21px; font-weight: 700; letter-spacing: -.2px; fill: #f5f5f7; }
+    .how     { font-size: 15.5px; fill: #a8a8b3; }
+
+    .done  { fill: none; stroke: #22c55e; stroke-opacity: .75; stroke-width: 2.5; stroke-linecap: round; }
+    .todo  { fill: none; stroke: #e0bd6a; stroke-opacity: .6; stroke-width: 2; stroke-linecap: round; stroke-dasharray: .1 9; }
+    .node  { fill: #0f1014; stroke: #22c55e; stroke-width: 2.5; }
+    .core  { fill: #22c55e; }
+    .comet { fill: none; stroke: #bbf7d0; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 70 2000; stroke-dashoffset: 70; opacity: 0;
+             animation: run 12s linear infinite, fade 12s linear infinite; animation-delay: -3s; }
+    .halo  { transform-box: fill-box; transform-origin: center; animation: halo 6s ease-out infinite; }
+
+    @keyframes run  { 0% { stroke-dashoffset: 70; } 70%, 100% { stroke-dashoffset: -768; } }
+    @keyframes fade { 0%, 70%, 100% { opacity: 0; } 6%, 62% { opacity: .9; } }
+    @keyframes halo { 0% { transform: scale(1); opacity: .6; } 60%, 100% { transform: scale(2.3); opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#15171c"/>
+      <stop offset="1" stop-color="#0b0c0f"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="9" y="9" width="1182" height="382" rx="30" fill="url(#bg)" stroke="#2a2e37" stroke-width="1.5"/>
+
+  <text class="eyebrow" x="600" y="76">MILESTONES</text>
+  <text class="head" x="600" y="124">Verified step by step.</text>
+
+  <!-- The line: finished as far as the newest point, dotted beyond it. -->
+  <path class="done" d="M120 232H888"/>
+  <path class="todo" d="M908 232H1062"/>
+  <path class="comet" d="M120 232H888"/>
+
+  <circle class="node" cx="120" cy="232" r="9"/>
+  <circle class="core" cx="120" cy="232" r="3.5"/>
+  <circle class="node" cx="312" cy="232" r="9"/>
+  <circle class="core" cx="312" cy="232" r="3.5"/>
+  <circle class="node" cx="504" cy="232" r="9"/>
+  <circle class="core" cx="504" cy="232" r="3.5"/>
+  <circle class="node" cx="696" cy="232" r="9"/>
+  <circle class="core" cx="696" cy="232" r="3.5"/>
+  <circle class="halo" cx="888" cy="232" r="11" fill="none" stroke="#4ade80" stroke-width="1.5" opacity="0"/>
+  <circle cx="888" cy="232" r="11" fill="#22c55e" stroke="#0f1014" stroke-width="3"/>
+  <circle cx="1080" cy="232" r="9" fill="#0f1014" stroke="#e0bd6a" stroke-width="2" stroke-dasharray="3.5 3.5"/>
+
+  <text class="date" x="120" y="198">6 OCT 2026</text>
+  <text class="what" x="120" y="280">First lift</text>
+  <text class="how" x="120" y="307">x86 to C to native,</text>
+  <text class="how" x="120" y="329">fib(10) = 55</text>
+
+  <text class="date" x="312" y="198">BY 8 OCT 2026</text>
+  <text class="what" x="312" y="280">In the world</text>
+  <text class="how" x="312" y="307">walk, talk, fight,</text>
+  <text class="how" x="312" y="329">save, reload (1.14b)</text>
+
+  <text class="date" x="504" y="198">12 OCT 2026</text>
+  <text class="what" x="504" y="280">Over TCP/IP</text>
+  <text class="how" x="504" y="307">two native processes</text>
+  <text class="how" x="504" y="329">in one game (1.14b)</text>
+
+  <text class="date" x="696" y="198">15 OCT 2026</text>
+  <text class="what" x="696" y="280">1.14d pinned</text>
+  <text class="how" x="696" y="307">Game.exe matched</text>
+  <text class="how" x="696" y="329">to retail copies</text>
+
+  <text class="date now" x="888" y="198">7 DEC 2026</text>
+  <text class="what" x="888" y="280">1.14d runs</text>
+  <text class="how" x="888" y="307">Linux, iOS simulator</text>
+  <text class="how" x="888" y="329">and one iPhone</text>
+
+  <text class="date next" x="1080" y="198">NEXT</text>
+  <text class="what" x="1080" y="280">Still open</text>
+  <text class="how" x="1080" y="307">Mac launch, real gamepad,</text>
+  <text class="how" x="1080" y="329">sound, safe points</text>
+</svg>

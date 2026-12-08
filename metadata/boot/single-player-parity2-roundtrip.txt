@@ -1,0 +1,77 @@
+# single-player-parity2-roundtrip.txt -- the save->load->save round-trip probe
+# (impl-parity2, wave-44).
+# Owner: impl-parity2. Data-only input script; no runtime, probe, runner or
+# build code touched; no Blizzard bytes.
+#
+# PURPOSE: INTEGRATION_STATE v1.5 task ⑥ probe 2 -- after the reload, drive
+# SAVE AND EXIT GAME again (the proven menu click at (400,260)) and measure
+# whether the reloaded guest's own re-save reproduces the loaded bundle
+# (4 files: byte-compare; the d2s also content-compared: header fields,
+# quest bytes 0x14f-0x15a, waypoint bytes 0x279-0x2c8). Also re-opens the
+# quest log (`key Q`) on the reloaded guest pre-save: probe 1's quest half
+# in the same session that re-saves.
+#
+# Determinism notes (build/impl-parity2 evidence):
+#   - the ESC menu chain here is fully deterministic: every ESC transition
+#     starts from a known screen state (Q opens the log; ESC 1 closes it;
+#     ESC 2 opens the in-game menu from the closed state) -- unlike a
+#     double-ESC from an uncertain state, which races (run vs run2 of the
+#     first parity2 iteration: same step stream, menu open in one, closed
+#     in the other).
+#   - click (400,260) on the open menu = SAVE AND EXIT GAME (proven:
+#     run-exploratory3 fired the re-save; impl-ingame2 proved the row).
+#
+# Flow: lines 43-63 replay metadata/boot/single-player-load.txt VERBATIM
+# (title -> SINGLE PLAYER -> FleetHero -> OK -> Rogue Camp -> aliveness
+# walk), pre-seeded from the four impl-ingame2 sandbox save files via
+# run_boot's --state-dir files/ mechanism (byte-identical copies; sha256
+# recorded in build/impl-parity2). Then Q -> log shot, ESC -> closed shot,
+# ESC -> menu shot, the save click, and the exit shots.
+#
+# Grammar: platform/host/boot_probe.c input_load() (--input schema):
+# wait/move/ldown|lup|rdown|rup/click|rclick/key|keydown|keyup/text/shot/log;
+# 800x600 client pixels; a `click` expands to 5 parser steps, a `key` to 3.
+# Honesty: waits let frames settle; they are not success proof. The measured
+# result (the re-save bundle vs the loaded one) lives in
+# build/impl-parity2/run-rt{,2} logs, the watcher snapshots and the
+# post-run sandbox/state-dir Save/ bundles -- not in this file.
+
+wait presents 300
+shot menu
+click 400 307
+wait presents 200
+shot hero-list
+click 170 130
+wait presents 30
+shot hero-selected
+click 690 555
+wait presents 60
+shot after-ok
+wait presents 200
+shot world-or-blocker
+wait presents 100
+shot world-later
+log RELOADED-ALIVE-WALK
+ldown 500 340
+wait presents 20
+lup 500 340
+wait presents 25
+shot reloaded-walk
+log PROBE-QUESTLOG-OPEN
+key Q
+wait presents 25
+shot questlog-open
+log PROBE-QUESTLOG-CLOSE
+key ESCAPE
+wait presents 12
+shot questlog-closed
+log ROUNDTRIP-MENU-OPEN
+key ESCAPE
+wait presents 12
+shot menu-open
+log ROUNDTRIP-SAVE-AND-EXIT
+click 400 260
+wait presents 60
+shot after-save-click
+wait presents 30
+shot title-final

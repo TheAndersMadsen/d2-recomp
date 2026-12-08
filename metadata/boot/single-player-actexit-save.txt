@@ -1,0 +1,60 @@
+# single-player-actexit-save.txt -- stage 1 of the act-exit probe: create
+# the hero and SAVE AND EXIT with zero walk steps, so the sandbox save
+# holds the SPAWN-POSITION hero (impl-actexit, wave-44).
+# Owner: impl-actexit. Data-only input script; no runtime, probe, runner or
+# build code touched; no Blizzard bytes.
+#
+# PURPOSE: the w32-bridge-exit sealed route (exit-route-f1rfnj5v) starts
+# from a saved-character LOAD whose hero tile is the spawn tile. The
+# create-flow spawn is 1-2 tiles away from the saved-character spawn --
+# frames look identical (the camera centers the hero) but every far-edge
+# click destination differs, which is why iterations 1-6 (runs 1-7)
+# diverged. Stage 1 produces the spawn-position FleetHero save; stage 2
+# (single-player-actexit-route.txt) seeds it via --state-dir files/ and
+# replays the sealed route from the exact sealed tile.
+#
+# Flow: lines 41-57 are metadata/boot/single-player-create.txt lines 3-18
+# VERBATIM (the 39-step boot baseline), then IMMEDIATELY (no walk steps)
+# the proven SAVE AND EXIT grammar (impl-ingame2 probe1): one ESCAPE opens
+# the in-game menu, (400,260) is the measured SAVE AND EXIT GAME row, the
+# guest writes sandbox FleetHero.d2s (+ .ma0/.map/.key) at the spawn tile
+# and returns to the title screen. The run ends watchdog-killed on the
+# idle title (the w24 attempt4 shape); the save files in
+# build/impl-actexit/stage1/sandbox/entry/Diablo II/Save/ are the stage-2
+# seed.
+#
+# Grammar: platform/host/boot_probe.c input_load() (--input schema):
+# wait/move/ldown|lup|rdown|rup/click|rclick/key|keydown|keyup/text/shot/log;
+# 800x600 client pixels; a `click` expands to 6 parser steps, a `key` to 3.
+# Honesty: waits let frames settle; they are not success proof. The save
+# byte evidence lives in the sandbox and run report, not in this file.
+
+# ==== REPLAY: metadata/boot/single-player-create.txt lines 3-18 verbatim ====
+wait presents 300
+shot menu
+click 400 307
+wait presents 200
+shot hero-before
+click 400 300
+wait presents 80
+shot selected-form
+text FleetHero
+wait presents 30
+shot named-form
+click 690 555
+wait presents 60
+shot after-create
+wait presents 200
+shot world-or-blocker
+# ==== IN-WORLD: save immediately at the spawn tile ====
+wait presents 8
+shot save-00-idle
+log SAVE-AT-SPAWN
+key ESCAPE
+wait presents 12
+shot save-01-menu
+click 400 260
+wait presents 60
+shot save-02-after-save
+wait presents 15
+shot save-03-title

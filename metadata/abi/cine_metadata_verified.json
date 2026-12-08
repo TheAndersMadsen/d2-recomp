@@ -1,0 +1,222 @@
+{
+  "schema_version": 1,
+  "status": "static encoding verified; bounded BIKi full decode matches; production metadata query not implemented",
+  "vendor": {
+    "path": "priv/game/1.14b/PC/binkw32.dll",
+    "sha256": "3cd2c70b7245d5d358a5d7d36c8ec68195818a3197cf02d72debeb6f7cd4f273",
+    "image_base": "0x10000000",
+    "open": "0x10007b50",
+    "method": "fresh LLVM disassembly of frozen exact binary, checked against prior owner export; existing Game Ghidra identity checked; no vendor execution",
+    "ranges": [
+      {
+        "start": "0x10007b8b",
+        "end_exclusive": "0x10007c28",
+        "sha256": "bdb3ebb50aeacedfde9f93cb2c6a7ac16ca1f031664f7f2d72d60ee14a32eace",
+        "meaning": "44-byte header acquisition; f/g/h/i signature checks; nonzero raw count"
+      },
+      {
+        "start": "0x10007c28",
+        "end_exclusive": "0x10007caf",
+        "sha256": "f3022868b1be377b80cee4b3a26105d500efd7ac943c9a57bea97f262e5328e7",
+        "meaning": "raw width/height and flags transfer"
+      },
+      {
+        "start": "0x10007caf",
+        "end_exclusive": "0x10007d2a",
+        "sha256": "78089c8f13d80694aa82e7b41080fc6c2067899e42ae55d32677459741edebc7",
+        "meaning": "override precedence and inherited dimension branches"
+      },
+      {
+        "start": "0x10007d57",
+        "end_exclusive": "0x10007dcc",
+        "sha256": "47a7073b97870b9b42a0243a5a20901300bbaf3027d4d010fc312abc23009546",
+        "meaning": "total count, index count, extent, tracks transfer"
+      },
+      {
+        "start": "0x10007fef",
+        "end_exclusive": "0x10008009",
+        "sha256": "734f940017fee03eeaba738bd6d4e03a2b06950f9fdb65d782b4de684d4ae6dd",
+        "meaning": "index allocation count plus sentinel"
+      },
+      {
+        "start": "0x10008057",
+        "end_exclusive": "0x10008081",
+        "sha256": "6e17d49042588684bca8e9de685f37f7d9dbd64f7c10ca4d625b99dbaf0852b8",
+        "meaning": "temporary prefix copied to returned allocation"
+      },
+      {
+        "start": "0x100080d4",
+        "end_exclusive": "0x10008179",
+        "sha256": "ba859ee5b93354bf67299530ba0d11c229e4374bd7414b49cb96048dc0d7d627",
+        "meaning": "audio table strides and index location/read length"
+      },
+      {
+        "start": "0x100081fd",
+        "end_exclusive": "0x10008213",
+        "sha256": "bf3c439a32428cbb56691c3c32b7389c901fa047153a11b43aac952312a9ba88",
+        "meaning": "low bit masked from first frame offset"
+      },
+      {
+        "start": "0x1000825d",
+        "end_exclusive": "0x10008279",
+        "sha256": "8b9b745283c30990cf7003ef685ac3da04a18c0555ff95959656ae53273cb2e3",
+        "meaning": "remaining movie extent is raw size plus eight minus first offset"
+      }
+    ]
+  },
+  "header": {
+    "origin": "relative to movie start, not file start",
+    "endianness": "little",
+    "word_bits": 32,
+    "fixed_bytes": 44,
+    "vendor_supported_signatures": [
+      "BIKf",
+      "BIKg",
+      "BIKh",
+      "BIKi"
+    ],
+    "total_frames": {
+      "offset": 8,
+      "encoding": "unsigned 32-bit explicit advertised frame count",
+      "guest_object_offset": 8,
+      "zero": "vendor rejects"
+    },
+    "extent": {
+      "offset": 4,
+      "encoding": "unsigned word plus 8; compute widened"
+    },
+    "index_count": {
+      "offset": 16,
+      "meaning": "vendor separately uses this word for index allocation/read count; equality to total is this bounded profile restriction"
+    },
+    "width_offset": 20,
+    "height_offset": 24,
+    "largest_frame_offset": 12,
+    "fps_numerator_offset": 28,
+    "fps_denominator_offset": 32,
+    "flags_offset": 36,
+    "audio_tracks_offset": 40,
+    "frame_index": {
+      "start": "44 + 12 * audio_tracks",
+      "words": "index_count + 1 in vendor read path",
+      "offset_mask": "0xfffffffe",
+      "bounded_profile": "index_count equals total_frames; monotone nonempty spans; final masked sentinel equals extent; all spans in supplied extent and <= largest_frame"
+    }
+  },
+  "dimension_mode": {
+    "raw_expression": "LE32(movie + 36) & 0x70000000",
+    "override_expression": "open_flags & 0x70000000",
+    "inheritance": "zero override inherits masked header; nonzero override selects itself; override 0x70000000 bypasses dimension scaling",
+    "mapping": [
+      {
+        "encoded": "0x0",
+        "width_multiplier": 1,
+        "height_multiplier": 1,
+        "semantic_status": "bounded dimension branch understood"
+      },
+      {
+        "encoded": "0x10000000",
+        "width_multiplier": 1,
+        "height_multiplier": 2,
+        "semantic_status": "bounded dimension branch understood"
+      },
+      {
+        "encoded": "0x20000000",
+        "width_multiplier": 1,
+        "height_multiplier": 2,
+        "semantic_status": "bounded dimension branch understood"
+      },
+      {
+        "encoded": "0x30000000",
+        "width_multiplier": 2,
+        "height_multiplier": 1,
+        "semantic_status": "bounded dimension branch understood"
+      },
+      {
+        "encoded": "0x40000000",
+        "width_multiplier": 2,
+        "height_multiplier": 2,
+        "semantic_status": "bounded dimension branch understood"
+      },
+      {
+        "encoded": "0x50000000",
+        "width_multiplier": 2,
+        "height_multiplier": 2,
+        "semantic_status": "bounded dimension branch understood"
+      }
+    ],
+    "unclassified": [
+      {
+        "encoded": "0x60000000",
+        "observed_prefix_effect": "unchanged",
+        "metadata_policy": "unknown, mode validity clear"
+      },
+      {
+        "encoded": "0x70000000",
+        "observed_prefix_effect": "unchanged when inherited",
+        "metadata_policy": "unknown, mode validity clear"
+      }
+    ],
+    "limits": "prefix dimensions only; no pixel/scaling/filter semantics; no approval of nonzero binding modes"
+  },
+  "evidence_model": {
+    "path": "tests/astra_wave27/test_cine_metadata_evidence.py",
+    "production": false,
+    "max_extent": 67108864,
+    "max_frames": 1000000,
+    "max_audio_tracks": 256,
+    "max_effective_dimension": 2147483647,
+    "validity_bits": {
+      "EXACT_TOTAL_FRAMES": 1,
+      "HEADER_MODE_VERIFIED": 2
+    },
+    "unknown_count": 0,
+    "unknown_mode": 4294967295,
+    "structural_failure_valid": 0,
+    "unknown_mode_valid": 1,
+    "exact_definition": "explicit structurally checked advertised total, not decoded-so-far, guessed duration product, or guarantee of compressed payload validity"
+  },
+  "ffmpeg_source": {
+    "url": "https://raw.githubusercontent.com/FFmpeg/FFmpeg/master/libavformat/bink.c",
+    "sha256": "37861312f1eb24ea31d89999804e08c49015a8b6e3d6b770ec7688c188c8b5ae",
+    "installed_source_equivalence": "unverified",
+    "installed_version": "n9.0.2; libavformat 63.1.102",
+    "finding": "reviewed upstream read_header assigns raw +8 count to video duration, not nb_frames; generic nb_frames provenance not established",
+    "local_source_search": "no libavformat/bink.c in searched build, /usr/src, /opt, /srv, /tmp, ~/.cache/yay trees"
+  },
+  "real_stream": {
+    "private_path": "build/dbg_bliz.bik",
+    "sha256": "20e6ccae20b25776b121e028ced8ff99ec382218061e8d8280f781c16d3acc5e",
+    "signature": "BIKi",
+    "bytes": 1121060,
+    "advertised_total_frames": 184,
+    "decoded_video_events": 184,
+    "audio_events": 353,
+    "width": 640,
+    "height": 240,
+    "header_dimension_mode": 0,
+    "eof": true,
+    "ffmpeg_error_messages": 0,
+    "origin_prefix_bytes": 7,
+    "lanes": [
+      "gcc",
+      "clang",
+      "clang-san"
+    ],
+    "private_results": "build/w27-bink-metadata/evidence-qli53u18/decode-results.json",
+    "limits": "one unchanged real stream, full native decoder traversal; no guest open or vendor execution"
+  },
+  "remaining_work": [
+    "implement separately authorized opt-in Bink metadata query with independent validity bits",
+    "successful isolated guest lifecycle and rollback tests after query implementation",
+    "nonzero mode semantics, pixel copy, timing, surfaces and audio remain gated; pixel owner w25-bink-packing"
+  ],
+  "decoder_evidence": {
+    "source_sha256": "ff6ecf126fb3a4a665546f41b5d27d3599d452ba2846f4dad2dd23d28e43f612",
+    "header_sha256": "b4de0746b7b289ea01b2b3018775548c1e0102b858983ed44466f6d6151fd1f6",
+    "artifacts": {
+      "probe.c": "3217b92e162e211704a59d183bb86a58956e934517e547869319f45268909bcc",
+      "decode-results.json": "db05da748dd7886b0c838397f710df8fc9a285c80ca0d3363cccddf8b61c12ba"
+    }
+  }
+}

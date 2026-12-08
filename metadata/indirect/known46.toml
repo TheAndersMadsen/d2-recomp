@@ -1,0 +1,79 @@
+# Preserved known46 proof; facts only. Private P-code is not published.
+schema = "d2r-indirect-known/1"
+complete = false
+known_entries = [4607340, 4607369, 4607380, 4607454, 4607465, 4607476, 4607561, 4607576, 4607591, 4607676, 4607691, 4607706, 4607774, 4607789, 4607804, 5080410, 5080505, 5081115, 5081144, 5450597, 5450622, 5450701, 5583894, 5583931, 5583956, 5584052, 5584082, 5584101, 6253584, 6728184, 6876351, 6876389, 6876419, 6876512, 6876694, 6876702, 6876839, 6877098, 6929854, 6929883, 6929960, 6930018, 6930027, 6930082, 6930265, 6930332]
+private_dispatch_covered_entries = 46
+proof_scope = "Historical private dispatch membership; no runtime equivalence claim"
+inputs = { "build/indirect-targets/census-03/report.json" = "1b40061dc11e61475622334355b7f5d0e4f0dcee723f658533096fbb6a8caf32", "build/indirect-targets/census-03/seeds.jsonl" = "6a4dfd9d184117f3d02936ba4e997f34eac57330fbf6e206c318ebf65b690fd5", "build/indirect-targets/census-03/decoded.jsonl" = "fc6a76fa8633c7c697354b5b54beba291dbc06c85532be1b091d23cc2c8fa977", "build/indirect-targets/after-01/report.json" = "a5af10f9a9b9caff919b2630582aef7ddb2b05ba418f2e8cc25367612e9dc341", "build/indirect-targets/integration-01/src/targets.c" = "21cef1b9c3dd63faefebad0ea7f61cbe6435390576de63e7a9b3567f3a0f6174", "build/indirect-targets/integration-01/build_report.json" = "c58d73f7a44602ce1a0ee648feec835a497d6f5dcbca553cc212e2763dd0ede7" }
+
+[[group]]
+name = "gfx_unit_type_switch"
+owners = [5080288]
+sites = [5080398]
+targets = [5080410, 5080505, 5081115, 5081144]
+
+[[group]]
+name = "unit_type_action_switch"
+owners = [5450528]
+sites = [5450590]
+targets = [5450597, 5450622, 5450701]
+
+[[group]]
+name = "input_state_0"
+owners = [4607232]
+sites = [4607333]
+targets = [4607340, 4607369, 4607380]
+
+[[group]]
+name = "input_state_1"
+owners = [4607232]
+sites = [4607447]
+targets = [4607454, 4607465, 4607476]
+
+[[group]]
+name = "input_state_2"
+owners = [4607232]
+sites = [4607554]
+targets = [4607561, 4607576, 4607591]
+
+[[group]]
+name = "input_state_3"
+owners = [4607232]
+sites = [4607669]
+targets = [4607676, 4607691, 4607706]
+
+[[group]]
+name = "input_state_4"
+owners = [4607232]
+sites = [4607767]
+targets = [4607774, 4607789, 4607804]
+
+[[group]]
+name = "unit_type_creation"
+owners = [5583584]
+sites = [5583887]
+targets = [5583894, 5583931, 5583956, 5584052, 5584082, 5584101]
+
+[[group]]
+name = "monster_ai_state_switch"
+owners = [6252880]
+sites = [6253577]
+targets = [6253584]
+
+[[group]]
+name = "preset_room_switch"
+owners = [6727024]
+sites = [6728106]
+targets = [6728184]
+
+[[group]]
+name = "crt_format_state_a"
+owners = [6875706]
+sites = [6876324]
+targets = [6876351, 6876389, 6876419, 6876512, 6876694, 6876702, 6876839, 6877098]
+
+[[group]]
+name = "crt_format_state_b"
+owners = [6929416]
+sites = [6929847]
+targets = [6929854, 6929883, 6929960, 6930018, 6930027, 6930082, 6930265, 6930332]

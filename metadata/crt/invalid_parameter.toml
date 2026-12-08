@@ -1,0 +1,684 @@
+schema_version = 1
+image_sha256 = "0680e266b1fbbc8e7815b0a7c4f67267de38fd9063fceeae2da0306389a52178"
+
+[invalid_parameter]
+address = 0x0068bc37
+
+[[invalid_parameter.callers]]
+callsite = 0x00684b1d
+function = "__get_osplatform"
+
+[[invalid_parameter.callers]]
+callsite = 0x00684bcc
+function = "__get_winmajor"
+
+[[invalid_parameter.callers]]
+callsite = 0x00684f88
+function = "_sprintf"
+
+[[invalid_parameter.callers]]
+callsite = 0x006858b3
+function = "__vsprintf_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x00685946
+function = "FID_conflict:__vscprintf_helper"
+
+[[invalid_parameter.callers]]
+callsite = 0x006859ff
+function = "__vsnprintf_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x00685a2e
+function = "__vsnprintf_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x00685e92
+function = "__snprintf"
+
+[[invalid_parameter.callers]]
+callsite = 0x00685ebe
+function = "__snprintf"
+
+[[invalid_parameter.callers]]
+callsite = 0x00686629
+function = "FUN_00686600"
+
+[[invalid_parameter.callers]]
+callsite = 0x0068697f
+function = "__stricmp_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x006869b5
+function = "__stricmp_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x00686a4c
+function = "__stricmp"
+
+[[invalid_parameter.callers]]
+callsite = 0x00686b4a
+function = "FUN_00686b2a"
+
+[[invalid_parameter.callers]]
+callsite = 0x00686bcc
+function = "_fclose"
+
+[[invalid_parameter.callers]]
+callsite = 0x00686c44
+function = "FUN_00686c18"
+
+[[invalid_parameter.callers]]
+callsite = 0x00686dab
+function = "_fwrite"
+
+[[invalid_parameter.callers]]
+callsite = 0x00686e28
+function = "__fsopen"
+
+[[invalid_parameter.callers]]
+callsite = 0x00686f55
+function = "FUN_00686f20"
+
+[[invalid_parameter.callers]]
+callsite = 0x00687186
+function = "_fread_s"
+
+[[invalid_parameter.callers]]
+callsite = 0x00687213
+function = "__ftell_nolock"
+
+[[invalid_parameter.callers]]
+callsite = 0x006873b4
+function = "_ftell"
+
+[[invalid_parameter.callers]]
+callsite = 0x006874a9
+function = "_fseek"
+
+[[invalid_parameter.callers]]
+callsite = 0x006875e6
+function = "vscan_fn"
+
+[[invalid_parameter.callers]]
+callsite = 0x00687713
+function = "_fprintf"
+
+[[invalid_parameter.callers]]
+callsite = 0x006877e0
+function = "_fprintf"
+
+[[invalid_parameter.callers]]
+callsite = 0x00688373
+function = "__strnicmp_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x006883b2
+function = "__strnicmp_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x00688452
+function = "__strnicmp"
+
+[[invalid_parameter.callers]]
+callsite = 0x006884df
+function = "_strupr_s_l_stat"
+
+[[invalid_parameter.callers]]
+callsite = 0x006886b4
+function = "__strupr"
+
+[[invalid_parameter.callers]]
+callsite = 0x0068871e
+function = "_strlwr_s_l_stat"
+
+[[invalid_parameter.callers]]
+callsite = 0x006888f3
+function = "__strlwr"
+
+[[invalid_parameter.callers]]
+callsite = 0x00688967
+function = "strtoxl"
+
+[[invalid_parameter.callers]]
+callsite = 0x00688c80
+function = "__fullpath"
+
+[[invalid_parameter.callers]]
+callsite = 0x00689813
+function = "_qsort"
+
+[[invalid_parameter.callers]]
+callsite = 0x0068984f
+function = "_qsort"
+
+[[invalid_parameter.callers]]
+callsite = 0x0068a6fc
+function = "__beginthreadex"
+
+[[invalid_parameter.callers]]
+callsite = 0x0068a7b9
+function = "_bsearch"
+
+[[invalid_parameter.callers]]
+callsite = 0x0068a878
+function = "_fgets"
+
+[[invalid_parameter.callers]]
+callsite = 0x0068a95e
+function = "_fgets"
+
+[[invalid_parameter.callers]]
+callsite = 0x0068bc6f
+function = "FUN_0068bc6b"
+
+[[invalid_parameter.callers]]
+callsite = 0x0068c592
+function = "_raise"
+
+[[invalid_parameter.callers]]
+callsite = 0x0068cab2
+function = "strtoxq"
+
+[[invalid_parameter.callers]]
+callsite = 0x0068d144
+function = "FUN_0068d0d4"
+
+[[invalid_parameter.callers]]
+callsite = 0x0068da86
+function = "__vsnprintf_helper"
+
+[[invalid_parameter.callers]]
+callsite = 0x0068dab6
+function = "__vsnprintf_helper"
+
+[[invalid_parameter.callers]]
+callsite = 0x0068db9c
+function = "__vsprintf_s_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x0068dbf8
+function = "__vsprintf_s_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x0068dc3e
+function = "__vsnprintf_s_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x0068dd17
+function = "__vsnprintf_s_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x0068fb84
+function = "__cftoe2_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x0068fd0a
+function = "__cftoe_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x0068fdf3
+function = "__cftoa_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x00690172
+function = "__cftof2_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x0069027a
+function = "__cftof_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x0069034e
+function = "__cftog_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x00690a9b
+function = "__msize"
+
+[[invalid_parameter.callers]]
+callsite = 0x00693449
+function = "__close"
+
+[[invalid_parameter.callers]]
+callsite = 0x006934dd
+function = "__fileno"
+
+[[invalid_parameter.callers]]
+callsite = 0x00693713
+function = "__write_nolock"
+
+[[invalid_parameter.callers]]
+callsite = 0x00693780
+function = "__write_nolock"
+
+[[invalid_parameter.callers]]
+callsite = 0x00693cd6
+function = "__write"
+
+[[invalid_parameter.callers]]
+callsite = 0x00693da2
+function = "FUN_00693d5e"
+
+[[invalid_parameter.callers]]
+callsite = 0x00693fad
+function = "FUN_00693d5e"
+
+[[invalid_parameter.callers]]
+callsite = 0x0069429f
+function = "__filbuf"
+
+[[invalid_parameter.callers]]
+callsite = 0x006943fe
+function = "FUN_006943a3"
+
+[[invalid_parameter.callers]]
+callsite = 0x006944b0
+function = "FUN_006943a3"
+
+[[invalid_parameter.callers]]
+callsite = 0x006949b8
+function = "FUN_00694964"
+
+[[invalid_parameter.callers]]
+callsite = 0x00694a87
+function = "_memcpy_s"
+
+[[invalid_parameter.callers]]
+callsite = 0x00694ba2
+function = "__lseek"
+
+[[invalid_parameter.callers]]
+callsite = 0x00698825
+function = "_strcpy_s"
+
+[[invalid_parameter.callers]]
+callsite = 0x006988ec
+function = "__getdcwd_nolock"
+
+[[invalid_parameter.callers]]
+callsite = 0x00698924
+function = "__getdcwd_nolock"
+
+[[invalid_parameter.callers]]
+callsite = 0x00698ab3
+function = "__calloc_impl"
+
+[[invalid_parameter.callers]]
+callsite = 0x0069afa1
+function = "__commit"
+
+[[invalid_parameter.callers]]
+callsite = 0x0069b226
+function = "_strcat_s"
+
+[[invalid_parameter.callers]]
+callsite = 0x0069b2ad
+function = "_strncpy_s"
+
+[[invalid_parameter.callers]]
+callsite = 0x0069b35f
+function = "__set_error_mode"
+
+[[invalid_parameter.callers]]
+callsite = 0x0069b811
+function = "__lseeki64"
+
+[[invalid_parameter.callers]]
+callsite = 0x0069b852
+function = "__lseeki64"
+
+[[invalid_parameter.callers]]
+callsite = 0x0069b946
+function = "__isatty"
+
+[[invalid_parameter.callers]]
+callsite = 0x0069b9b5
+function = "__wctomb_s_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x0069ba2f
+function = "__wctomb_s_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x0069ca9f
+function = "__fptostr"
+
+[[invalid_parameter.callers]]
+callsite = 0x0069ccbe
+function = "__controlfp_s"
+
+[[invalid_parameter.callers]]
+callsite = 0x0069f3f6
+function = "FUN_0069f110"
+
+[[invalid_parameter.callers]]
+callsite = 0x0069f987
+function = "__Strftime_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x0069f9ba
+function = "__Strftime_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x0069fae7
+function = "__Strftime_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x006a306e
+function = "__get_osfhandle"
+
+[[invalid_parameter.callers]]
+callsite = 0x006a381f
+function = "FUN_006a3761"
+
+[[invalid_parameter.callers]]
+callsite = 0x006a3f9e
+function = "FID_conflict:__sopen_helper"
+
+[[invalid_parameter.callers]]
+callsite = 0x006a40b5
+function = "__mbsicmp_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x006a40ec
+function = "__mbsicmp_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x006a431b
+function = "__mbsnbcmp_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x006a4351
+function = "__mbsnbcmp_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x006a44e5
+function = "__ungetc_nolock"
+
+[[invalid_parameter.callers]]
+callsite = 0x006ace37
+function = "FUN_006acdde"
+
+[[invalid_parameter.callers]]
+callsite = 0x006aeea0
+function = "__get_daylight"
+
+[[invalid_parameter.callers]]
+callsite = 0x006aeed4
+function = "__get_dstbias"
+
+[[invalid_parameter.callers]]
+callsite = 0x006aef08
+function = "FUN_006aeeed"
+
+[[invalid_parameter.callers]]
+callsite = 0x006aef5d
+function = "__get_tzname"
+
+[[invalid_parameter.callers]]
+callsite = 0x006aef7d
+function = "__get_tzname"
+
+[[invalid_parameter.callers]]
+callsite = 0x006af7d0
+function = "xtoa_s"
+
+[[invalid_parameter.callers]]
+callsite = 0x006af7f4
+function = "xtoa_s"
+
+[[invalid_parameter.callers]]
+callsite = 0x006af910
+function = "x64toa_s"
+
+[[invalid_parameter.callers]]
+callsite = 0x006afe90
+function = "FUN_006afe75"
+
+[[invalid_parameter.callers]]
+callsite = 0x006b0619
+function = "__getenv_s_helper"
+
+[[invalid_parameter.callers]]
+callsite = 0x006b06ab
+function = "__dupenv_s_helper"
+
+[[invalid_parameter.callers]]
+callsite = 0x006b09b6
+function = "__mbsnbicoll_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x006b09f3
+function = "__mbsnbicoll_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x006b0f31
+function = "__strnicoll_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x006b0f6e
+function = "__strnicoll_l"
+
+[[invalid_parameter.callers]]
+callsite = 0x006b10db
+function = "FUN_006b10b7"
+
+[[invalid_parameter.callers]]
+callsite = 0x006b137e
+function = "__mbschr_l"
+
+[invoke_watson]
+address = 0x0068bb03
+
+[[invoke_watson.callers]]
+callsite = 0x0068b737
+function = "__invoke_watson_if_error"
+
+[[invoke_watson.callers]]
+callsite = 0x0068b7be
+function = "FUN_0068b741"
+
+[[invoke_watson.callers]]
+callsite = 0x0068b802
+function = "FUN_0068b741"
+
+[[invoke_watson.callers]]
+callsite = 0x0068b845
+function = "FUN_0068b741"
+
+[[invoke_watson.callers]]
+callsite = 0x0068b869
+function = "FUN_0068b741"
+
+[[invoke_watson.callers]]
+callsite = 0x0068b88b
+function = "FUN_0068b741"
+
+[[invoke_watson.callers]]
+callsite = 0x0068bc32
+function = "FUN_0068bc2e"
+
+[[invoke_watson.callers]]
+callsite = 0x0068bc56
+function = "FUN_0068bc37"
+
+[[invoke_watson.callers]]
+callsite = 0x0068c8be
+function = "___getlocaleinfo"
+
+[[invoke_watson.callers]]
+callsite = 0x0068c97b
+function = "___crtInitCritSecAndSpinCount"
+
+[[invoke_watson.callers]]
+callsite = 0x0068decb
+function = "__setenvp"
+
+[[invoke_watson.callers]]
+callsite = 0x0068e554
+function = "___heap_select"
+
+[[invoke_watson.callers]]
+callsite = 0x0068e56f
+function = "___heap_select"
+
+[[invoke_watson.callers]]
+callsite = 0x0068fc4b
+function = "__cftoe2_l"
+
+[[invoke_watson.callers]]
+callsite = 0x006904e6
+function = "__setdefaultprecision"
+
+[[invoke_watson.callers]]
+callsite = 0x0069274d
+function = "__strcats"
+
+[[invoke_watson.callers]]
+callsite = 0x006927ae
+function = "___lc_strtolc"
+
+[[invoke_watson.callers]]
+callsite = 0x00692849
+function = "___lc_strtolc"
+
+[[invoke_watson.callers]]
+callsite = 0x006928a7
+function = "___lc_lctostr"
+
+[[invoke_watson.callers]]
+callsite = 0x0069b0e1
+function = "FUN_0069b045"
+
+[[invoke_watson.callers]]
+callsite = 0x0069b180
+function = "FUN_0069b045"
+
+[[invoke_watson.callers]]
+callsite = 0x0069cc65
+function = "__fltout2"
+
+[[invoke_watson.callers]]
+callsite = 0x0069eb68
+function = "__Getdays_l"
+
+[[invoke_watson.callers]]
+callsite = 0x0069eba1
+function = "__Getdays_l"
+
+[[invoke_watson.callers]]
+callsite = 0x0069ec75
+function = "__Getmonths_l"
+
+[[invoke_watson.callers]]
+callsite = 0x0069eca9
+function = "__Getmonths_l"
+
+[[invoke_watson.callers]]
+callsite = 0x0069ee1a
+function = "__Gettnames_l"
+
+[[invoke_watson.callers]]
+callsite = 0x0069ee53
+function = "__Gettnames_l"
+
+[[invoke_watson.callers]]
+callsite = 0x0069eeb3
+function = "__Gettnames_l"
+
+[[invoke_watson.callers]]
+callsite = 0x0069eeec
+function = "__Gettnames_l"
+
+[[invoke_watson.callers]]
+callsite = 0x0069ef34
+function = "__Gettnames_l"
+
+[[invoke_watson.callers]]
+callsite = 0x0069ef6e
+function = "__Gettnames_l"
+
+[[invoke_watson.callers]]
+callsite = 0x0069efa8
+function = "__Gettnames_l"
+
+[[invoke_watson.callers]]
+callsite = 0x0069efe2
+function = "__Gettnames_l"
+
+[[invoke_watson.callers]]
+callsite = 0x0069f01c
+function = "__Gettnames_l"
+
+[[invoke_watson.callers]]
+callsite = 0x006a02cf
+function = "___get_qualified_locale"
+
+[[invoke_watson.callers]]
+callsite = 0x006a37ad
+function = "FUN_006a3761"
+
+[[invoke_watson.callers]]
+callsite = 0x006a37c8
+function = "FUN_006a3761"
+
+[[invoke_watson.callers]]
+callsite = 0x006ad685
+function = "FUN_006ad564"
+
+[[invoke_watson.callers]]
+callsite = 0x006ad6b1
+function = "FUN_006ad564"
+
+[[invoke_watson.callers]]
+callsite = 0x006ade8e
+function = "__set_controlfp"
+
+[[invoke_watson.callers]]
+callsite = 0x006af045
+function = "FUN_006aefff"
+
+[[invoke_watson.callers]]
+callsite = 0x006af060
+function = "FUN_006aefff"
+
+[[invoke_watson.callers]]
+callsite = 0x006af07b
+function = "FUN_006aefff"
+
+[[invoke_watson.callers]]
+callsite = 0x006af123
+function = "FUN_006aefff"
+
+[[invoke_watson.callers]]
+callsite = 0x006af270
+function = "FUN_006aefff"
+
+[[invoke_watson.callers]]
+callsite = 0x006af31f
+function = "FUN_006aefff"
+
+[[invoke_watson.callers]]
+callsite = 0x006af4ee
+function = "cvtdate"
+
+[[invoke_watson.callers]]
+callsite = 0x006af55a
+function = "__isindst_nolock"
+
+[[invoke_watson.callers]]
+callsite = 0x006b0681
+function = "__getenv_s_helper"
+
+[[invoke_watson.callers]]
+callsite = 0x006b071b
+function = "__dupenv_s_helper"
+
+[[invoke_watson.callers]]
+callsite = 0x006b1294
+function = "FUN_006b10b7"
+
+[[invoke_watson.callers]]
+callsite = 0x006b1340
+function = "__strdup"

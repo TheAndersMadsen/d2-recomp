@@ -1,0 +1,1172 @@
+# d2-recomp module manifest — DSETUP.dll
+# Seeded by tools/recomp/meta.py from dsetup_meta.json; curated fields survive `merge`.
+# Schema: docs/reversing/METADATA.md. All addresses are RVAs (VA - image_base).
+# stats: functions=199 exports=19 shimmed=0 skipped=0 named=78/199 (39.2%)
+
+[module]
+name = "DSETUP.dll"
+kind = "dll"
+sha256 = ""  # unknown: set --sha256
+image_base = 0x400000
+entry_rva = 0x0  # unknown: set --entry-rva
+image_size = 0x131ff
+source = "dsetup_meta.json"
+
+[[export]]
+name = "DirectXSetupGetVersion"
+ordinal = 11
+rva = 0x4900
+convention = "__stdcall"
+shim = false
+aliases = ["Ordinal_11"]
+
+[[export]]
+name = "DirectXLoadString"
+ordinal = 14
+rva = 0x4c0a
+convention = "__stdcall"
+shim = false
+aliases = ["Ordinal_14"]
+
+[[export]]
+name = "DirectXSetupShowEULA"
+ordinal = 16
+rva = 0x4c40
+convention = "__stdcall"
+shim = false
+aliases = ["Ordinal_16"]
+
+[[export]]
+name = "DirectXSetupGetEULAA"
+ordinal = 17
+rva = 0x4c76
+convention = "__stdcall"
+shim = false
+aliases = ["Ordinal_17"]
+
+[[export]]
+name = "DirectXSetupGetEULAW"
+ordinal = 18
+rva = 0x4cac
+convention = "__stdcall"
+shim = false
+aliases = ["Ordinal_18"]
+
+[[export]]
+name = "DirectXSetupCallback"
+ordinal = 12
+rva = 0x4e23
+convention = "__stdcall"
+shim = false
+aliases = ["Ordinal_12"]
+
+[[export]]
+name = "DirectXSetupGetFileVersion"
+ordinal = 13
+rva = 0x4f51
+convention = "__stdcall"
+shim = false
+aliases = ["Ordinal_13"]
+
+[[export]]
+name = "DirectXSetupSetCallback"
+ordinal = 10
+rva = 0x5104
+convention = "__stdcall"
+shim = false
+aliases = ["Ordinal_10"]
+
+[[export]]
+name = "DirectXSetupA"
+ordinal = 5
+rva = 0x512c
+convention = "__stdcall"
+shim = false
+aliases = ["Ordinal_5"]
+
+[[export]]
+name = "DirectXSetupW"
+ordinal = 8
+rva = 0x523f
+convention = "__stdcall"
+shim = false
+aliases = ["Ordinal_8"]
+
+[[export]]
+name = "DirectXDeviceDriverSetupA"
+ordinal = 1
+rva = 0x536f
+convention = "__stdcall"
+shim = false
+aliases = ["Ordinal_1"]
+
+[[export]]
+name = "DirectXDeviceDriverSetupW"
+ordinal = 2
+rva = 0x540e
+convention = "__stdcall"
+shim = false
+aliases = ["Ordinal_2"]
+
+[[export]]
+name = "DirectXUnRegisterApplication"
+ordinal = 9
+rva = 0x5572
+convention = "__stdcall"
+shim = false
+aliases = ["Ordinal_9"]
+
+[[export]]
+name = "DirectXSetupIsJapan"
+ordinal = 6
+rva = 0x58a7
+convention = "__stdcall"
+shim = false
+aliases = ["Ordinal_6"]
+
+[[export]]
+name = "DirectXSetupIsEng"
+ordinal = 15
+rva = 0x58d6
+convention = "__stdcall"
+shim = false
+aliases = ["Ordinal_15"]
+
+[[export]]
+name = "DirectXRegisterApplicationA"
+ordinal = 3
+rva = 0x5b48
+convention = "__stdcall"
+shim = false
+aliases = ["Ordinal_3"]
+
+[[export]]
+name = "DirectXRegisterApplicationW"
+ordinal = 4
+rva = 0x5f20
+convention = "__stdcall"
+shim = false
+aliases = ["Ordinal_4"]
+
+[[export]]
+name = "DirectXSetupIsJapanNec"
+ordinal = 7
+rva = 0x633f
+convention = "__stdcall"
+shim = false
+aliases = ["Ordinal_7"]
+
+[[export]]
+name = "entry"
+ordinal = 1000
+rva = 0x6aab
+convention = "__stdcall"
+shim = false
+
+[[function]]
+entry = 0x44d5
+name = "FUN_004044d5"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x45e9
+name = "FUN_004045e9"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x46cb
+name = "FUN_004046cb"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x4900
+name = "DirectXSetupGetVersion"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x4958
+name = "FUN_00404958"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x4c0a
+name = "DirectXLoadString"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x4c40
+name = "DirectXSetupShowEULA"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x4c76
+name = "DirectXSetupGetEULAA"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x4cac
+name = "DirectXSetupGetEULAW"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x4dd3
+name = "FUN_00404dd3"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x4e23
+name = "DirectXSetupCallback"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x4f51
+name = "DirectXSetupGetFileVersion"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x5104
+name = "DirectXSetupSetCallback"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x512c
+name = "DirectXSetupA"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x523f
+name = "DirectXSetupW"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x536f
+name = "DirectXDeviceDriverSetupA"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x540e
+name = "DirectXDeviceDriverSetupW"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x54ad
+name = "FUN_004054ad"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x5572
+name = "DirectXUnRegisterApplication"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x58a7
+name = "DirectXSetupIsJapan"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x58d6
+name = "DirectXSetupIsEng"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x5905
+name = "FUN_00405905"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x5a05
+name = "FUN_00405a05"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x5b05
+name = "FUN_00405b05"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x5b48
+name = "DirectXRegisterApplicationA"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x5f20
+name = "DirectXRegisterApplicationW"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x633f
+name = "DirectXSetupIsJapanNec"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x6373
+name = "FUN_00406373"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x642d
+name = "FUN_0040642d"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x6468
+name = "FUN_00406468"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x64aa
+name = "FUN_004064aa"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x64de
+name = "FUN_004064de"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x6519
+name = "FUN_00406519"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x6602
+name = "FUN_00406602"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x674d
+name = "FUN_0040674d"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x67a6
+name = "___security_init_cookie"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x6819
+name = "FUN_00406819"
+convention = "__fastcall"
+
+[[function]]
+entry = 0x692b
+name = "FUN_0040692b"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x6aab
+name = "entry"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x6b4f
+name = "FUN_00406b4f"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x6b8c
+name = "_free"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x6bdf
+name = "FUN_00406bdf"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x6c02
+name = "__heap_alloc"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x6c74
+name = "FUN_00406c74"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x6c82
+name = "FUN_00406c82"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x6cb5
+name = "FUN_00406cb5"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x6ce0
+name = "_strrchr"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x6d0c
+name = "__snprintf"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x6d6a
+name = "FUN_00406d6a"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x6e07
+name = "FUN_00406e07"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x6e17
+name = "FUN_00406e17"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x6ed9
+name = "FUN_00406ed9"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x6f2f
+name = "_fclose"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x6f78
+name = "FUN_00406f78"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x6f85
+name = "FUN_00406f85"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x6ff2
+name = "FUN_00406ff2"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x7001
+name = "__strtime"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x706f
+name = "__strdate"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x70e6
+name = "__fsopen"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x7138
+name = "FUN_00407138"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x7147
+name = "FUN_00407147"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x7163
+name = "__vsnprintf"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x71c0
+name = "FUN_004071c0"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x71f8
+name = "__initterm"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x721a
+name = "FUN_0040721a"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x726a
+name = "FUN_0040726a"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x730b
+name = "FUN_0040730b"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x7327
+name = "FUN_00407327"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x733f
+name = "FUN_0040733f"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x7362
+name = "FUN_00407362"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x737f
+name = "FUN_0040737f"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x73f2
+name = "FUN_004073f2"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x754d
+name = "FUN_0040754d"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x755b
+name = "FUN_0040755b"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x7569
+name = "FUN_00407569"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x75d8
+name = "FUN_004075d8"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x76a6
+name = "FUN_004076a6"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x76bc
+name = "FUN_004076bc"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x78bf
+name = "__ioterm"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x7912
+name = "FUN_00407912"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x79f9
+name = "parse_cmdline"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x7b6c
+name = "__setargv"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x7c15
+name = "FUN_00407c15"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x7d42
+name = "FUN_00407d42"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x7d61
+name = "FUN_00407d61"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x7dbd
+name = "FUN_00407dbd"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x7e50
+name = "__chkstk"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x7e92
+name = "FUN_00407e92"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x807f
+name = "__FF_MSGBANNER"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x80bd
+name = "__mtinitlocks"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x810d
+name = "__mtdeletelocks"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x8169
+name = "FUN_00408169"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x8185
+name = "FUN_00408185"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x820b
+name = "__lock"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x8243
+name = "FUN_00408243"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x8296
+name = "FUN_00408296"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x82cb
+name = "___sbh_free_block"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x85ea
+name = "___sbh_alloc_new_region"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x86a6
+name = "___sbh_alloc_new_group"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x87b3
+name = "___sbh_alloc_block"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x8ab8
+name = "__SEH_prolog"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x8af3
+name = "__SEH_epilog"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x8bf2
+name = "FUN_00408bf2"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x8c12
+name = "FUN_00408c12"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x8c38
+name = "__flsbuf"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x8d58
+name = "write_char"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x8d90
+name = "write_multi_char"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x8dbb
+name = "FUN_00408dbb"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x8dfa
+name = "FUN_00408dfa"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x97d5
+name = "___isctype_mt"
+convention = "__thiscall"
+
+[[function]]
+entry = 0x9853
+name = "FUN_00409853"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x9927
+name = "___updatetlocinfo_lk"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x99ef
+name = "___updatetlocinfo"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x9a21
+name = "FUN_00409a21"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x9a69
+name = "FUN_00409a69"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x9af6
+name = "__close"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x9b6d
+name = "FUN_00409b6d"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x9b96
+name = "FUN_00409b96"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x9bcb
+name = "FUN_00409bcb"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x9c32
+name = "FUN_00409c32"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x9c6a
+name = "flsall"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x9d0a
+name = "FUN_00409d0a"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x9d36
+name = "FUN_00409d36"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x9d52
+name = "___initstdio"
+convention = "__stdcall"
+
+[[function]]
+entry = 0x9e19
+name = "FUN_00409e19"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x9e53
+name = "FUN_00409e53"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x9e80
+name = "FUN_00409e80"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x9eba
+name = "FUN_00409eba"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x9ee7
+name = "FUN_00409ee7"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x9f79
+name = "FUN_00409f79"
+convention = "__cdecl"
+
+[[function]]
+entry = 0x9fac
+name = "FUN_00409fac"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xa0ca
+name = "__openfile"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xa239
+name = "FUN_0040a239"
+convention = "__stdcall"
+
+[[function]]
+entry = 0xa247
+name = "FUN_0040a247"
+convention = "__stdcall"
+
+[[function]]
+entry = 0xa255
+name = "FUN_0040a255"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xa2d2
+name = "__getstream"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xa3eb
+name = "FUN_0040a3eb"
+convention = "__stdcall"
+
+[[function]]
+entry = 0xa3f9
+name = "_CPtoLCID"
+convention = "__stdcall"
+
+[[function]]
+entry = 0xa42d
+name = "setSBCS"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xa45d
+name = "FUN_0040a45d"
+convention = "__stdcall"
+
+[[function]]
+entry = 0xa5f9
+name = "__setmbcp_lk"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xa790
+name = "__setmbcp"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xa8d7
+name = "FUN_0040a8d7"
+convention = "__stdcall"
+
+[[function]]
+entry = 0xa8e5
+name = "___initmbctable"
+convention = "__stdcall"
+
+[[function]]
+entry = 0xa908
+name = "FUN_0040a908"
+convention = "__stdcall"
+
+[[function]]
+entry = 0xa922
+name = "___crtInitCritSecAndSpinCount"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xa9b2
+name = "___crtMessageBoxA"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xaac0
+name = "_strncpy"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xabd0
+name = "FUN_0040abd0"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xaf0c
+name = "__global_unwind2"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xaf67
+name = "FUN_0040af67"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xb003
+name = "FUN_0040b003"
+convention = "__stdcall"
+
+[[function]]
+entry = 0xb026
+name = "FUN_0040b026"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xb257
+name = "FUN_0040b257"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xb2d3
+name = "FID_conflict:__lseek"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xb35a
+name = "FUN_0040b35a"
+convention = "__stdcall"
+
+[[function]]
+entry = 0xb383
+name = "FUN_0040b383"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xb57d
+name = "FID_conflict:__lseek"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xb604
+name = "FUN_0040b604"
+convention = "__stdcall"
+
+[[function]]
+entry = 0xb62d
+name = "FUN_0040b62d"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xb67b
+name = "FUN_0040b67b"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xb6b0
+name = "___wctomb_mt"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xb717
+name = "FUN_0040b717"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xb750
+name = "__aulldvrm"
+convention = "__stdcall"
+
+[[function]]
+entry = 0xb7ea
+name = "FUN_0040b7ea"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xb9b1
+name = "___free_lc_time"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xbb4b
+name = "FUN_0040bb4b"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xbbb5
+name = "FUN_0040bbb5"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xbca0
+name = "FUN_0040bca0"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xbcf0
+name = "_strncmp"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xbd30
+name = "FUN_0040bd30"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xbd6f
+name = "FUN_0040bd6f"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xbdf4
+name = "FUN_0040bdf4"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xbe7d
+name = "FUN_0040be7d"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xbec9
+name = "FUN_0040bec9"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xbf46
+name = "FUN_0040bf46"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xbf72
+name = "FUN_0040bf72"
+convention = "__stdcall"
+
+[[function]]
+entry = 0xc0c7
+name = "__commit"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xc167
+name = "FUN_0040c167"
+convention = "__stdcall"
+
+[[function]]
+entry = 0xc188
+name = "__fcloseall"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xc21a
+name = "FUN_0040c21a"
+convention = "__stdcall"
+
+[[function]]
+entry = 0xc228
+name = "__tsopen_lk"
+convention = "__thiscall"
+
+[[function]]
+entry = 0xc516
+name = "__sopen"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xc55b
+name = "FUN_0040c55b"
+convention = "__stdcall"
+
+[[function]]
+entry = 0xc570
+name = "FUN_0040c570"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xc941
+name = "__lseeki64_lk"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xc9cb
+name = "FUN_0040c9cb"
+convention = "__stdcall"
+
+[[function]]
+entry = 0xc9d9
+name = "___ansicp"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xca23
+name = "FUN_0040ca23"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xcc12
+name = "FUN_0040cc12"
+convention = "__stdcall"
+
+[[function]]
+entry = 0xcca0
+name = "FUN_0040cca0"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xccef
+name = "FUN_0040ccef"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xce41
+name = "__read_lk"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xd030
+name = "FUN_0040d030"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xd090
+name = "FUN_0040d090"
+convention = "__cdecl"
+
+[[function]]
+entry = 0xd1e2
+name = "RtlUnwind"
+convention = "__stdcall"
+
+[[function]]
+entry = 0xd1e8
+name = "VerQueryValueA"
+convention = "__stdcall"
+
+[[function]]
+entry = 0xd1ee
+name = "GetFileVersionInfoA"
+convention = "__stdcall"
+
+[[function]]
+entry = 0xd1f4
+name = "GetFileVersionInfoSizeA"
+convention = "__stdcall"
+
+# [[known_global]] — curated data addresses go here, e.g.
+# [[known_global]]
+# name = "sgptDataTables"
+# rva = 0x2d3a0
+# size = 0x28
+# comment = "master data-table pointer array"
+
+# [[jumptables]] — optional dispatch-site hints, e.g.
+# [[jumptables]]
+# site = 0x401234
+# targets = [0x401240, 0x401260]
+

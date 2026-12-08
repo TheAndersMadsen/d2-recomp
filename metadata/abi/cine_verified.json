@@ -1,0 +1,379 @@
+{
+  "schema_version": 1,
+  "status": "verified_bounded_static_contract",
+  "runtime_ready": false,
+  "scope": "Exact local 1.14b Game.exe and paired binkw32.dll; three statically recovered Bink caller/frame paths. Machine ABI facts, not a recovered SDK C header or full vendor API.",
+  "binaries": {
+    "game": {
+      "path": "priv/game/1.14b/PC/Game.exe",
+      "sha256": "0680e266b1fbbc8e7815b0a7c4f67267de38fd9063fceeae2da0306389a52178",
+      "size_bytes": 3590120,
+      "pe_file_version": "1.14.1.68",
+      "image_base": "0x400000"
+    },
+    "bink": {
+      "path": "priv/game/1.14b/PC/binkw32.dll",
+      "sha256": "3cd2c70b7245d5d358a5d7d36c8ec68195818a3197cf02d72debeb6f7cd4f273",
+      "size_bytes": 200704,
+      "pe_file_version": "3.0.0.0",
+      "image_base": "0x10000000"
+    }
+  },
+  "pair": {
+    "open": {
+      "symbol": "_BinkOpen@8",
+      "export_ordinal": 34,
+      "rva": "0x00007b50",
+      "game_iat_va": "0x006cd52c",
+      "calling_convention": "x86_stdcall",
+      "stack_bytes": 8,
+      "parameters": [
+        {
+          "index": 0,
+          "entry_stack_offset": 4,
+          "width_bits": 32,
+          "interpretation_in_observed_calls": "borrowed Win32 file handle; current file position is movie origin"
+        },
+        {
+          "index": 1,
+          "entry_stack_offset": 8,
+          "width_bits": 32,
+          "interpretation": "flag bitmask"
+        }
+      ],
+      "return": {
+        "register": "EAX",
+        "width_bits": 32,
+        "failure_value": 0,
+        "success": "guest address of live Bink object; directly dereferenced by game",
+        "evidence": [
+          "vendor_open",
+          "game_open_a",
+          "game_open_b",
+          "game_open_c"
+        ]
+      },
+      "source_evidence": [
+        "vendor_source",
+        "vendor_read",
+        "game_source"
+      ]
+    },
+    "close": {
+      "symbol": "_BinkClose@4",
+      "export_ordinal": 16,
+      "rva": "0x00009940",
+      "game_iat_va": "0x006cd518",
+      "calling_convention": "x86_stdcall",
+      "stack_bytes": 4,
+      "parameters": [
+        {
+          "index": 0,
+          "entry_stack_offset": 4,
+          "width_bits": 32,
+          "interpretation": "object address returned by open, or zero"
+        }
+      ],
+      "return": {
+        "semantic_result": "none consumed by any of the six recovered game call sites",
+        "eax_contract": "unspecified; null path preserves incoming EAX, nonnull path has incidental callee values",
+        "source_language_return_type": null
+      },
+      "null_behavior": "no object access or cleanup",
+      "nonnull_behavior": "stop/wait service, release internal resources, clear and free object; object invalid after return",
+      "borrowed_source_handle_closed": false,
+      "repeated_nonnull_close_supported": false,
+      "evidence": [
+        "vendor_close",
+        "vendor_io_close",
+        "vendor_free",
+        "game_open_a",
+        "game_open_b",
+        "game_open_c"
+      ]
+    }
+  },
+  "source_modes": [
+    {
+      "condition": "flags & 0x04000000 != 0",
+      "kind": "borrowed memory containing complete movie",
+      "observed_game_use": false,
+      "lifetime": "vendor retains interior source pointers; close skips freeing borrowed movie memory",
+      "evidence": [
+        "vendor_open",
+        "vendor_close",
+        "vendor_frame_select"
+      ]
+    },
+    {
+      "condition": "flags & 0x04000000 == 0 and flags & 0x00800000 != 0",
+      "kind": "borrowed Win32 file handle",
+      "observed_game_use": true,
+      "lifetime": "caller keeps handle valid through close and closes it separately, including after open failure",
+      "origin": "capture current file position with SetFilePointer(handle,0,NULL,FILE_CURRENT); later movie offsets are relative to captured origin",
+      "evidence": [
+        "vendor_source",
+        "vendor_read",
+        "vendor_io_close",
+        "game_source",
+        "game_open_a",
+        "game_open_b",
+        "game_open_c"
+      ]
+    },
+    {
+      "condition": "flags & (0x04000000 | 0x00800000) == 0",
+      "kind": "NUL-terminated ANSI filename passed to CreateFileA",
+      "observed_game_use": false,
+      "lifetime": "vendor owns file handle it opens; source string not the retained streaming source",
+      "evidence": [
+        "vendor_source",
+        "vendor_io_close"
+      ]
+    }
+  ],
+  "observed_call_flags": [
+    {
+      "caller_mode": "other than 1, 2, 3",
+      "value": "0x00800000"
+    },
+    {
+      "caller_mode": 1,
+      "value": "0x30800000"
+    },
+    {
+      "caller_mode": 2,
+      "value": "0x10800000"
+    },
+    {
+      "caller_mode": 3,
+      "value": "0x40800000"
+    }
+  ],
+  "dimension_flags": {
+    "mask": "0x70000000",
+    "observed_effects": {
+      "0x10000000": "height doubled",
+      "0x30000000": "width doubled",
+      "0x40000000": "width and height doubled"
+    },
+    "zero_mode": "inherits header mode bits; does not unconditionally imply unscaled dimensions",
+    "scope": "effective object dimensions only; complete pixel copy/scaling semantics not audited",
+    "evidence": [
+      "vendor_open"
+    ]
+  },
+  "guest_object": {
+    "opaque": false,
+    "minimum_direct_read_extent_bytes": 16,
+    "full_layout_verified": false,
+    "fields": [
+      {
+        "offset": 0,
+        "width_bits": 32,
+        "meaning": "effective output width",
+        "read_vas": [
+          "0x0050e01b",
+          "0x00511a2f",
+          "0x006bd4af"
+        ]
+      },
+      {
+        "offset": 4,
+        "width_bits": 32,
+        "meaning": "effective output height",
+        "read_vas": [
+          "0x0050e03c",
+          "0x0050dedf",
+          "0x00511a50",
+          "0x005118f5",
+          "0x006bd4d0",
+          "0x006bd366"
+        ]
+      },
+      {
+        "offset": 8,
+        "width_bits": 32,
+        "meaning": "total frame count",
+        "read_vas": [
+          "0x0050df13",
+          "0x00511932",
+          "0x006bd3a3"
+        ]
+      },
+      {
+        "offset": 12,
+        "width_bits": 32,
+        "meaning": "current frame number; one-based, initialized to 1 before successful open returns",
+        "read_vas": [
+          "0x0050df10",
+          "0x0051192f",
+          "0x006bd3a0"
+        ]
+      }
+    ],
+    "evidence": [
+      "vendor_open",
+      "vendor_frame_select",
+      "vendor_next",
+      "game_open_a",
+      "game_frame_a",
+      "game_open_b",
+      "game_frame_b",
+      "game_open_c",
+      "game_frame_c"
+    ],
+    "completeness": "direct reads in recovered callers and their frame helpers, backed by all 33 Ghidra references to three object globals; not a whole-program alias proof"
+  },
+  "game_paths": [
+    {
+      "open_function": "0x0050df40",
+      "frame_function": "0x0050de50",
+      "object_global": "0x00878d4c",
+      "open_call": "0x0050dfd7",
+      "close_calls": [
+        "0x0050dfff",
+        "0x0050e140"
+      ]
+    },
+    {
+      "open_function": "0x00511950",
+      "frame_function": "0x00511860",
+      "object_global": "0x00879800",
+      "open_call": "0x005119ef",
+      "close_calls": [
+        "0x00511a13",
+        "0x00511b59"
+      ]
+    },
+    {
+      "open_function": "0x006bd3d0",
+      "frame_function": "0x006bd2d0",
+      "object_global": "0x00981c50",
+      "open_call": "0x006bd46f",
+      "close_calls": [
+        "0x006bd493",
+        "0x006bd5d9"
+      ]
+    }
+  ],
+  "evidence_ranges": [
+    {
+      "id": "vendor_source",
+      "binary": "bink",
+      "va_start": "0x10001150",
+      "va_end_exclusive": "0x1000120b",
+      "sha256": "a9e6883781f8597aa3869d5960c0840377d09ae917aa6f0ae0cc62df2b285d1b"
+    },
+    {
+      "id": "vendor_read",
+      "binary": "bink",
+      "va_start": "0x10001210",
+      "va_end_exclusive": "0x100012b7",
+      "sha256": "b796962b15193848aadeea81078903aff9f072d6b8c13058483a16b23f769618"
+    },
+    {
+      "id": "vendor_io_close",
+      "binary": "bink",
+      "va_start": "0x10001660",
+      "va_end_exclusive": "0x100016b7",
+      "sha256": "42f10c3fe998c98632597775ec0a84b0c50fbb31a04ab0bd04fda174dafee6fd"
+    },
+    {
+      "id": "vendor_open",
+      "binary": "bink",
+      "va_start": "0x10007b50",
+      "va_end_exclusive": "0x100086a1",
+      "sha256": "0d27d9b941fb56560a06f3a1f646fd7c102dad861607b264be6723a18459165a"
+    },
+    {
+      "id": "vendor_frame_select",
+      "binary": "bink",
+      "va_start": "0x100086b0",
+      "va_end_exclusive": "0x10008769",
+      "sha256": "89ddeb623afa7bc72ac191d4b3c23ee819a75616e05ffd83171a165975d932d5"
+    },
+    {
+      "id": "vendor_next",
+      "binary": "bink",
+      "va_start": "0x10009720",
+      "va_end_exclusive": "0x1000976d",
+      "sha256": "89e3742001c34098f6eb30e2ada9a551bfe1cf5cd6718a679dcac5e188e0ad50"
+    },
+    {
+      "id": "vendor_close",
+      "binary": "bink",
+      "va_start": "0x10009940",
+      "va_end_exclusive": "0x10009a0d",
+      "sha256": "6f953d2c2eee1d6873f5a2ac4c4b578b82adec69c00a2b0bdad3ddaece044e0e"
+    },
+    {
+      "id": "vendor_free",
+      "binary": "bink",
+      "va_start": "0x10001050",
+      "va_end_exclusive": "0x10001069",
+      "sha256": "e1b18c636220bea1e4ac17fe4918c1f60dd226b8b4c773820c5f35ecf4687ffd"
+    },
+    {
+      "id": "game_source",
+      "binary": "game",
+      "va_start": "0x00414aa0",
+      "va_end_exclusive": "0x00414da8",
+      "sha256": "2a16dbe5440e3a9decc3a0e1dc97ee110dafa0ed6ad89212f0bb32b672c30c7d"
+    },
+    {
+      "id": "game_open_a",
+      "binary": "game",
+      "va_start": "0x0050df40",
+      "va_end_exclusive": "0x0050e16d",
+      "sha256": "a83a53779e745c27a8c461ecfaccb10a17ef771060ca7db6a2ef4da3a499fc9a"
+    },
+    {
+      "id": "game_frame_a",
+      "binary": "game",
+      "va_start": "0x0050de50",
+      "va_end_exclusive": "0x0050df31",
+      "sha256": "57234646fde2ea6d4d6ed8565e4496036b9eec3cdcc829c9c7983fd9db605bfb"
+    },
+    {
+      "id": "game_open_b",
+      "binary": "game",
+      "va_start": "0x00511950",
+      "va_end_exclusive": "0x00511b99",
+      "sha256": "5f35c5b97912c620344f762c9e1a9bd9975791a8136d801858f7553298e6d861"
+    },
+    {
+      "id": "game_frame_b",
+      "binary": "game",
+      "va_start": "0x00511860",
+      "va_end_exclusive": "0x0051194f",
+      "sha256": "ef6c4a5044b6e1dbe825eb74b351efadf467cda9fc5eea5a300b3dae754e49a3"
+    },
+    {
+      "id": "game_open_c",
+      "binary": "game",
+      "va_start": "0x006bd3d0",
+      "va_end_exclusive": "0x006bd61a",
+      "sha256": "842b26f250d68bdff0f0a828a20e40123283a62fc24e345f7e5de0b9a6fce084"
+    },
+    {
+      "id": "game_frame_c",
+      "binary": "game",
+      "va_start": "0x006bd2d0",
+      "va_end_exclusive": "0x006bd3c0",
+      "sha256": "317acfc711e54aba39ecb0ebd58c66c39e5bf3d12a9376f1fed561f29ba7febe"
+    }
+  ],
+  "limitations": [
+    "Static analysis only: no vendor execution, boot, successful runtime bridge, or playback verification.",
+    "No exact SDK C typedef, signedness, const qualification or formal close return declaration claimed.",
+    "No Smacker contract or 1.14d compatibility claim.",
+    "No full Bink object layout or complete flag/API compatibility claim.",
+    "Backend/source-resolution integration and other frame imports remain unimplemented."
+  ],
+  "reproduce": {
+    "local_command": "nice -n 10 python3 build/w22-cine-abi/verify.py",
+    "private_audit": "build/w22-cine-abi/audit-3vqlwhmd",
+    "method": "PE resource/import/export parsing, independent LLVM disassembly, read-only existing Ghidra 12.1.4 game analysis; each VA interval is [start,end)."
+  }
+}

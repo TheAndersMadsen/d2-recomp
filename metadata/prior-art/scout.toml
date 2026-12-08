@@ -1,0 +1,249 @@
+# Original research summaries and provenance only; no game bytes or third-party code.
+schema_version = 1
+agent = "research-scout"
+wave = 10
+checked_date = "2026-10-07"
+report = "docs/research/SCOUT.md"
+downloaded_research_code_executed = false
+local_project_tests_executed = true
+game_packages_acquired = false
+performance_measured = false
+top_ten = ["SC-01", "SC-11", "SC-03", "SC-07", "SC-08", "SC-05", "SC-04", "SC-09", "SC-06", "SC-10"]
+evidence_key = "V=source/files read; R=primary page read; S=secondhand; none implies execution"
+scope = "New leads and corrections, not a repeat of the existing prior-art survey"
+
+[[finding]]
+id = "SC-01"
+title = "Official CRT FunctionID databases already installed"
+evidence = ["V"]
+source_date = "2025-07-17"
+date_kind = "repository revision"
+license = "Apache-2.0"
+owners = ["crt-native"]
+revision = "da6c2ae8f8507ebdb6c92ec2e260db8bb6e50643"
+url = "https://github.com/NationalSecurityAgency/ghidra-data/tree/da6c2ae8f8507ebdb6c92ec2e260db8bb6e50643/FunctionID"
+license_url = "https://github.com/NationalSecurityAgency/ghidra-data/blob/da6c2ae8f8507ebdb6c92ec2e260db8bb6e50643/LICENSE"
+sources = ["https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/FunctionID/data/building_fid.txt"]
+accelerates = "CRT candidate identification; removes proprietary-library acquisition search"
+limitations = "FID collisions, common functions and candidate ambiguity remain; scout did not run Ghidra"
+next_action = "Use local vsOlder_x86.fidbf with VS2005 candidates and retain ambiguous matches"
+checked_date = "2026-10-07"
+
+[[finding]]
+id = "SC-02"
+title = "VC8 Rich-header evidence and service-pack ambiguity"
+evidence = ["V"]
+source_date = "2026-09-24"
+date_kind = "repository revision"
+license = "BSD-2-Clause"
+owners = ["crt-native"]
+revision = "49f2dc93504db4a669c968fa80eb9b34591cb557"
+url = "https://github.com/dishather/richprint/blob/49f2dc93504db4a669c968fa80eb9b34591cb557/comp_id.txt"
+license_url = "https://github.com/dishather/richprint/blob/49f2dc93504db4a669c968fa80eb9b34591cb557/COPYING"
+sources = []
+accelerates = "Selects VS2005 family and prevents unsupported service-pack or VS2015 attribution"
+limitations = "Author-maintained catalogue, not Microsoft specification; RTM and SP1 IDs coincide"
+next_action = "Keep service pack unknown; combine header facts with CRT-owner FID results"
+checked_date = "2026-10-07"
+
+[[finding]]
+id = "SC-03"
+title = "Historical Diablo II 1.13d static ARM port"
+evidence = ["R"]
+source_date = "2015-12-05"
+date_kind = "package update; first release 2015-11-22"
+license = "Game translation license not established; no game code acquired"
+owners = ["boot-lead", "net-protocol", "perf"]
+url = "https://repo.openpandora.org/?app=package.diablo2&p=2&page=detail"
+license_url = ""
+sources = ["https://pyra-handheld.com/boards/threads/diablo-2.76632/", "https://pyra-handheld.com/boards/threads/diablo-2.76632/page-5"]
+accelerates = "D2-specific native ARM feasibility, alignment/path/idle regression priorities and version-matched LAN expectations"
+limitations = "Historical maintainer/tester reports; no local run, video verification, 1.14b, ARM64 or iOS proof"
+next_action = "Test alignment and case folding now; profile polling power after first interactive frame"
+checked_date = "2026-10-07"
+
+[[finding]]
+id = "SC-04"
+title = "Dark Magic: new rewrite with non-vanilla networking"
+evidence = ["V"]
+source_date = "2026-08-20"
+date_kind = "repository revision"
+license = "MIT application root; no reuse license established for pinned standalone COF/DS1/DT1 modules"
+owners = ["abyss-harvest", "asset-finisher"]
+revision = "f1a302c2c40763040ff89371c87fd7145a7ea6b0"
+url = "https://github.com/gravestench/dark-magic/tree/f1a302c2c40763040ff89371c87fd7145a7ea6b0"
+license_url = "https://github.com/gravestench/dark-magic/blob/f1a302c2c40763040ff89371c87fd7145a7ea6b0/LICENSE"
+sources = ["https://github.com/gravestench/dark-magic/blob/f1a302c2c40763040ff89371c87fd7145a7ea6b0/ROADMAP.md", "https://github.com/gravestench/dark-magic/blob/f1a302c2c40763040ff89371c87fd7145a7ea6b0/docs/formats/SOURCE_MATRIX.md", "https://github.com/gravestench/ds1/blob/c25fae6ef7a88b8365c172318c87d4bc5991922d/pkg/version.go", "https://github.com/gravestench/ds1/blob/c25fae6ef7a88b8365c172318c87d4bc5991922d/pkg/siramy_regression_test.go", "https://github.com/gravestench/ds1/blob/c25fae6ef7a88b8365c172318c87d4bc5991922d/pkg/corpus_manual_test.go"]
+accelerates = "Format research and synthetic test-case design; eliminates a false original-protocol multiplayer replacement"
+limitations = "Incomplete Go/Lua rewrite; roadmap excludes vanilla client/server protocol; wrappers are not retail decoder oracles; manual DS1 corpus test defaults to skip; NPC/action and v12 substitution boundaries differ from local parser"
+next_action = "Settle DS1 thresholds against owned files/original loader; continue DCC/DC6 audit; do not copy unlicensed modules"
+checked_date = "2026-10-07"
+module_revisions = ["cof:fefe92fa128bd72b16546b5057d94d8f7cb659d0", "ds1:c25fae6ef7a88b8365c172318c87d4bc5991922d", "dt1:e413758e7628fde1d65ed2fab4c242ed79d15818"]
+module_source_dates = ["cof:2026-08-10", "ds1:2026-08-19", "dt1:2026-08-11"]
+
+[[finding]]
+id = "SC-05"
+title = "VCMI native iOS user-data and multiplayer precedent"
+evidence = ["V", "R"]
+source_date = "2026-10-06"
+date_kind = "repository revision; iOS/multiplayer release announcement 2022-12-23"
+license = "GPL-2.0-or-later code; study only"
+owners = ["apple-shell"]
+revision = "c251cd613211beaff45fd96777d67807198a3d74"
+url = "https://github.com/vcmi/vcmi/blob/c251cd613211beaff45fd96777d67807198a3d74/docs/players/Installation_iOS.md"
+license_url = "https://github.com/vcmi/vcmi/blob/c251cd613211beaff45fd96777d67807198a3d74/license.txt"
+sources = ["https://vcmi.eu/download/", "https://vcmi.eu/blog/2022/12/23/vcmi-110-released/", "https://github.com/vcmi/vcmi/blob/c251cd613211beaff45fd96777d67807198a3d74/clientapp/ios/startSDL.mm"]
+accelerates = "Files/Finder/import UX and external-beta packaging; UIKit/SDL lifecycle study"
+limitations = "Guide says App Store remains a goal; TestFlight capacity not checked; no approval or IP inference for translated Blizzard code"
+next_action = "Use documented data import patterns and distinguish beta from App Store availability"
+checked_date = "2026-10-07"
+
+[[finding]]
+id = "SC-06"
+title = "Updated Apple distribution routes and ScummVM date correction"
+evidence = ["R"]
+source_date = "2026-10-07"
+date_kind = "live-page check; EU terms effective 2026-10-01, ScummVM announcement 2023-12-30"
+license = "Apple and ScummVM primary documentation; no text/code reuse grant assumed; ScummVM engine GPL-3.0"
+owners = ["apple-shell"]
+url = "https://developer.apple.com/support/web-distribution-eu/"
+license_url = ""
+sources = ["https://developer.apple.com/testflight/", "https://developer.apple.com/app-store/review/guidelines/", "https://www.scummvm.org/news/20231230/", "https://www.scummvm.org/news/20230907/", "https://developer.apple.com/news/upcoming-requirements/?id=04282026a"]
+accelerates = "Correct distribution-route planning without an obsolete sole EU eligibility criterion"
+limitations = "Dated planning evidence, not legal clearance or guaranteed review acceptance; account-specific eligibility remains"
+next_action = "Correct launch date; evaluate current eligibility for actual developer and proposed package"
+checked_date = "2026-10-07"
+
+[[finding]]
+id = "SC-07"
+title = "TestFloat extF80 generator and SlowFloat cross-check"
+evidence = ["V", "R"]
+source_date = "2025-03-07"
+date_kind = "repository revision; 3e release 2018-01, author page updated 2024-10-18"
+license = "BSD-3-Clause"
+owners = ["x87"]
+revision = "a9c849f1b0eb0264b626d9686ffae167d996e3be"
+url = "https://github.com/ucb-bar/berkeley-testfloat-3/tree/a9c849f1b0eb0264b626d9686ffae167d996e3be"
+license_url = "https://github.com/ucb-bar/berkeley-testfloat-3/blob/a9c849f1b0eb0264b626d9686ffae167d996e3be/COPYING.txt"
+sources = ["https://www.jhauser.us/arithmetic/TestFloat.html", "https://github.com/ucb-bar/berkeley-testfloat-3/blob/a9c849f1b0eb0264b626d9686ffae167d996e3be/doc/testfloat_gen.html"]
+accelerates = "Seeded extended-precision operand generation and generic arithmetic cross-checks"
+limitations = "Generated expected values use SoftFloat; no independent x87 tag/stack/transcendental proof; precision64 means 53 significand bits"
+next_action = "Evaluate corpus generator and separate SlowFloat comparison while preserving hardware x87 cases"
+checked_date = "2026-10-07"
+
+[[finding]]
+id = "SC-08"
+title = "Installed Ghidra switch recovery and persistent jump-table override APIs"
+evidence = ["V"]
+source_date = "2026-10-07"
+date_kind = "local Ghidra 12.1.4 source inspection"
+license = "Apache-2.0"
+owners = ["indirect-targets"]
+url = "https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Decompiler/ghidra_scripts/SwitchOverride.java"
+license_url = "https://github.com/NationalSecurityAgency/ghidra/blob/master/LICENSE"
+sources = ["https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/Decompiler/ghidra_scripts/FixSwitchStatementsWithDecompiler.java"]
+accelerates = "Persistent override representation and some switch recovery"
+limitations = "GUI script needs headless adaptation; recovery filter skips zero and more-than-two references; targets still need proof"
+next_action = "Use JumpTable.writeOverride and explicit computed-jump references for proven bounded tables"
+checked_date = "2026-10-07"
+
+[[finding]]
+id = "SC-09"
+title = "PvPGN MCP port and 1.14 catalogue support limits"
+evidence = ["V"]
+source_date = "2026-08-08"
+date_kind = "repository revision"
+license = "GPL-2.0 source; facts only"
+owners = ["net-protocol"]
+revision = "9cd173f4e02ba3d9f8f15a67ca308b5eb78723e4"
+url = "https://github.com/pvpgn/pvpgn-server/blob/9cd173f4e02ba3d9f8f15a67ca308b5eb78723e4/conf/realm.conf.in"
+license_url = "https://github.com/pvpgn/pvpgn-server/blob/9cd173f4e02ba3d9f8f15a67ca308b5eb78723e4/LICENSE"
+sources = ["https://github.com/pvpgn/pvpgn-server/blob/9cd173f4e02ba3d9f8f15a67ca308b5eb78723e4/conf/versioncheck.json.in"]
+accelerates = "Correct port mapping and compatibility claims"
+limitations = "MCP/d2cs 6113 differs from BNCS 6112; version catalogue entries do not prove compatible D2GS gameplay"
+next_action = "Correct older port claim and distinguish version recognition from game-server ABI support"
+checked_date = "2026-10-07"
+
+[[finding]]
+id = "SC-10"
+title = "Classic service operated in 2026; D2-specific Warden policy unverified"
+evidence = ["R"]
+source_date = "2026-06-12"
+date_kind = "Blizzard staff announcement; BNETDocs page updated 2026-01-18"
+license = "Primary web documentation; no reuse license assumed"
+owners = ["net-protocol"]
+url = "https://us.forums.blizzard.com/en/d2r/t/d2-classic-ladder-reset-and-maintenance-downtime/176666"
+license_url = ""
+sources = ["https://bnetdocs.org/packet/431/sid-warden"]
+accelerates = "Avoids wrong-game packet attribution and unsupported service-status claims"
+limitations = "No October reachability test; BNETDocs SID_WARDEN lists SC/WC3, not D2; no current modified-client enforcement proof"
+next_action = "Retain explicit unknown; seek D2-version-specific primary compatibility documentation"
+checked_date = "2026-10-07"
+
+[[finding]]
+id = "SC-11"
+title = "Microsoft SEH/C++ EH acceptance-case sources"
+evidence = ["V"]
+source_date = "2025-05-08"
+date_kind = "windows_seh_tests revision; compiler-tests revision 2023-06-13"
+license = "MIT in both repositories"
+owners = ["seh", "lifter", "difftest"]
+revision = "2e8b7bb654d9aebf03f28801c4b1400489ba6a0c"
+secondary_revision = "b7d933f93ae2fcaa7404ed7176eb888de27214b7"
+url = "https://github.com/microsoft/windows_seh_tests/tree/2e8b7bb654d9aebf03f28801c4b1400489ba6a0c"
+license_url = "https://github.com/microsoft/windows_seh_tests/blob/2e8b7bb654d9aebf03f28801c4b1400489ba6a0c/LICENSE"
+sources = ["https://github.com/microsoft/compiler-tests/tree/b7d933f93ae2fcaa7404ed7176eb888de27214b7", "https://github.com/microsoft/compiler-tests/blob/b7d933f93ae2fcaa7404ed7176eb888de27214b7/LICENSE.TXT", "https://github.com/microsoft/compiler-tests/blob/b7d933f93ae2fcaa7404ed7176eb888de27214b7/seh/seh0020.c"]
+accelerates = "Nested/collided unwind, nonlocal continuation and destructor acceptance-case design"
+limitations = "Unexecuted compiler tests, not portable runtime; /Ob0 needed; architecture/toolchain-specific output; prime-product checks do not establish event order"
+next_action = "Adapt synthetic cases and compile self-owned x86 oracle fixtures with an appropriate toolchain"
+checked_date = "2026-10-07"
+
+[[finding]]
+id = "SC-12"
+title = "uwin screened out as a shipping fallback"
+evidence = ["V", "R"]
+source_date = "2023-04-19"
+date_kind = "repository last-pushed metadata, not release date"
+license = "No license established in inspected root tree"
+owners = ["lifter"]
+url = "https://github.com/DCNick3/uwin"
+license_url = ""
+sources = []
+accelerates = "Avoids unsuitable replacement investigation"
+limitations = "PE-to-LLVM prototype, limited Win32, interpreter fallback, old project and no established reuse permission"
+next_action = "Study only; do not adopt as a no-emulation shipping path"
+checked_date = "2026-10-07"
+
+[[finding]]
+id = "SC-13"
+title = "X-Wing Alliance 2026 PE-to-C peer project"
+evidence = ["V"]
+source_date = "2026-10-07"
+date_kind = "repository revision"
+license = "MIT author repository; original game rights separate"
+owners = ["lifter"]
+revision = "7eabaa951f48fd0178dc7b9485d68173f3fce963"
+url = "https://github.com/sp00nznet/xwa/blob/7eabaa951f48fd0178dc7b9485d68173f3fce963/README.md"
+license_url = "https://github.com/sp00nznet/xwa/blob/7eabaa951f48fd0178dc7b9485d68173f3fce963/LICENSE"
+sources = ["https://github.com/sp00nznet/xwa/blob/7eabaa951f48fd0178dc7b9485d68173f3fce963/docs/architecture.md"]
+accelerates = "Peer-project monitoring and focused helper research"
+limitations = "Alpha, Windows x86/MSVC2022/D3D11; no ARM/iOS or general SEH/exact x87 proof; progress is author-reported"
+next_action = "Inspect isolated helpers only if they solve a measured local blocker; do not transplant register-model assumptions"
+checked_date = "2026-10-07"
+
+[[finding]]
+id = "SC-14"
+title = "NukeHour archived September 2026 native iOS source release"
+evidence = ["V"]
+source_date = "2026-09-08"
+date_kind = "archive revision; historical build 2026-09-05"
+checked_date = "2026-10-07"
+license = "GPL-3.0 root; dependencies separate; study only"
+owners = ["apple-shell"]
+revision = "15b9f6292069f7fc1d0c5110aa1a6127b39eed29"
+url = "https://github.com/kveinjay-google/NUKEHOUR/blob/15b9f6292069f7fc1d0c5110aa1a6127b39eed29/README.md"
+license_url = "https://github.com/kveinjay-google/NUKEHOUR/blob/15b9f6292069f7fc1d0c5110aa1a6127b39eed29/LICENSE"
+sources = ["https://github.com/kveinjay-google/NUKEHOUR/blob/15b9f6292069f7fc1d0c5110aa1a6127b39eed29/ios/OpenRA.iOS/OpenRA.iOS.csproj", "https://github.com/kveinjay-google/NUKEHOUR/blob/15b9f6292069f7fc1d0c5110aa1a6127b39eed29/BUILD4_PUBLICATION_FINAL_GATE.md"]
+accelerates = "Native iOS source-only packaging and reproducibility evidence design"
+limitations = "Mono AOT engine port, not PE-to-C; upstream build reports unexecuted here; no public IPA/TestFlight/App Store acceptance established"
+next_action = "Study reproducible public-shell/user-data separation; retain independent device and distribution verification"

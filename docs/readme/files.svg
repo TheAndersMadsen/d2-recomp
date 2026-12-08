@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400" role="img" aria-labelledby="title desc">
+  <title id="title">Bring your own game files</title>
+  <desc id="desc">Three file tiles on the left, Game.exe 1.14d, nine MPQ archives and D2.LNG, are joined by dotted lines to a folder on the right named GameData, the app's own folder. Dots move along the lines towards the folder. The caption says to use the files you own, and that the repository and the app contain no game data.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+    .eyebrow { font-size: 14px; font-weight: 600; letter-spacing: 2px; fill: #4ade80; text-anchor: middle; }
+    .head    { font-size: 30px; font-weight: 700; letter-spacing: -.5px; fill: #f5f5f7; text-anchor: middle; }
+    .cap     { font-size: 16.5px; fill: #a8a8b3; text-anchor: middle; }
+    .tile    { fill: #1e2128; stroke: #343946; stroke-width: 1; }
+    .panel   { fill: #16181d; stroke: #2c303a; stroke-width: 1.5; }
+    .file    { font-size: 16px; font-weight: 600; fill: #f5f5f7; }
+    .note    { font-size: 14px; fill: #a8a8b3; }
+    .glyph   { fill: none; stroke: #a8a8b3; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+    .folder  { fill: #e0bd6a; fill-opacity: .12; stroke: #e0bd6a; stroke-width: 1.75; stroke-linejoin: round; }
+
+    .wire  { fill: none; stroke: #c9a758; stroke-width: 2; stroke-linecap: round; stroke-dasharray: .1 9; animation: crawl 1.8s linear infinite; }
+    .dot   { fill: #e0bd6a; opacity: 0; animation: slide 9s cubic-bezier(.45, 0, .55, 1) infinite; }
+    .d2    { animation-delay: -3s; }
+    .d3    { animation-delay: -6s; }
+    .tick  { transform-box: fill-box; transform-origin: center; animation: tick 9s ease-in-out infinite; }
+
+    @keyframes crawl { to { stroke-dashoffset: -9.1; } }
+    /* A dot runs the 100 px between a tile and the folder, then waits out of sight. */
+    @keyframes slide {
+      0%   { transform: translateX(0); opacity: 0; }
+      5%   { opacity: 1; }
+      25%  { opacity: 1; }
+      30%  { transform: translateX(100px); opacity: 0; }
+      100% { transform: translateX(100px); opacity: 0; }
+    }
+    @keyframes tick  { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#15171c"/>
+      <stop offset="1" stop-color="#0b0c0f"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="9" y="9" width="582" height="382" rx="30" fill="url(#bg)" stroke="#2a2e37" stroke-width="1.5"/>
+
+  <text class="eyebrow" x="300" y="56">YOUR FILES</text>
+  <text class="head" x="300" y="92">Bring your own game.</text>
+
+  <g transform="translate(0 6)">
+    <!-- Wires from the three tiles to the folder. -->
+    <path class="wire" d="M270 148H366M270 204H366M270 260H366"/>
+    <path d="M365 142l10 6-10 6zM365 198l10 6-10 6zM365 254l10 6-10 6z" fill="#c9a758"/>
+    <circle class="dot" cx="270" cy="148" r="4.5"/>
+    <circle class="dot d2" cx="270" cy="204" r="4.5"/>
+    <circle class="dot d3" cx="270" cy="260" r="4.5"/>
+
+    <!-- What you bring. -->
+    <rect class="tile" x="48" y="126" width="218" height="44" rx="11"/>
+    <path class="glyph" d="M65 138h9l5 5v15h-14zM74 138v5h5"/>
+    <text class="file mono" x="92" y="153.500">Game.exe</text>
+    <text class="note" x="254" y="153" text-anchor="end">1.14d</text>
+
+    <rect class="tile" x="48" y="182" width="218" height="44" rx="11"/>
+    <path class="glyph" d="M64 198l8-4 8 4-8 4zM64 203l8 4 8-4M64 208l8 4 8-4"/>
+    <text class="file" x="92" y="209.500">MPQ archives</text>
+    <text class="note" x="254" y="209" text-anchor="end">× 9</text>
+
+    <rect class="tile" x="48" y="238" width="218" height="44" rx="11"/>
+    <path class="glyph" d="M65 250h9l5 5v15h-14zM74 250v5h5"/>
+    <text class="file mono" x="92" y="265.500">D2.LNG</text>
+    <text class="note" x="254" y="265" text-anchor="end">locale</text>
+
+    <!-- Where they end up. -->
+    <rect class="panel" x="380" y="126" width="172" height="156" rx="20"/>
+    <path class="folder" d="M430 174h24l8 9h36a5 5 0 0 1 5 5v36a5 5 0 0 1-5 5h-68a5 5 0 0 1-5-5v-45a5 5 0 0 1 5-5z"/>
+    <g class="tick">
+      <circle cx="503" cy="229" r="13" fill="#16a34a" stroke="#16181d" stroke-width="3"/>
+      <path d="M497 229.500l4 4 8-8.500" fill="none" stroke="#fff" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <text class="file mono" x="466" y="158" text-anchor="middle">GameData</text>
+    <text class="note" x="466" y="264" text-anchor="middle">the app's own folder</text>
+  </g>
+
+  <text class="cap" x="300" y="338">Use the Game.exe, D2.LNG and MPQ archives you own.</text>
+  <text class="cap" x="300" y="360">The repository and the app contain no game data.</text>
+</svg>

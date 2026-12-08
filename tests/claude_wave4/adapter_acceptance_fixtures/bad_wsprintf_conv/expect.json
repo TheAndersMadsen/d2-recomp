@@ -1,0 +1,2 @@
+{"defects": ["CONV_MISMATCH", "ANCHOR_REG_MISMATCH", "PROBE_TRAP", "OUT_LAYOUT"],
+ "failing_cases": ["wsprintfA_cdecl_exact_buffer", "wsprintfA_flags", "wvsprintfA_va_list"]}

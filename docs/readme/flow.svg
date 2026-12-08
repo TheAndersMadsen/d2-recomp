@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="580" viewBox="0 0 1200 580" role="img" aria-labelledby="title desc">
+  <title id="title">How d2-recomp works</title>
+  <desc id="desc">Two paths lead from your game files to the native app. The code path: Game.exe goes through the recompiler at build time, which turns P-code into C11 and a static library. The data path: the MPQ archives are read at run time by the runtime, which holds the PE loader, the Win32 adapters and the MPQ reader. Both end in one native app that uses SDL3 for video, input and sound. Dots move along both paths from left to right.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+    .eyebrow { font-size: 15px; font-weight: 600; letter-spacing: 2.2px; fill: #4ade80; text-anchor: middle; }
+    .head    { font-size: 40px; font-weight: 700; letter-spacing: -.8px; fill: #f5f5f7; text-anchor: middle; }
+    .foot    { font-size: 16px; fill: #a8a8b3; text-anchor: middle; }
+    .panel   { fill: #16181d; stroke: #2c303a; stroke-width: 1.5; }
+    .tile    { fill: #1e2128; stroke: #343946; stroke-width: 1; }
+    .label   { font-size: 12.5px; font-weight: 600; letter-spacing: 1.7px; fill: #8e8e99; }
+    .code    { fill: #4ade80; }
+    .data    { fill: #e0bd6a; }
+    .title   { font-size: 25px; font-weight: 700; letter-spacing: -.3px; fill: #f5f5f7; }
+    .file    { font-size: 16.5px; font-weight: 600; fill: #f5f5f7; }
+    .note    { font-size: 14.5px; fill: #a8a8b3; }
+    .steps   { font-size: 15.5px; fill: #a8a8b3; }
+    .via     { font-size: 13.5px; font-weight: 600; letter-spacing: .6px; text-anchor: middle; }
+    .glyph   { fill: none; stroke: #a8a8b3; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+    .dev     { fill: #0d0e12; stroke: #5a6070; stroke-width: 1.5; stroke-linejoin: round; }
+
+    .wire    { fill: none; stroke-width: 2; stroke-linecap: round; stroke-dasharray: .1 9; }
+    .wire-c  { stroke: #22c55e; animation: crawl 1.8s linear infinite; }
+    .wire-d  { stroke: #c9a758; animation: crawl 1.8s linear infinite; }
+    .head-c  { fill: #22c55e; }
+    .head-d  { fill: #c9a758; }
+    .dot     { animation: hop 9s cubic-bezier(.45, 0, .55, 1) infinite; }
+    .dot-out { animation-delay: -4.5s; }
+    .dot-d   { animation-delay: -2.2s; }
+    .dot-d.dot-out { animation-delay: -6.7s; }
+    .s1 { animation: lit 9s linear infinite; animation-delay: -7.2s; }
+    .s2 { animation: lit 9s linear infinite; animation-delay: -6.1s; }
+    .s3 { animation: lit 9s linear infinite; animation-delay: -5s; }
+    .screen  { animation: screen 9s ease-in-out infinite; }
+
+    @keyframes crawl { to { stroke-dashoffset: -9.1; } }
+    /* A dot crosses one 90 px gap, then waits out of sight for the rest of the cycle. */
+    @keyframes hop {
+      0%   { transform: translateX(-38px); opacity: 0; }
+      5%   { opacity: 1; }
+      27%  { opacity: 1; }
+      32%  { transform: translateX(38px); opacity: 0; }
+      100% { transform: translateX(38px); opacity: 0; }
+    }
+    @keyframes lit { 0%, 14%, 100% { fill: #a8a8b3; } 4%, 9% { fill: #f5f5f7; } }
+    @keyframes screen { 0%, 100% { fill-opacity: .1; } 50% { fill-opacity: .22; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#15171c"/>
+      <stop offset="1" stop-color="#0b0c0f"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="9" y="9" width="1182" height="562" rx="30" fill="url(#bg)" stroke="#2a2e37" stroke-width="1.5"/>
+
+  <text class="eyebrow" x="600" y="76">HOW IT WORKS</text>
+  <text class="head" x="600" y="124">Recompiled ahead of time. Native at run time.</text>
+
+  <!-- Connectors: the code path on top, the data path below. -->
+  <path class="wire wire-c" d="M344 248H420M774 248H850"/>
+  <path class="wire wire-d" d="M344 408H420M774 408H850"/>
+  <path class="head-c" d="M419 242l10 6-10 6zM849 242l10 6-10 6z"/>
+  <path class="head-d" d="M419 402l10 6-10 6zM849 402l10 6-10 6z"/>
+  <text class="via code" x="385" y="234">code</text>
+  <text class="via data" x="385" y="394">data</text>
+  <circle class="dot code" cx="385" cy="248" r="4.5"/>
+  <circle class="dot dot-out code" cx="815" cy="248" r="4.5"/>
+  <circle class="dot dot-d data" cx="385" cy="408" r="4.5"/>
+  <circle class="dot dot-d dot-out data" cx="815" cy="408" r="4.5"/>
+
+  <!-- Your game files -->
+  <rect class="panel" x="60" y="178" width="280" height="300" rx="22"/>
+  <text class="label" x="84" y="211">YOUR GAME FILES</text>
+  <rect class="tile" x="84" y="226" width="232" height="44" rx="11"/>
+  <path class="glyph" d="M101 238h9l5 5v15h-14zM110 238v5h5"/>
+  <text class="file mono" x="128" y="254">Game.exe</text>
+  <text class="note" x="304" y="253.500" text-anchor="end">1.14d</text>
+  <text class="note" x="200" y="322" text-anchor="middle">never committed,</text>
+  <text class="note" x="200" y="341" text-anchor="middle">never bundled</text>
+  <rect class="tile" x="84" y="386" width="232" height="44" rx="11"/>
+  <path class="glyph" d="M100 402l8-4 8 4-8 4zM100 407l8 4 8-4M100 412l8 4 8-4"/>
+  <text class="file" x="128" y="414">MPQ archives</text>
+  <text class="note" x="200" y="458" text-anchor="middle">plus D2.LNG and your saves</text>
+
+  <!-- Recompiler -->
+  <rect class="panel" x="430" y="178" width="340" height="140" rx="22"/>
+  <text class="label code" x="454" y="211">BUILD TIME</text>
+  <text class="title" x="454" y="251">Recompiler</text>
+  <text class="steps" x="454" y="286"><tspan class="s1">P-code</tspan> → <tspan class="s2">C11</tspan> → <tspan class="s3">static library</tspan></text>
+
+  <!-- Runtime -->
+  <rect class="panel" x="430" y="338" width="340" height="140" rx="22"/>
+  <text class="label data" x="454" y="371">RUN TIME</text>
+  <text class="title" x="454" y="411">Runtime</text>
+  <text class="steps" x="454" y="446">PE loader, Win32 adapters, MPQ</text>
+
+  <!-- Native app -->
+  <rect class="panel" x="860" y="178" width="280" height="300" rx="22"/>
+  <text class="label" x="884" y="211">NATIVE APP</text>
+  <g transform="translate(1000 300)">
+    <!-- a laptop behind, a phone in front: plain outlines -->
+    <rect class="dev" x="-70" y="-52" width="112" height="72" rx="7"/>
+    <rect class="screen" x="-63" y="-45" width="98" height="58" rx="3" fill="#22c55e" fill-opacity=".14"/>
+    <path class="dev" d="M-84 20h140l8 12h-156z"/>
+    <rect class="dev" x="34" y="-18" width="42" height="72" rx="9"/>
+    <rect class="screen" x="39" y="-12" width="32" height="60" rx="5" fill="#22c55e" fill-opacity=".14"/>
+  </g>
+  <text class="title" x="1000" y="400" text-anchor="middle">One binary</text>
+  <text class="note" x="1000" y="428" text-anchor="middle">SDL3 for video, input and sound</text>
+  <text class="note" x="1000" y="447" text-anchor="middle">touch layer on iOS</text>
+
+  <text class="foot" x="600" y="530">The original x86 code is never executed. It is translated to C before the app is built.</text>
+</svg>

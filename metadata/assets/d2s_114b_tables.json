@@ -1,0 +1,284 @@
+{
+  "schema_version": 1,
+  "status": "verified",
+  "scope": "Five TXT members bound to the actual local 1.14b target executable by same-installer byte equality; not retail authenticity or runtime acceptance",
+  "target": {
+    "path": "priv/game/1.14b/PC/Game.exe",
+    "size": 3590120,
+    "sha256": "0680e266b1fbbc8e7815b0a7c4f67267de38fd9063fceeae2da0306389a52178",
+    "installer_member": "PC\\Game.exe",
+    "same_installer_bytes_verified": true,
+    "fixed_file_version": [
+      1,
+      14,
+      1,
+      68
+    ],
+    "fixed_product_version": [
+      1,
+      14,
+      1,
+      256
+    ],
+    "fixed_version_signature_offset": 3450116
+  },
+  "installer": {
+    "path": "/data/d2-recomp-priv/pack/Diablo.II.Lord.Of.Destruction.v1.14b/Installer Tome.mpq",
+    "size": 490397999,
+    "sha256": "8f8613c4b658f50a031ec2936a1012ddb3f187cb4b0c3c769c23fceaa47e00cc"
+  },
+  "archive": {
+    "installer_member": "Common\\patch_d2.mpq",
+    "size": 3915305,
+    "sha256": "81470b762c497a8fcaf9a09990c0e869a4175395ef1fae13bd85cfec7b688ddc",
+    "path": "build/drlg-harness/installer-patch_d2.mpq",
+    "status": "verified"
+  },
+  "extraction": {
+    "path": "/srv/dev/.t3/worktrees/d2-recomp/t3code-0a611284/build/w22-table-five/run-9k335nqt/mpq.py",
+    "size": 50110,
+    "sha256": "12cb6453f66d3b4f85f8af87091b18f8540cbbd0e874e8fd1d7429f45455de4a"
+  },
+  "selection": {
+    "status": "verified",
+    "rule": "All five selected TXT members exist in this same patch archive; patch-first selection requires no base fallback or 1.14d delta",
+    "runtime_enforcement": "not_implemented"
+  },
+  "tables": [
+    {
+      "name": "Armor",
+      "member": "data\\global\\excel\\Armor.txt",
+      "size": 76370,
+      "sha256": "d8a4827d52807652f8de33d1b9b335ab8bdd40d1b60b5cbabce24ff9987b30fa",
+      "flags": "0x80000100",
+      "stored_size": 16998,
+      "offset": 14136,
+      "equals_libd2": true,
+      "libd2_sha256": "d8a4827d52807652f8de33d1b9b335ab8bdd40d1b60b5cbabce24ff9987b30fa",
+      "status": "verified",
+      "archive_sha256": "81470b762c497a8fcaf9a09990c0e869a4175395ef1fae13bd85cfec7b688ddc"
+    },
+    {
+      "name": "Weapons",
+      "member": "data\\global\\excel\\Weapons.txt",
+      "size": 118029,
+      "sha256": "05a938e3fc0b8974bc722bfa8974f44e45e99d19c6877613ff731104b12b3536",
+      "flags": "0x80000100",
+      "stored_size": 27835,
+      "offset": 2784245,
+      "equals_libd2": true,
+      "libd2_sha256": "05a938e3fc0b8974bc722bfa8974f44e45e99d19c6877613ff731104b12b3536",
+      "status": "verified",
+      "archive_sha256": "81470b762c497a8fcaf9a09990c0e869a4175395ef1fae13bd85cfec7b688ddc"
+    },
+    {
+      "name": "Misc",
+      "member": "data\\global\\excel\\Misc.txt",
+      "size": 55821,
+      "sha256": "f7fa37ae4f7cdb3f5337a28a55b3876fc27aef066822b3268933e56b636b50f0",
+      "flags": "0x80000100",
+      "stored_size": 8854,
+      "offset": 2042222,
+      "equals_libd2": true,
+      "libd2_sha256": "f7fa37ae4f7cdb3f5337a28a55b3876fc27aef066822b3268933e56b636b50f0",
+      "status": "verified",
+      "archive_sha256": "81470b762c497a8fcaf9a09990c0e869a4175395ef1fae13bd85cfec7b688ddc"
+    },
+    {
+      "name": "ItemTypes",
+      "member": "data\\global\\excel\\ItemTypes.txt",
+      "size": 8775,
+      "sha256": "d399dc5d0f3a3e1a4f1eb611dabef8311b7025392c416f58dc26baff93af3550",
+      "flags": "0x80000100",
+      "stored_size": 2238,
+      "offset": 1885435,
+      "equals_libd2": true,
+      "libd2_sha256": "d399dc5d0f3a3e1a4f1eb611dabef8311b7025392c416f58dc26baff93af3550",
+      "status": "verified",
+      "archive_sha256": "81470b762c497a8fcaf9a09990c0e869a4175395ef1fae13bd85cfec7b688ddc"
+    },
+    {
+      "name": "ItemStatCost",
+      "member": "data\\global\\excel\\ItemStatCost.txt",
+      "size": 40109,
+      "sha256": "ee7fa82b48e0c4f27a566334b2da13cf1c83f5c4c0439552084a231cb5938375",
+      "flags": "0x80000100",
+      "stored_size": 9802,
+      "offset": 1874116,
+      "equals_libd2": true,
+      "libd2_sha256": "ee7fa82b48e0c4f27a566334b2da13cf1c83f5c4c0439552084a231cb5938375",
+      "status": "verified",
+      "archive_sha256": "81470b762c497a8fcaf9a09990c0e869a4175395ef1fae13bd85cfec7b688ddc"
+    }
+  ],
+  "comparison": {
+    "libd2_equal_members": 5,
+    "version_inference_from_equality": false,
+    "prior_validation": "w20 frozen core: 659 items, 9888 checks per compiler; not rerun against current runtime"
+  },
+  "other_candidate": {
+    "path": "build/claude-wave4/asset_view/intake/patch_d2.mpq",
+    "status": "incomplete",
+    "delta_decoder": "unimplemented",
+    "intake_report": {
+      "path": "build/claude-wave4/asset_view/intake/INTAKE_REPORT.json",
+      "size": 570924,
+      "sha256": "db481ee1ce64c07ba193099e6cb86157185ad3e67bb2db8f41ccda4fb0d30df5"
+    },
+    "selected_target_records": {
+      "data\\GLOBAL\\Excel\\ItemStatCost.txt": {
+        "issues": [],
+        "origin": "classic:L1118:ItemStatCost.txt",
+        "sha256": "ee7fa82b48e0c4f27a566334b2da13cf1c83f5c4c0439552084a231cb5938375",
+        "size": 40109,
+        "status": "full_payload",
+        "steps": [
+          {
+            "payload": "ItemStatCost.txt",
+            "status": "full_payload",
+            "where": "classic:L1118"
+          }
+        ]
+      },
+      "data\\GLOBAL\\Excel\\armor.txt": {
+        "issues": [],
+        "origin": "classic:L1117:armor.txt",
+        "sha256": "d8a4827d52807652f8de33d1b9b335ab8bdd40d1b60b5cbabce24ff9987b30fa",
+        "size": 76370,
+        "status": "full_payload",
+        "steps": [
+          {
+            "payload": "armor.txt",
+            "status": "full_payload",
+            "where": "classic:L1117"
+          }
+        ]
+      },
+      "data\\GLOBAL\\Excel\\misc.txt": {
+        "issues": [],
+        "origin": "classic:L1122:misc.txt",
+        "sha256": "f7fa37ae4f7cdb3f5337a28a55b3876fc27aef066822b3268933e56b636b50f0",
+        "size": 55821,
+        "status": "full_payload",
+        "steps": [
+          {
+            "payload": "misc.txt",
+            "status": "full_payload",
+            "where": "classic:L1122"
+          }
+        ]
+      },
+      "data\\GLOBAL\\Excel\\weapons.txt": {
+        "issues": [],
+        "origin": "classic:L1133:weapons.txt",
+        "sha256": "05a938e3fc0b8974bc722bfa8974f44e45e99d19c6877613ff731104b12b3536",
+        "size": 118029,
+        "status": "full_payload",
+        "steps": [
+          {
+            "payload": "weapons.txt",
+            "status": "full_payload",
+            "where": "classic:L1133"
+          }
+        ]
+      },
+      "data\\global\\excel\\ItemStatCost.txt": {
+        "issues": [],
+        "origin": "LoD:L29:ItemStatCost.txt",
+        "sha256": "ee7fa82b48e0c4f27a566334b2da13cf1c83f5c4c0439552084a231cb5938375",
+        "size": 40109,
+        "status": "full_payload",
+        "steps": [
+          {
+            "payload": "ItemStatCost.txt",
+            "status": "full_payload",
+            "where": "LoD:L29"
+          }
+        ]
+      },
+      "data\\global\\excel\\ItemTypes.txt": {
+        "issues": [],
+        "origin": "classic:L763:ItemTypes.txt",
+        "sha256": "d399dc5d0f3a3e1a4f1eb611dabef8311b7025392c416f58dc26baff93af3550",
+        "size": 8775,
+        "status": "retained_unverified",
+        "steps": [
+          {
+            "payload": "ItemTypes.txt",
+            "status": "full_payload",
+            "where": "classic:L763"
+          },
+          {
+            "payload": "ItemTypes.txt",
+            "result_size": 8775,
+            "source_crc32": "9ba7da77",
+            "source_match": null,
+            "source_size": 8359,
+            "status": "delta_unimplemented",
+            "where": "LoD:L31"
+          }
+        ]
+      },
+      "data\\global\\excel\\armor.txt": {
+        "issues": [],
+        "origin": "1.14b search order",
+        "sha256": "d8a4827d52807652f8de33d1b9b335ab8bdd40d1b60b5cbabce24ff9987b30fa",
+        "size": 76370,
+        "status": "base_retained_unverified",
+        "steps": [
+          {
+            "payload": "armor.txt",
+            "result_size": 76370,
+            "source_crc32": "a5b36575",
+            "source_match": "d2exp.mpq",
+            "source_size": 82472,
+            "status": "delta_unimplemented",
+            "where": "LoD:L2"
+          }
+        ]
+      },
+      "data\\global\\excel\\misc.txt": {
+        "issues": [],
+        "origin": "1.14b search order",
+        "sha256": "f7fa37ae4f7cdb3f5337a28a55b3876fc27aef066822b3268933e56b636b50f0",
+        "size": 55821,
+        "status": "base_retained_unverified",
+        "steps": [
+          {
+            "payload": "misc.txt",
+            "result_size": 55821,
+            "source_crc32": "9410a26f",
+            "source_match": "d2exp.mpq",
+            "source_size": 53630,
+            "status": "delta_unimplemented",
+            "where": "LoD:L48"
+          }
+        ]
+      },
+      "data\\global\\excel\\weapons.txt": {
+        "issues": [],
+        "origin": "1.14b search order",
+        "sha256": "05a938e3fc0b8974bc722bfa8974f44e45e99d19c6877613ff731104b12b3536",
+        "size": 118029,
+        "status": "base_retained_unverified",
+        "steps": [
+          {
+            "payload": "weapons.txt",
+            "result_size": 118029,
+            "source_crc32": "5510a227",
+            "source_match": "d2exp.mpq",
+            "source_size": 127186,
+            "status": "delta_unimplemented",
+            "where": "LoD:L127"
+          }
+        ]
+      }
+    }
+  },
+  "limits": [
+    "No publisher signature/authenticity verification",
+    "No current runtime schema-load or save acceptance test",
+    "No whole-install or BIN/TXT equivalence certification",
+    "No world-frame, Apple launch or multiplayer proof"
+  ]
+}

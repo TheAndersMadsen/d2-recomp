@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="440" viewBox="0 0 1200 440" role="img" aria-labelledby="title desc">
+  <title id="title">Where d2-recomp runs today</title>
+  <desc id="desc">Five tiles, each with a plain device outline, a name and a status. Linux ARM64: runs; the reference host, built with GCC and Clang. iOS simulator: runs; new hero, save, relaunch and load. iPhone: runs; played with the touch overlay on one phone. Mac: builds; the app has never been launched. iPad: not run; the same universal app, no run recorded. The screens of the platforms that run glow slowly.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; text-anchor: middle; }
+    .eyebrow { font-size: 15px; font-weight: 600; letter-spacing: 2.2px; fill: #4ade80; }
+    .head    { font-size: 40px; font-weight: 700; letter-spacing: -.8px; fill: #f5f5f7; }
+    .panel   { fill: #16181d; stroke: #2c303a; stroke-width: 1.5; }
+    .name    { font-size: 21px; font-weight: 700; letter-spacing: -.2px; fill: #f5f5f7; }
+    .note    { font-size: 15px; fill: #a8a8b3; }
+    .pill-t  { font-size: 12.5px; font-weight: 700; letter-spacing: 1.5px; }
+    .runs    { fill: #22c55e; fill-opacity: .13; stroke: #22c55e; stroke-opacity: .55; }
+    .runs-t  { fill: #4ade80; }
+    .builds  { fill: #e0bd6a; fill-opacity: .1; stroke: #e0bd6a; stroke-opacity: .55; }
+    .builds-t { fill: #e0bd6a; }
+    .idle    { fill: none; stroke: #5a6070; }
+    .idle-t  { fill: #a8a8b3; }
+
+    .dev     { fill: #0d0e12; stroke: #6b7280; stroke-width: 1.6; stroke-linejoin: round; }
+    .ghost   { fill: none; stroke: #5a6070; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .lit     { fill: #22c55e; fill-opacity: .16; animation: lit 8s ease-in-out infinite; }
+    .l2      { animation-delay: -2.6s; }
+    .l3      { animation-delay: -5.2s; }
+    .warm    { fill: #e0bd6a; fill-opacity: .12; }
+    .ink     { fill: none; stroke: #4ade80; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .caret   { animation: caret 2.4s steps(1, end) infinite; }
+
+    @keyframes lit   { 0%, 100% { fill-opacity: .12; } 50% { fill-opacity: .28; } }
+    @keyframes caret { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#15171c"/>
+      <stop offset="1" stop-color="#0b0c0f"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="9" y="9" width="1182" height="422" rx="30" fill="url(#bg)" stroke="#2a2e37" stroke-width="1.5"/>
+
+  <text class="eyebrow" x="600" y="76">PLATFORMS</text>
+  <text class="head" x="600" y="124">Where it runs today.</text>
+
+  <!-- Linux ARM64: a monitor with a prompt. -->
+  <g transform="translate(162 0)">
+    <rect class="panel" x="-102" y="160" width="204" height="228" rx="22"/>
+    <rect class="dev" x="-42" y="184" width="84" height="54" rx="7"/>
+    <rect class="lit" x="-36" y="190" width="72" height="42" rx="3"/>
+    <path class="dev" d="M-7 238h14l3 10h-20z"/>
+    <path class="ink" d="M-24 203l8 7-8 7"/>
+    <path class="ink caret" d="M-9 218h12"/>
+    <text class="name" x="0" y="286">Linux ARM64</text>
+    <rect class="runs" x="-40" y="298" width="80" height="24" rx="12"/>
+    <text class="pill-t runs-t" x="0" y="314.500">RUNS</text>
+    <text class="note" x="0" y="344">the reference host,</text>
+    <text class="note" x="0" y="363">GCC and Clang</text>
+  </g>
+
+  <!-- iOS simulator: a phone inside a dashed frame. -->
+  <g transform="translate(381 0)">
+    <rect class="panel" x="-102" y="160" width="204" height="228" rx="22"/>
+    <rect class="ghost" x="-50" y="182" width="100" height="66" rx="9"/>
+    <rect class="dev" x="-35" y="196" width="70" height="38" rx="9"/>
+    <rect class="lit l2" x="-30" y="201" width="60" height="28" rx="5"/>
+    <text class="name" x="0" y="286">iOS simulator</text>
+    <rect class="runs" x="-40" y="298" width="80" height="24" rx="12"/>
+    <text class="pill-t runs-t" x="0" y="314.500">RUNS</text>
+    <text class="note" x="0" y="344">new hero, save,</text>
+    <text class="note" x="0" y="363">relaunch and load</text>
+  </g>
+
+  <!-- iPhone: a phone in landscape. -->
+  <g transform="translate(600 0)">
+    <rect class="panel" x="-102" y="160" width="204" height="228" rx="22"/>
+    <rect class="dev" x="-42" y="192" width="84" height="46" rx="11"/>
+    <rect class="lit l3" x="-36" y="198" width="72" height="34" rx="6"/>
+    <text class="name" x="0" y="286">iPhone</text>
+    <rect class="runs" x="-40" y="298" width="80" height="24" rx="12"/>
+    <text class="pill-t runs-t" x="0" y="314.500">RUNS</text>
+    <text class="note" x="0" y="344">played with the touch</text>
+    <text class="note" x="0" y="363">overlay, on one phone</text>
+  </g>
+
+  <!-- Mac: a laptop. -->
+  <g transform="translate(819 0)">
+    <rect class="panel" x="-102" y="160" width="204" height="228" rx="22"/>
+    <rect class="dev" x="-40" y="186" width="80" height="50" rx="6"/>
+    <rect class="warm" x="-34" y="192" width="68" height="38" rx="3"/>
+    <path class="dev" d="M-52 236h104l7 11h-118z"/>
+    <text class="name" x="0" y="286">Mac</text>
+    <rect class="builds" x="-46" y="298" width="92" height="24" rx="12"/>
+    <text class="pill-t builds-t" x="0" y="314.500">BUILDS</text>
+    <text class="note" x="0" y="344">the app builds,</text>
+    <text class="note" x="0" y="363">never launched</text>
+  </g>
+
+  <!-- iPad: a tablet, not run. -->
+  <g transform="translate(1038 0)">
+    <rect class="panel" x="-102" y="160" width="204" height="228" rx="22"/>
+    <rect class="ghost" x="-40" y="185" width="80" height="60" rx="10"/>
+    <text class="name" x="0" y="286">iPad</text>
+    <rect class="idle" x="-50" y="298" width="100" height="24" rx="12"/>
+    <text class="pill-t idle-t" x="0" y="314.500">NOT RUN</text>
+    <text class="note" x="0" y="344">same universal app,</text>
+    <text class="note" x="0" y="363">no run recorded</text>
+  </g>
+</svg>

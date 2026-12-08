@@ -1,0 +1,175 @@
+archive	name	verdict	source	lines	header_cols	ragged_count	ragged_detail	nuls	bare_lf	trailing_crlf	fsize	sha256	decode_error
+fresh	data\GLOBAL\Excel\ItemStatCost.txt	OK	patcher-full	360	53	0		0	0	True	40109	ee7fa82b48e0c4f27a566334b2da13cf1c83f5c4c0439552084a231cb5938375	
+fresh	data\GLOBAL\Excel\LvlPrest.txt	OK	patcher-full	1093	25	0		0	0	True	134937	c2f6a891f07145fcffd8755b6fd163f86b6c3363fc45e9c6fe133436f7ae3f9e	
+fresh	data\GLOBAL\Excel\LvlSub.txt	OK	patcher-full	36	24	0		0	0	True	3466	d3dc9dc70066f819ff9e0c1b433b327952789ed7ad3e5eadccf7160280ddc64f	
+fresh	data\GLOBAL\Excel\LvlTypes.txt	OK	patcher-full	38	37	0		0	0	True	10719	4d8a6cc08afd6c66a493b677b1601182695a437dcc0ab5fedecc379537e5c84c	
+fresh	data\GLOBAL\Excel\Missiles.txt	OK	patcher-full	685	171	0		0	0	True	192979	89bee1fdeeb520d6eb3920437d237ba5a70bdf045770ed9808ca1a611fd932f0	
+fresh	data\GLOBAL\Excel\RarePrefix.txt	OK	patcher-full	47	16	0		0	0	True	1770	529caeee9493a331bd693b8de4e5eaecac271b93f25117ae28da222fc787b5f4	
+fresh	data\GLOBAL\Excel\SetItems.txt	OK	patcher-full	129	94	0		0	0	True	26934	5696730cf84564f1cb815fb362fba13f23e22f5176e854730733519048f711be	
+fresh	data\GLOBAL\Excel\SoundEnviron.txt	OK	patcher-full	51	24	0		0	0	True	5741	d69131977215f8d3ac91326ffa708fad24eeddb61efae3965cf4b4d9d41de90c	
+fresh	data\GLOBAL\Excel\Sounds.txt	OK	patcher-full	4700	25	0		0	0	True	505304	6ab753bceb4a314d8e755eabcd4d3f084da76a5564f5ba6734dffd4cc9eedc58	
+fresh	data\GLOBAL\Excel\TreasureClass.txt	RETAIL-SHAPE	patcher-full	721	28	1	L721:15	0	0	True	69635	a109de6a1e0ec75565b4485b054101df480fb96d6c266d6e4d62df4f27fcbbbe	
+fresh	data\GLOBAL\Excel\UniqueItems.txt	OK	patcher-full	404	70	0		0	0	True	73610	161a5ac42bbcc281e29647822c5a119ac593cef3d631b2ef693b4e5075eab46c	
+fresh	data\GLOBAL\Excel\armor.txt	OK	patcher-full	204	164	0		0	0	True	76370	d8a4827d52807652f8de33d1b9b335ab8bdd40d1b60b5cbabce24ff9987b30fa	
+fresh	data\GLOBAL\Excel\misc.txt	OK	patcher-full	153	168	0		0	0	True	55821	f7fa37ae4f7cdb3f5337a28a55b3876fc27aef066822b3268933e56b636b50f0	
+fresh	data\GLOBAL\Excel\monstats.txt	OK	patcher-full	736	255	0		0	0	True	432634	a15e1cb876bd9af1e8f54199c9619226cf4835c45c799aed2d432901487ecb7c	
+fresh	data\GLOBAL\Excel\objects.txt	OK	patcher-full	575	160	0		0	0	True	211970	9363c86bc6ce61549e162d176ad8398567aca1b433f076b729d4246bf478865c	
+fresh	data\GLOBAL\Excel\skills.txt	OK	patcher-full	358	256	0		0	0	True	173535	465c28e83657540e0d7ae5b0de826d5657be7fba1aa539a85c3ca3aeea34b498	
+fresh	data\GLOBAL\Excel\weapons.txt	OK	patcher-full	308	166	0		0	0	True	118029	05a938e3fc0b8974bc722bfa8974f44e45e99d19c6877613ff731104b12b3536	
+fresh	data\global\excel\AutoMap.txt	OK	search-order:d2exp.mpq	3288	13	0		0	0	True	157023	dfc3b99857c85fe60a11185b4522c7f60b46564afd383ddfac944f69ccedbed3	
+fresh	data\global\excel\ElemTypes.txt	OK	patcher-full	14	2	0		0	0	True	195	91addf64ff87abb19dcceba77f6da6ed84e9e4194d30eeb1d69d36edd55cdc15	
+fresh	data\global\excel\HitClass.txt	OK	patcher-full	15	2	0		0	0	True	279	57d43b716f248a7f72a4fef39b774569ecaccd644396fe3deebf29206b3b6b30	
+fresh	data\global\excel\HorCubeEx.txt	OK	patcher-full	65	46	0		0	0	True	7580	af87502e786041291f2d9c011017347bca5fac55e90b6d29f446ee86900d3b00	
+fresh	data\global\excel\ItemTypes.txt	OK	patcher-full	105	37	0		0	0	True	8775	d399dc5d0f3a3e1a4f1eb611dabef8311b7025392c416f58dc26baff93af3550	
+fresh	data\global\excel\Levels.txt	OK	1.14b-layer	139	140	0		0	0	True	66615	34add892965a7b38f08c7346ffe7a41ede6668b9d5b28277493ddf157e55da0b	
+fresh	data\global\excel\LvlMaze.txt	OK	1.14b-layer	83	9	0		0	0	True	3463	b9e04882f357b20ecfc0f166d7699c93119d1aed545503f2f85866c0a89b4dc3	
+fresh	data\global\excel\LvlWarp.txt	OK	search-order:d2exp.mpq	90	14	0		0	0	True	5244	ee95bd2015140049ab497f44b6de5e7e4b43a8434524baf817776e735dbf4021	
+fresh	data\global\excel\MagicPrefix.txt	OK	1.14b-layer	671	41	0		0	0	True	57588	f58b05c7b5db4464cbce1087b73a6f99592be56ea955fe60dd901fcddb56c561	
+fresh	data\global\excel\MagicSuffix.txt	OK	1.14b-layer	749	39	0		0	0	True	65863	47d4399809c3f123f338deebb139139b0f775f47c435e286954457b0cd47de21	
+fresh	data\global\excel\MonLvl.txt	OK	patcher-full	112	31	0		0	0	True	14707	bda243efe1d1e9591f75b8cf97ac73f78ff691362381f35cc000233eb46c092a	
+fresh	data\global\excel\MonMode.txt	OK	1.14b-layer	17	3	0		0	0	True	238	2663c45b5ca74916db0114335babe7fc6dd9d357322892df501f7850e4385b52	
+fresh	data\global\excel\MonPlace.txt	OK	patcher-full	38	1	0		0	0	True	658	1bc9f2d3acf57b65eb7036641c54e7424e5f235bfcd79a71a4ec040b46bc0b75	
+fresh	data\global\excel\MonPreset.txt	OK	patcher-full	230	2	0		0	0	True	3594	c71ac39afa5e2046510d4f44d8f809828104aa7d20ae7e5dd11f9385eab87bce	
+fresh	data\global\excel\MonType.txt	OK	patcher-full	60	7	0		0	0	True	1363	755edd9bbe12e8427373d1725e0bcea62f31fca0a75871936057cca432960faa	
+fresh	data\global\excel\ObjType.txt	OK	search-order:d2exp.mpq	575	3	0		0	0	True	9922	bb036f337fb0feceec4b5b65d2a318c02d675a6f0577e017b2949f0ba02aba46	
+fresh	data\global\excel\Overlay.txt	OK	1.14b-layer	295	26	0		0	0	True	27588	a37e80510e8921d4b06c9e0559a56096586d86ba295345f6bd55b4c2254b036f	
+fresh	data\global\excel\PlayerClass.txt	OK	patcher-full	9	2	0		0	0	True	128	0742f53a9ad6ef13937ed4bc0ec6ed6de314c8286579601fa38c3b747bf515e5	
+fresh	data\global\excel\PlrMode.txt	OK	1.14b-layer	21	3	0		0	0	True	302	23106da08603bc215624e2837f3990b5ed4b5521bbe8b4a80b0ea6b6502fb8e3	
+fresh	data\global\excel\PlrType.txt	OK	search-order:d2exp.mpq	9	2	0		0	0	True	114	a78710289e5ca6381ecaffbba164549483b2958e0cece5d89b4081123afa4907	
+fresh	data\global\excel\Properties.txt	OK	patcher-full	270	36	0		0	0	True	26815	1cea2a360d804559528e7cfdb4dc30f7e33950d074846ef66e49fbc142bacd18	
+fresh	data\global\excel\RareSuffix.txt	OK	patcher-full	156	16	0		0	0	True	5334	4652d644dff63c5f7086e747911d86a21175f4dcd4718813ac2607fcf6da5ffe	
+fresh	data\global\excel\Runes.txt	OK	patcher-full	170	49	0		0	0	True	20512	f8869655f58f5759919d088b3557e9e0615265f11ee70571a3c15334f95fc935	
+fresh	data\global\excel\Sets.txt	OK	patcher-full	34	69	0		0	0	True	6321	e6694bc603f1f29efdfa981c3f747708e11bb0410786fa8bf5ab634f60f6b822	
+fresh	data\global\excel\StorePage.txt	OK	patcher-full	5	2	0		0	0	True	85	8f9cdd23c8b6a77dc0674ae2f2941b7e7e600ec0962ea96fc3c2e8a508aae690	
+fresh	data\global\excel\SuperUniques.txt	OK	patcher-full	68	21	0		0	0	True	8071	a2f954f2ca3e27353d8895650263928845cf8e9378e41fd4005a1a6b3f27320a	
+fresh	data\global\excel\TreasureClassEx.txt	OK	patcher-full	854	33	0		0	0	True	88253	214c3b83e1f45f44380598b2157de0689bd6ad0318edae4af4cc8d2ee5c2b525	
+fresh	data\global\excel\UniqueAppellation.txt	OK	1.14b-layer	26	1	0		0	0	True	294	fbb5661f61f578219cd6b72b6709a319c0ee906fb9b1fb44f018ab17c3aa4c1a	
+fresh	data\global\excel\UniqueItems2.txt	OK	patcher-full	374	52	0		0	0	True	42820	a7e118d895f11784fa58f96580f8bee6a8aabf5faf3dc8caf39220fb5bf1af40	
+fresh	data\global\excel\UniquePrefix.txt	OK	patcher-full	54	1	0		0	0	True	392	564ce70637b464c3cfe735c898310208b062751f80c5952afb78bbfb48f45369	
+fresh	data\global\excel\UniqueSuffix.txt	OK	patcher-full	70	1	0		0	0	True	527	5c9597373fd8c3621c94afc95aa80487c59c81349c663635a2cae2f156e862f7	
+fresh	data\global\excel\UniqueTitle.txt	OK	1.14b-layer	17	2	0		0	0	True	250	3ecf4e1b3fdbd905e3057407fac1b82ff6faf30425cfc2ed64e0cd79a6acde8e	
+fresh	data\global\excel\WeaponClass.txt	OK	patcher-full	16	2	0		0	0	True	306	bc6ba440ab9f9f7589dbd5ea096cea29f834b20085d1e072463e2801a9eacf3b	
+fresh	data\global\excel\automagic.txt	OK	patcher-full	37	38	0		0	0	True	3386	9c0ea5edcb02422fcfc6f7274a5667057d1a4a205102bb31cb2e102157aeb050	
+fresh	data\global\excel\belts.txt	OK	search-order:d2exp.mpq	16	68	0		0	0	True	3722	55d680040663a8e6930863fc7687fe041b72c04cb98f97737794cc5bc0b41fb5	
+fresh	data\global\excel\bodylocs.txt	OK	patcher-full	12	2	0		0	0	True	160	6b3a6ac0bb1cef5e7f216f083ef85082acedf22c4bbfacf5b254fb36ecd8bbd5	
+fresh	data\global\excel\books.txt	OK	1.14b-layer	4	11	0		0	0	True	315	60e2527c2b30487ff68fcaaad163831abc6f6ef5e4ec6d42478ff5f30c2eeec5	
+fresh	data\global\excel\charstats.txt	OK	1.14b-layer	9	79	0		0	0	True	3360	bfd28714a573384da0575c6525b3733c82e3bf97f47d0f3e1b8552d137bff51f	
+fresh	data\global\excel\colors.txt	OK	patcher-full	22	2	0		0	0	True	374	4c0e1274eab79daf5ecec10f12fea7fc11cce4db6d37f30ca0b4456dcad632ee	
+fresh	data\global\excel\compcode.txt	OK	patcher-full	116	2	0		0	0	True	1862	a26b8437a13e5777801d8794ed49d103cdd5d274afbd013f09a107ca11ba2a4b	
+fresh	data\global\excel\cubemain.txt	OK	patcher-full	152	105	0		0	0	True	30516	ff5d7e9b6b6cff4ff5462684eb23358d764ce8c193beff0f1044af7fb0cb544a	
+fresh	data\global\excel\cubemod.txt	OK	patcher-full	14	2	0		0	0	True	176	9829829bfcf62f8660a4e6c187156a50e4a87da2f61ffe890b273d600d415dad	
+fresh	data\global\excel\cubetype.txt	OK	patcher-full	16	2	0		0	0	True	193	09d9edc27d168ddcd769916664df834338f8309ab496dd639f19d2961728f20b	
+fresh	data\global\excel\difficultylevels.txt	OK	1.14b-layer	4	23	0		0	0	True	586	6929153657001e19f2ea0e04d839a5f2534d00b91460d76006d9c51784d76fa3	
+fresh	data\global\excel\events.txt	OK	patcher-full	14	2	0		0	0	True	420	c438f847029dfc5d80e2184bb96684bf226bcc5a42ef86904eff7f6265a7572c	
+fresh	data\global\excel\experience.txt	OK	1.14b-layer	102	9	0		0	0	True	7116	a6f0f717bfdf4ab36ac2b55d5aa67b9a6e04d32c650facffbfcb00ed7e505c6d	
+fresh	data\global\excel\gamble.txt	OK	search-order:d2exp.mpq	127	2	0		0	0	True	1989	46a41a1d55deffd66e7808b6a0903adc1dd98e41bf8127f1b97a8ae34833c694	
+fresh	data\global\excel\gems.txt	OK	1.14b-layer	70	41	0		0	0	True	7793	157925b4d12502eed32139ca7a246b6f1f7bfca3ea2291239def4bbf8a222bf0	
+fresh	data\global\excel\hiredesc.txt	OK	patcher-full	10	2	0		0	0	True	182	f987819ccb450b4a5938ee67fe6ceee9509589039cd0cafeb86d464cde1072c6	
+fresh	data\global\excel\hireling.txt	OK	patcher-full	121	73	0		0	0	True	26415	c743a6489456bd2c29143ae55312fda8fb6acb226d55a637c2c8f54a555afa78	
+fresh	data\global\excel\inventory.txt	OK	1.14b-layer	34	73	0		0	0	True	8843	45e9e49143b9f9c4fa5c8b4eef44b7113a2cd87ddd73a02b47a9503a1ca5524c	
+fresh	data\global\excel\itemratio.txt	OK	patcher-full	7	20	0		0	0	True	662	f8ebb2128c09311d2f17f9f3ea9e1933441f3322ab2c4c203eb9858a00af90ff	
+fresh	data\global\excel\items.txt	OK	patcher-full	308	157	0		0	0	True	124550	f95bb5f1d6b7df0f682fc93849d22ae2d6f14497db85f782cc6f092e885b7563	
+fresh	data\global\excel\magicitems.txt	OK	patcher-full	663	41	0		0	0	True	56898	429eb9970e9ed5e32ab59179e2d6dd90ef7bf3bd95dbea2e723d54ef216f067f	
+fresh	data\global\excel\misscalc.txt	OK	patcher-full	44	2	0		0	0	True	1143	3aaaea44299543cc09ca5b23835fbb46182ce6365757d8ff838513e28f1422b0	
+fresh	data\global\excel\monai.txt	OK	patcher-full	149	10	0		0	0	True	7687	37df4743a210f1dadda41568e273ebc3d9dcc92d26382e26d537af91fab84dc7	
+fresh	data\global\excel\monequip.txt	OK	patcher-full	46	13	0		0	0	True	1763	0254d070195e61ada97cec052ae14aaf10597bb1c5fc4da7eddde5cd05a7e17f	
+fresh	data\global\excel\monprop.txt	OK	patcher-full	14	92	0		0	0	True	2454	2e7b22f19aa571f1ee3cca8426e219d146471b0b13a25c5fb70a452c2c8c9f4d	
+fresh	data\global\excel\monseq.txt	OK	patcher-full	1011	6	0		0	0	True	27761	5a042af5d3411ed337c71b014125ceae608a7b8f76c7ab437539553e14bc6992	
+fresh	data\global\excel\monsounds.txt	OK	patcher-full	142	41	0		0	0	True	22927	d0da7ef1c3b34d575c27f4a56a3755fd2a4038afce632257220625644e858880	
+fresh	data\global\excel\monstats2.txt	OK	patcher-full	611	126	0		0	0	True	138542	028483a664eec434d6d54fd933d3245d16ce7ee5271ff9fd1f4612da0e05cf7d	
+fresh	data\global\excel\monumod.txt	OK	patcher-full	44	19	0		0	0	True	2492	d515513e953c4db98b39f1af9cb6d58c972630a0f9a765d1381411128b9cdf0c	
+fresh	data\global\excel\npc.txt	OK	patcher-full	18	19	0		0	0	True	1367	912becf632e93306b00e2d1feaa879be8611b4cc6cec8fdad91594482e7e0afd	
+fresh	data\global\excel\objgroup.txt	OK	search-order:d2exp.mpq	134	28	0		0	0	True	10880	6fd55a75ee1a36e00dbc25074d3cc5da2b8892fff00f8cda520da5330111e58f	
+fresh	data\global\excel\pettype.txt	OK	patcher-full	21	22	0		0	0	True	1288	144f83f31fac99e371544f3b60c16eb95fb27cd86282c28df45f035314a6699b	
+fresh	data\global\excel\qualityitems.txt	OK	search-order:d2exp.mpq	9	33	0		0	0	True	1028	3d62dde3248648d1de89a994241ab7b85f3de412ddde2076b553fac693699df4	
+fresh	data\global\excel\shrines.txt	OK	1.14b-layer	24	13	0		0	0	True	2262	1dae6107c983c5e03079ac6916cf77a3d828df4b2a0517818504dcf20a68fb6d	
+fresh	data\global\excel\skillcalc.txt	OK	patcher-full	74	2	0		0	0	True	2017	eb19168fd90095e39cd18515f7331011d4fd8df034c4efbe8c10b38eb930e032	
+fresh	data\global\excel\skilldesc.txt	OK	patcher-full	222	114	0		0	0	True	65136	cd1cd11cb1d85a5dda7a4e666f6e15dceacfd121e4e839e2842d0e25c44ed993	
+fresh	data\global\excel\states.txt	OK	patcher-full	186	72	0		0	0	True	20920	898806c2b69e55e316ecfed48dde95aa2933829b94fdad234bdabc27bdbc23e1	
+retained	data\GLOBAL\Excel\ItemStatCost.txt	SUSPECT	unverified-source	359	53	1	L289:107	0	0	True	40109	f37cad5853c0951aed2ff9da320d53348cbf2241f9501da7e2a4cb4491a68203	
+retained	data\GLOBAL\Excel\LvlPrest.txt	SUSPECT	unverified-source	1093	25	9	L33:24; L68:24; L212:24; L244:46; L310:22; L449:23	0	1	True	134937	ab4affb61d8e987b6bf0869578761c7a87abc9f9442cf49091dd5d81dbf95d18	
+retained	data\GLOBAL\Excel\LvlSub.txt	OK	patcher-full	36	24	0		0	0	True	3466	d3dc9dc70066f819ff9e0c1b433b327952789ed7ad3e5eadccf7160280ddc64f	
+retained	data\GLOBAL\Excel\LvlTypes.txt	OK	patcher-full	38	37	0		0	0	True	10719	4d8a6cc08afd6c66a493b677b1601182695a437dcc0ab5fedecc379537e5c84c	
+retained	data\GLOBAL\Excel\Missiles.txt	SUSPECT	unverified-source	685	171	5	L9:167; L167:170; L391:153; L434:172; L519:172	0	0	True	192979	1d88bd772f7a18345bc4631e96bb15b3177d5c829c97dd877524076ea9726f12	
+retained	data\GLOBAL\Excel\RarePrefix.txt	OK	patcher-full	47	16	0		0	0	True	1770	529caeee9493a331bd693b8de4e5eaecac271b93f25117ae28da222fc787b5f4	
+retained	data\GLOBAL\Excel\SetItems.txt	SUSPECT	unverified-source	130	94	1	L42:2	0	0	True	26934	a1b6aa74b198be159437c2aaec256f026106526184b79a210eeda3efe8292999	
+retained	data\GLOBAL\Excel\SoundEnviron.txt	SUSPECT	unverified-source	52	24	2	L51:23; L52:1	0	0	False	5741	523bc9619fced467154281acd6c76fd0d479de05337f74b755614ca9a3ad2318	
+retained	data\GLOBAL\Excel\Sounds.txt	SUSPECT	unverified-source	4709	25	32	L165:29; L289:22; L290:3; L332:20; L575:13; L657:15	0	0	True	505304	d8b915f88e4bb9680429a0f8e9c779c7352f3e8d421cc850284a75d7f89ffe90	
+retained	data\GLOBAL\Excel\TreasureClass.txt	SUSPECT	unverified-source	722	28	7	L93:8; L94:20; L294:36; L492:3; L493:21; L544:40	0	0	False	69635	02d1e069b92101eb5fec699cbf0c25c345a194c3132d140ff5c364a25ae67192	
+retained	data\GLOBAL\Excel\UniqueItems.txt	SUSPECT	unverified-source	405	70	2	L382:16; L383:54	0	0	True	73610	c0987d3fe333169c1cbbbae164ec5e812cb5c57e292b313878f94cb6fe4e8e09	
+retained	data\GLOBAL\Excel\armor.txt	SUSPECT	unverified-source	204	164	2	L74:158; L164:166	0	0	True	76370	5477308b3df9f6d08499e1a7f266c6152666b6a29ded96cddd8a5ecc158e96f0	
+retained	data\GLOBAL\Excel\misc.txt	SUSPECT	unverified-source	153	168	1	L30:193	0	0	True	55821	90656ae9071ecafabff3aeceefac5576947af840272c7fe5a413c3e6ad9d71ae	
+retained	data\GLOBAL\Excel\monstats.txt	SUSPECT	unverified-source	737	255	19	L11:254; L75:257; L80:257; L105:253; L131:254; L184:258	0	0	True	432634	63899756fe29419a2fb52665d108fe8cb643e28dfc120a214cbee77196e76e31	
+retained	data\GLOBAL\Excel\objects.txt	SUSPECT	unverified-source	575	160	7	L153:162; L164:161; L266:159; L320:159; L499:158; L522:161	0	0	True	211970	0f2e910e6b52322f14cdfc9c65699aa1aed8f190f382ac6bf8af960691df3e65	
+retained	data\GLOBAL\Excel\skills.txt	SUSPECT	unverified-source	358	256	8	L24:259; L82:250; L133:246; L141:251; L149:257; L215:234	0	0	True	173535	8ed252677276807b7597a429b3c4f6d2f246094de16691cc0515cdc164645154	
+retained	data\GLOBAL\Excel\weapons.txt	SUSPECT	unverified-source	310	166	5	L148:142; L149:14; L160:190; L204:155; L205:9	0	0	True	118029	49fd3b01cd86f54ff5a011382574fa79046670ac094707bece6e9f327d88abad	
+retained	data\global\excel\AutoMap.txt	OK	search-order:d2exp.mpq	3288	13	0		0	0	True	157023	dfc3b99857c85fe60a11185b4522c7f60b46564afd383ddfac944f69ccedbed3	
+retained	data\global\excel\ElemTypes.txt	OK	patcher-full	14	2	0		0	0	True	195	91addf64ff87abb19dcceba77f6da6ed84e9e4194d30eeb1d69d36edd55cdc15	
+retained	data\global\excel\HitClass.txt	OK	patcher-full	15	2	0		0	0	True	279	57d43b716f248a7f72a4fef39b774569ecaccd644396fe3deebf29206b3b6b30	
+retained	data\global\excel\HorCubeEx.txt	OK	patcher-full	65	46	0		0	0	True	7580	af87502e786041291f2d9c011017347bca5fac55e90b6d29f446ee86900d3b00	
+retained	data\global\excel\ItemTypes.txt	OK	patcher-full	105	37	0		0	0	True	8775	d399dc5d0f3a3e1a4f1eb611dabef8311b7025392c416f58dc26baff93af3550	
+retained	data\global\excel\Levels.txt	OK	1.14b-layer	139	140	0		0	0	True	66615	34add892965a7b38f08c7346ffe7a41ede6668b9d5b28277493ddf157e55da0b	
+retained	data\global\excel\LvlMaze.txt	OK	1.14b-layer	83	9	0		0	0	True	3463	b9e04882f357b20ecfc0f166d7699c93119d1aed545503f2f85866c0a89b4dc3	
+retained	data\global\excel\LvlWarp.txt	OK	search-order:d2exp.mpq	90	14	0		0	0	True	5244	ee95bd2015140049ab497f44b6de5e7e4b43a8434524baf817776e735dbf4021	
+retained	data\global\excel\MagicPrefix.txt	OK	1.14b-layer	671	41	0		0	0	True	57588	f58b05c7b5db4464cbce1087b73a6f99592be56ea955fe60dd901fcddb56c561	
+retained	data\global\excel\MagicSuffix.txt	OK	1.14b-layer	749	39	0		0	0	True	65863	47d4399809c3f123f338deebb139139b0f775f47c435e286954457b0cd47de21	
+retained	data\global\excel\MonLvl.txt	OK	patcher-full	112	31	0		0	0	True	14707	bda243efe1d1e9591f75b8cf97ac73f78ff691362381f35cc000233eb46c092a	
+retained	data\global\excel\MonMode.txt	OK	1.14b-layer	17	3	0		0	0	True	238	2663c45b5ca74916db0114335babe7fc6dd9d357322892df501f7850e4385b52	
+retained	data\global\excel\MonPlace.txt	OK	patcher-full	38	1	0		0	0	True	658	1bc9f2d3acf57b65eb7036641c54e7424e5f235bfcd79a71a4ec040b46bc0b75	
+retained	data\global\excel\MonPreset.txt	SUSPECT	unverified-source	236	2	10	L227:1; L228:1; L229:1; L230:1; L231:1; L232:1	0	0	False	3594	0f7ed137ba418f66ee263de6fc9bc87d7897269d8b11d405a2b309b369b46b05	
+retained	data\global\excel\MonType.txt	OK	patcher-full	60	7	0		0	0	True	1363	755edd9bbe12e8427373d1725e0bcea62f31fca0a75871936057cca432960faa	
+retained	data\global\excel\ObjType.txt	OK	search-order:d2exp.mpq	575	3	0		0	0	True	9922	bb036f337fb0feceec4b5b65d2a318c02d675a6f0577e017b2949f0ba02aba46	
+retained	data\global\excel\Overlay.txt	OK	1.14b-layer	295	26	0		0	0	True	27588	a37e80510e8921d4b06c9e0559a56096586d86ba295345f6bd55b4c2254b036f	
+retained	data\global\excel\PlayerClass.txt	OK	patcher-full	9	2	0		0	0	True	128	0742f53a9ad6ef13937ed4bc0ec6ed6de314c8286579601fa38c3b747bf515e5	
+retained	data\global\excel\PlrMode.txt	OK	1.14b-layer	21	3	0		0	0	True	302	23106da08603bc215624e2837f3990b5ed4b5521bbe8b4a80b0ea6b6502fb8e3	
+retained	data\global\excel\PlrType.txt	OK	search-order:d2exp.mpq	9	2	0		0	0	True	114	a78710289e5ca6381ecaffbba164549483b2958e0cece5d89b4081123afa4907	
+retained	data\global\excel\Properties.txt	SUSPECT	unverified-source	270	36	1	L162:45	0	0	True	26815	0ac31bd966836c8714878a1b1ee49ac5173e63148f78bbf6278a159aa87b0f21	
+retained	data\global\excel\RareSuffix.txt	OK	patcher-full	156	16	0		0	0	True	5334	4652d644dff63c5f7086e747911d86a21175f4dcd4718813ac2607fcf6da5ffe	
+retained	data\global\excel\Runes.txt	OK	patcher-full	170	49	0		0	0	True	20512	f8869655f58f5759919d088b3557e9e0615265f11ee70571a3c15334f95fc935	
+retained	data\global\excel\Sets.txt	OK	patcher-full	34	69	0		0	0	True	6321	e6694bc603f1f29efdfa981c3f747708e11bb0410786fa8bf5ab634f60f6b822	
+retained	data\global\excel\StorePage.txt	OK	patcher-full	5	2	0		0	0	True	85	8f9cdd23c8b6a77dc0674ae2f2941b7e7e600ec0962ea96fc3c2e8a508aae690	
+retained	data\global\excel\SuperUniques.txt	OK	patcher-full	68	21	0		0	0	True	8071	a2f954f2ca3e27353d8895650263928845cf8e9378e41fd4005a1a6b3f27320a	
+retained	data\global\excel\TreasureClassEx.txt	SUSPECT	unverified-source	854	33	7	L57:42; L118:34; L454:31; L583:18; L671:34; L746:38	0	0	True	88253	43d039d270a78795674894ec1112dcd2aa0c9454df51e2b9234cd6a94d54b0c9	
+retained	data\global\excel\UniqueAppellation.txt	OK	1.14b-layer	26	1	0		0	0	True	294	fbb5661f61f578219cd6b72b6709a319c0ee906fb9b1fb44f018ab17c3aa4c1a	
+retained	data\global\excel\UniqueItems2.txt	SUSPECT	unverified-source	374	52	2	L80:54; L307:54	0	0	True	42820	65b05e3f09a695b5aaa93796cc957f844fd0d90824bff250c377391508c7e210	
+retained	data\global\excel\UniquePrefix.txt	OK	unverified-source	54	1	0		0	1	False	392	6a21377ab295e68bb191179f267955d11f2b1a91eb665099e3884fb8a83452ca	
+retained	data\global\excel\UniqueSuffix.txt	OK	patcher-full	70	1	0		0	0	True	527	5c9597373fd8c3621c94afc95aa80487c59c81349c663635a2cae2f156e862f7	
+retained	data\global\excel\UniqueTitle.txt	OK	1.14b-layer	17	2	0		0	0	True	250	3ecf4e1b3fdbd905e3057407fac1b82ff6faf30425cfc2ed64e0cd79a6acde8e	
+retained	data\global\excel\WeaponClass.txt	OK	patcher-full	16	2	0		0	0	True	306	bc6ba440ab9f9f7589dbd5ea096cea29f834b20085d1e072463e2801a9eacf3b	
+retained	data\global\excel\automagic.txt	SUSPECT	unverified-source	38	38	2	L37:28; L38:11	0	0	False	3386	05c9a7a9caafc741592023a0b38f80a2748bf1f0ca59a38719066108f9a64b3e	
+retained	data\global\excel\belts.txt	OK	search-order:d2exp.mpq	16	68	0		0	0	True	3722	55d680040663a8e6930863fc7687fe041b72c04cb98f97737794cc5bc0b41fb5	
+retained	data\global\excel\bodylocs.txt	OK	patcher-full	12	2	0		0	0	True	160	6b3a6ac0bb1cef5e7f216f083ef85082acedf22c4bbfacf5b254fb36ecd8bbd5	
+retained	data\global\excel\books.txt	OK	1.14b-layer	4	11	0		0	0	True	315	60e2527c2b30487ff68fcaaad163831abc6f6ef5e4ec6d42478ff5f30c2eeec5	
+retained	data\global\excel\charstats.txt	OK	1.14b-layer	9	79	0		0	0	True	3360	bfd28714a573384da0575c6525b3733c82e3bf97f47d0f3e1b8552d137bff51f	
+retained	data\global\excel\colors.txt	OK	patcher-full	22	2	0		0	0	True	374	4c0e1274eab79daf5ecec10f12fea7fc11cce4db6d37f30ca0b4456dcad632ee	
+retained	data\global\excel\compcode.txt	OK	patcher-full	116	2	0		0	0	True	1862	a26b8437a13e5777801d8794ed49d103cdd5d274afbd013f09a107ca11ba2a4b	
+retained	data\global\excel\cubemain.txt	SUSPECT	unverified-source	153	105	3	L17:92; L66:44; L67:55	0	0	True	30516	94676333187af2c7410ddd6653e8d0f3a00a4e7cce5a986d739679744b514550	
+retained	data\global\excel\cubemod.txt	OK	patcher-full	14	2	0		0	0	True	176	9829829bfcf62f8660a4e6c187156a50e4a87da2f61ffe890b273d600d415dad	
+retained	data\global\excel\cubetype.txt	OK	patcher-full	16	2	0		0	0	True	193	09d9edc27d168ddcd769916664df834338f8309ab496dd639f19d2961728f20b	
+retained	data\global\excel\difficultylevels.txt	OK	1.14b-layer	4	23	0		0	0	True	586	6929153657001e19f2ea0e04d839a5f2534d00b91460d76006d9c51784d76fa3	
+retained	data\global\excel\events.txt	OK	patcher-full	14	2	0		0	0	True	420	c438f847029dfc5d80e2184bb96684bf226bcc5a42ef86904eff7f6265a7572c	
+retained	data\global\excel\experience.txt	OK	1.14b-layer	102	9	0		0	0	True	7116	a6f0f717bfdf4ab36ac2b55d5aa67b9a6e04d32c650facffbfcb00ed7e505c6d	
+retained	data\global\excel\gamble.txt	OK	search-order:d2exp.mpq	127	2	0		0	0	True	1989	46a41a1d55deffd66e7808b6a0903adc1dd98e41bf8127f1b97a8ae34833c694	
+retained	data\global\excel\gems.txt	OK	1.14b-layer	70	41	0		0	0	True	7793	157925b4d12502eed32139ca7a246b6f1f7bfca3ea2291239def4bbf8a222bf0	
+retained	data\global\excel\hiredesc.txt	OK	patcher-full	10	2	0		0	0	True	182	f987819ccb450b4a5938ee67fe6ceee9509589039cd0cafeb86d464cde1072c6	
+retained	data\global\excel\hireling.txt	SUSPECT	unverified-source	120	73	2	L74:148; L91:72	0	0	True	26415	13772ecfd1765efc753a581658e3fd83503e2a673fb4c03df6e412e9b739bc5b	
+retained	data\global\excel\inventory.txt	OK	1.14b-layer	34	73	0		0	0	True	8843	45e9e49143b9f9c4fa5c8b4eef44b7113a2cd87ddd73a02b47a9503a1ca5524c	
+retained	data\global\excel\itemratio.txt	OK	patcher-full	7	20	0		0	0	True	662	f8ebb2128c09311d2f17f9f3ea9e1933441f3322ab2c4c203eb9858a00af90ff	
+retained	data\global\excel\items.txt	SUSPECT	unverified-source	308	157	3	L70:160; L184:164; L254:154	0	0	True	124550	1ceda724f9b1de4806600fec6a6d20e58ce34d1e9d7c39958e290f0d0548ce9c	
+retained	data\global\excel\magicitems.txt	OK	unverified-source	663	41	0		0	0	True	56898	6c59ba39fabd973dde0fe05c7312fd69c30a72e0849bafa1b48a57b84c566396	
+retained	data\global\excel\misscalc.txt	OK	patcher-full	44	2	0		0	0	True	1143	3aaaea44299543cc09ca5b23835fbb46182ce6365757d8ff838513e28f1422b0	
+retained	data\global\excel\monai.txt	SUSPECT	unverified-source	149	10	1	L74:9	0	0	True	7687	ce61ad68c7642efce99c69c6d8d1df3f711b8a6f081b71f2a1e270f66d72ab78	
+retained	data\global\excel\monequip.txt	OK	patcher-full	46	13	0		0	0	True	1763	0254d070195e61ada97cec052ae14aaf10597bb1c5fc4da7eddde5cd05a7e17f	
+retained	data\global\excel\monprop.txt	OK	patcher-full	14	92	0		0	0	True	2454	2e7b22f19aa571f1ee3cca8426e219d146471b0b13a25c5fb70a452c2c8c9f4d	
+retained	data\global\excel\monseq.txt	SUSPECT	unverified-source	1011	6	3	L160:4; L756:3; L1011:3	0	1	False	27761	aa194504bc06c564e4cd66879eb12d421f8d800a7907ad2cac2634f61665083f	
+retained	data\global\excel\monsounds.txt	OK	patcher-full	142	41	0		0	0	True	22927	d0da7ef1c3b34d575c27f4a56a3755fd2a4038afce632257220625644e858880	
+retained	data\global\excel\monstats2.txt	SUSPECT	unverified-source	611	126	1	L578:122	0	0	True	138542	dac486b689d435e7a30e900bd9a569069ea3e024bd397eed3f453de353e834d4	
+retained	data\global\excel\monumod.txt	OK	patcher-full	44	19	0		0	0	True	2492	d515513e953c4db98b39f1af9cb6d58c972630a0f9a765d1381411128b9cdf0c	
+retained	data\global\excel\npc.txt	OK	patcher-full	18	19	0		0	0	True	1367	912becf632e93306b00e2d1feaa879be8611b4cc6cec8fdad91594482e7e0afd	
+retained	data\global\excel\objgroup.txt	OK	search-order:d2exp.mpq	134	28	0		0	0	True	10880	6fd55a75ee1a36e00dbc25074d3cc5da2b8892fff00f8cda520da5330111e58f	
+retained	data\global\excel\pettype.txt	OK	patcher-full	21	22	0		0	0	True	1288	144f83f31fac99e371544f3b60c16eb95fb27cd86282c28df45f035314a6699b	
+retained	data\global\excel\qualityitems.txt	OK	search-order:d2exp.mpq	9	33	0		0	0	True	1028	3d62dde3248648d1de89a994241ab7b85f3de412ddde2076b553fac693699df4	
+retained	data\global\excel\shrines.txt	OK	1.14b-layer	24	13	0		0	0	True	2262	1dae6107c983c5e03079ac6916cf77a3d828df4b2a0517818504dcf20a68fb6d	
+retained	data\global\excel\skillcalc.txt	OK	patcher-full	74	2	0		0	0	True	2017	eb19168fd90095e39cd18515f7331011d4fd8df034c4efbe8c10b38eb930e032	
+retained	data\global\excel\skilldesc.txt	SUSPECT	unverified-source	222	114	3	L32:113; L113:104; L198:113	0	0	True	65136	901bc28b99312f43c3d43ba24d77b1cdd401c06723c05fd3e8031634c50faf7b	
+retained	data\global\excel\states.txt	SUSPECT	unverified-source	186	72	1	L182:68	0	0	True	20920	1d2d78af14b70b73b253938e595b289030d2638a21ba71b5875791254c145f53	

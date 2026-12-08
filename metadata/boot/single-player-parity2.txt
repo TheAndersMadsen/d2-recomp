@@ -1,0 +1,99 @@
+# single-player-parity2.txt -- the save/reload-parity verdict upgrade probes
+# (impl-parity2, wave-44).
+# Owner: impl-parity2. Data-only input script; no runtime, probe, runner or
+# build code touched; no Blizzard bytes.
+#
+# PURPOSE: INTEGRATION_STATE v1.5 task ⑥ -- the two named follow-up probes on
+# the reloaded guest, upgrading the save/reload parity verdict:
+#   PROBE 1 (screens): open the quest log (`key Q`, proven in
+#     build/impl-parity2/run-exploratory shot e20) and the waypoint screen
+#     (the activated-waypoint circle at (730,280) in the framing reached by
+#     the three SE walk legs -- the run-exploratory e15 framing), shot each,
+#     and compare what they render against the SAVED act-I flag bytes
+#     (d2s 0x14f-0x15a quest, 0x279-0x2c8 waypoints).
+#   PROBE 2 (round-trip): drive SAVE AND EXIT GAME again (the proven
+#     single-ESC menu -> click (400,260) recipe; run-exploratory3 proved the
+#     re-save fires and run-exploratory round 1/4 bracketed the ESC stack
+#     rule: with no screen open, ESC toggles the in-game menu) and compare
+#     the reloaded guest's own re-save against the loaded bundle.
+#
+# Flow: lines 43-63 replay metadata/boot/single-player-load.txt VERBATIM
+# (the proven load path: title -> SINGLE PLAYER -> FleetHero -> OK -> Rogue
+# Camp -> aliveness walk), pre-seeded from the four impl-ingame2 sandbox
+# save files via run_boot's --state-dir files/ mechanism (byte-identical
+# copies; sha256 recorded in build/impl-parity2). Then:
+#   Q opens the Act I quest log -> shot; ESC closes it -> shot;
+#   three SE walk legs (click 560 330, 620 280, 640 260) reach the waypoint
+#   framing -> framing shot; click (730,280) on the waypoint circle -> shot;
+#   ESC closes it -> shot; ESC opens the in-game menu -> shot;
+#   click (400,260) = SAVE AND EXIT GAME -> shots (exit to title).
+#
+# Grammar: platform/host/boot_probe.c input_load() (--input schema):
+# wait/move/ldown|lup|rdown|rup/click|rclick/key|keydown|keyup/text/shot/log;
+# 800x600 client pixels; a `click` expands to 5 parser steps, a `key` to 3.
+# Presents budget: waits sum to 1221; the exploratory rounds finished INPUT
+# at presents 1188-1241 of the ~1474-present watchdog, so every step lands.
+# Honesty: waits let frames settle; they are not success proof. The measured
+# results (screens rendered, contents vs the saved bytes, the re-save bundle
+# comparison) live in build/impl-parity2/run{,2} report/paths/registry logs,
+# the watcher snapshots and the shot PPMs -- not in this file.
+
+wait presents 300
+shot menu
+click 400 307
+wait presents 200
+shot hero-list
+click 170 130
+wait presents 30
+shot hero-selected
+click 690 555
+wait presents 60
+shot after-ok
+wait presents 200
+shot world-or-blocker
+wait presents 100
+shot world-later
+log RELOADED-ALIVE-WALK
+ldown 500 340
+wait presents 20
+lup 500 340
+wait presents 25
+shot reloaded-walk
+log PROBE-QUESTLOG-OPEN
+key Q
+wait presents 25
+shot questlog-open
+log PROBE-QUESTLOG-CLOSE
+key ESCAPE
+wait presents 12
+shot questlog-closed
+log WP-WALK-SE-1
+click 560 330
+wait presents 30
+shot wp-walk-1
+log WP-WALK-SE-2
+click 620 280
+wait presents 30
+shot wp-walk-2
+log WP-WALK-SE-3
+click 640 260
+wait presents 40
+shot wp-framing
+log PROBE-WAYPOINT-CLICK
+click 730 280
+wait presents 35
+shot waypoint-screen
+log PROBE-WAYPOINT-CLOSE
+key ESCAPE
+wait presents 12
+shot waypoint-closed
+log ROUNDTRIP-MENU-OPEN
+key ESCAPE
+wait presents 12
+shot menu-open
+log ROUNDTRIP-SAVE-AND-EXIT
+click 400 260
+wait presents 60
+shot after-save-click
+wait presents 30
+shot title-final

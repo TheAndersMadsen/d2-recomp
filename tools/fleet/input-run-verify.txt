@@ -1,0 +1,34 @@
+# input-run-verify.txt — ROW-17 CORRIDOR + M1-DIAGONAL OCCUPANCY run
+# (the game-control API; docs/fleet/MOOR_WALKABILITY.md evidence pass).
+# Menu head = run40/47/51's input.txt verbatim (the proven replay block,
+# metadata/boot/single-player-load.txt lines 43-56). NO walking clicks:
+# every game action after the world load is issued over control.fifo by
+# the lane driver build/w82-run3/verify_row17.py — the closed-loop
+# walk_to occupancy ladder over the approach-corridor cells (row-17
+# (47,17)(48,17)(49,17), M1 diagonals (49,16)(48,16); certified staging
+# (46,17)(50,17)(52,14)) + the hover identity reads (0x79eb00:
+# active/type/id) per cell and at every walk-click pixel.
+# SCOPE: the concurrent waypoint-claim session owns the park/interact
+# lane — this run never walks within 15 subtiles of the waypoint footing
+# (5499,4689) and never interacts. The input ends at VERIFY-WORLD-READY;
+# the guest idles to the watchdog (rc 4, the documented no-stop vintage).
+# Probe: the deployed 6d2acbc5-lineage vintage (unchanged; this run
+# issues NO writes at all).
+# Committed copy: tools/fleet/input-run-verify.txt.
+# ==== REPLAY: metadata/boot/single-player-load.txt lines 43-56 verbatim ====
+wait presents 300
+shot menu
+click 400 307
+wait presents 200
+shot hero-list
+click 170 130
+wait presents 30
+shot hero-selected
+click 690 555
+wait presents 60
+shot after-ok
+wait presents 200
+shot world-or-blocker
+wait presents 100
+shot world-later
+log VERIFY-WORLD-READY

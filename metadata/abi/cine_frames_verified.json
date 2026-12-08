@@ -1,0 +1,292 @@
+{
+  "schema_version": 1,
+  "status": "verified_bounded_static_frame_contract_with_explicit_gaps",
+  "runtime_ready": false,
+  "scope": "One exact 1.14b Glide frame helper 0x0050de50 and enclosing loop 0x0050df40; not other render paths, SDK compatibility, vendor execution or playback.",
+  "binaries": {
+    "game": {
+      "path": "priv/game/1.14b/PC/Game.exe",
+      "sha256": "0680e266b1fbbc8e7815b0a7c4f67267de38fd9063fceeae2da0306389a52178",
+      "size_bytes": 3590120,
+      "pe_file_version": "1.14.1.68",
+      "image_base": "0x400000"
+    },
+    "bink": {
+      "path": "priv/game/1.14b/PC/binkw32.dll",
+      "sha256": "3cd2c70b7245d5d358a5d7d36c8ec68195818a3197cf02d72debeb6f7cd4f273",
+      "size_bytes": 200704,
+      "pe_file_version": "3.0.0.0",
+      "image_base": "0x10000000"
+    }
+  },
+  "api": {
+    "do_frame": {
+      "symbol": "_BinkDoFrame@4",
+      "export_ordinal": 20,
+      "export_va": "0x10009240",
+      "export_rva": "0x9240",
+      "game_iat_va": "0x6cd524",
+      "observed_call_va": "0x50de66",
+      "calling_convention": "x86_stdcall",
+      "stack_argument_bytes": 4,
+      "argument_width_bits": 32,
+      "arguments": [
+        "object"
+      ],
+      "return_eax": "0 at all inspected exits, including null, already-decoded current frame, and normal completion; ignored by caller",
+      "effect": "Processes current frame before return and records it as decoded; does not advance object +0x0c. No decode-success boolean established."
+    },
+    "next_frame": {
+      "symbol": "_BinkNextFrame@4",
+      "export_ordinal": 33,
+      "export_va": "0x10009720",
+      "export_rva": "0x9720",
+      "game_iat_va": "0x6cd51c",
+      "observed_call_va": "0x50df27",
+      "calling_convention": "x86_stdcall",
+      "stack_argument_bytes": 4,
+      "argument_width_bits": 32,
+      "arguments": [
+        "object"
+      ],
+      "return_eax": "Unspecified; ignored by caller. Null path preserves incoming EAX.",
+      "effect": "Selects current+1 when current<total, otherwise frame 1; updates object +0x0c through selector before returning. Game skips this call on current==total."
+    },
+    "wait": {
+      "symbol": "_BinkWait@4",
+      "export_ordinal": 51,
+      "export_va": "0x10009a10",
+      "export_rva": "0x9a10",
+      "game_iat_va": "0x6cd528",
+      "observed_call_va": "0x50e109",
+      "calling_convention": "x86_stdcall",
+      "stack_argument_bytes": 4,
+      "argument_width_bits": 32,
+      "arguments": [
+        "object"
+      ],
+      "return_eax": {
+        "ready": 0,
+        "wait": 1
+      },
+      "caller_effect": "0 calls frame helper; nonzero calls Sleep(1) and loops through message processing",
+      "timing": "Uses timeGetTime and object rate fields +0x14/+0x18; no fixed frame rate or delay-duration return. Null and no processed frame return 0. Can service internal activity and Sleep(0).",
+      "rate_comparison": "On ordinary timing branch: elapsed unsigned ticks >= floor(((processed_count-origin_count)*1000 mod 2^32)*rate_divisor/rate_numerator) returns 0; internal pause/service conditions can return 1 earlier. Exact overflow behavior and audio synchronization are not a replacement timing specification."
+    },
+    "copy_to_buffer": {
+      "symbol": "_BinkCopyToBuffer@28",
+      "export_ordinal": 18,
+      "export_va": "0x10008b80",
+      "export_rva": "0x8b80",
+      "game_iat_va": "0x6cd520",
+      "observed_call_va": "0x50deef",
+      "calling_convention": "x86_stdcall",
+      "stack_argument_bytes": 28,
+      "argument_width_bits": 32,
+      "arguments": [
+        {
+          "entry_esp_offset": 4,
+          "meaning": "object",
+          "observed_source": "global 0x00878d4c"
+        },
+        {
+          "entry_esp_offset": 8,
+          "meaning": "destination address",
+          "observed_source": "lock record +4"
+        },
+        {
+          "entry_esp_offset": 12,
+          "meaning": "signed row stride in bytes",
+          "observed_source": "lock record +8"
+        },
+        {
+          "entry_esp_offset": 16,
+          "meaning": "destination-height parameter used by negative-pitch rebase",
+          "observed_source": "object +4 (movie effective height), not queried framebuffer height"
+        },
+        {
+          "entry_esp_offset": 20,
+          "meaning": "destination x in pixels",
+          "observed_source": "global 0x00878d48"
+        },
+        {
+          "entry_esp_offset": 24,
+          "meaning": "destination y in rows",
+          "observed_source": "global 0x00878d44"
+        },
+        {
+          "entry_esp_offset": 28,
+          "meaning": "copy flags",
+          "observed_source": "global 0x00878d54 initialized to 2"
+        }
+      ],
+      "return_eax": "0 for null object or null destination; common nonnull exit 1, even after unhandled format dispatch; ignored by caller. Not proof of valid storage or successful presentation.",
+      "effective_flags": "argument flags OR (object[+0x20] AND 0x70030000)",
+      "format": {
+        "caller_value": 2,
+        "dispatch_va": "0x10008e61",
+        "callee_va": "0x1000bea0",
+        "callee_export": "_YUV_blit_32bpp@48",
+        "bytes_per_pixel": 4,
+        "channel_order": null,
+        "alpha_semantics": null,
+        "scope": "32-bit packed pixel stride verified; channel order/alpha, CPU-specific converters, masked-copy and scaling parity not verified"
+      },
+      "positive_pitch_address": "For reviewed four-byte descriptor: destination + y*pitch + x*4.",
+      "negative_pitch_rebase": "If pitch<0: destination -= (height-y-1)*pitch; y becomes 0 before blit. Capacity safety and all negative-pitch modes unverified."
+    }
+  },
+  "lock_record": {
+    "size_bytes": 20,
+    "initial_size_field": 20,
+    "destination_offset": 4,
+    "pitch_offset": 8,
+    "remaining_offsets": [
+      12,
+      16
+    ],
+    "remaining_fields": "zero-initialized by caller; returned meanings not established here",
+    "lock_global": "0x00876b94",
+    "lock_symbol": "grLfbLock",
+    "lock_arguments": [
+      1,
+      0,
+      5,
+      0,
+      0,
+      "record_address"
+    ],
+    "unlock_global": "0x00876b90",
+    "unlock_symbol": "grLfbUnlock",
+    "unlock_arguments": [
+      1,
+      0
+    ],
+    "lock_failure": "Skip copy/unlock but still check last frame and advance if nonfinal."
+  },
+  "placement": {
+    "x": "Logical right shift of (display_width-effective_movie_width) by 1, rounded upward to a multiple of 4 pixels",
+    "y": "Logical right shift of (display_height-effective_movie_height) by 1",
+    "oversized_movie": "No clamping established; unsigned underflow possible in caller arithmetic. Adapter must validate destination extent."
+  },
+  "sequence": [
+    "Wait outside frame helper and critical section",
+    "If active, DoFrame; return ignored",
+    "EnterCriticalSection",
+    "grLfbLock; on success CopyToBuffer then grLfbUnlock",
+    "LeaveCriticalSection",
+    "If current==total set completion global 0x00878d58=1; otherwise NextFrame"
+  ],
+  "unknowns": [
+    "Channel byte order and alpha semantics not independently established for all selected converters.",
+    "Scaling/masked-copy flag behavior beyond observed flag merge and dimension evidence remains incomplete.",
+    "Sound callback ABI, sound flags, track selection, audio synchronization and backend service behavior unverified; SetSoundSystem/OpenDirectSound present in enclosing open path.",
+    "Framebuffer mapping, full capacity, lock lifetime and presentation integration not exercised.",
+    "No adapter activation, decode test, vendor execution, boot, world frame, Apple launch, multiplayer or guest-resume proof."
+  ],
+  "evidence_ranges": [
+    {
+      "id": "game_frame",
+      "binary": "game",
+      "va_start": "0x50de50",
+      "va_end_exclusive": "0x50df31",
+      "sha256": "57234646fde2ea6d4d6ed8565e4496036b9eec3cdcc829c9c7983fd9db605bfb"
+    },
+    {
+      "id": "game_loop",
+      "binary": "game",
+      "va_start": "0x50df40",
+      "va_end_exclusive": "0x50e16f",
+      "sha256": "bc11ebae1ed6f33f9b81938e929e063e958c6d93aa17c0fcfc118edd6605b8ff"
+    },
+    {
+      "id": "glide_bindings",
+      "binary": "game",
+      "va_start": "0x506b7b",
+      "va_end_exclusive": "0x506bb3",
+      "sha256": "66b82596dcc4c966c7f2245d00b45d152eace579b4becbcf504c54bc47f5be6c"
+    },
+    {
+      "id": "glide_names",
+      "binary": "game",
+      "va_start": "0x6de1fc",
+      "va_end_exclusive": "0x6de212",
+      "sha256": "150e1f4d50f2c1526bd632eb47f95f153a3560213ee08b6664696deba42654a1"
+    },
+    {
+      "id": "vendor_copy",
+      "binary": "bink",
+      "va_start": "0x10008b80",
+      "va_end_exclusive": "0x100091c0",
+      "sha256": "4c5b8f1ed782f032caf7127e149b023812056fa3e0f80a38575f2b9f99c2bb9d"
+    },
+    {
+      "id": "copy_dispatch",
+      "binary": "bink",
+      "va_start": "0x100091c0",
+      "va_end_exclusive": "0x10009210",
+      "sha256": "4750789401ce277949b8ca83c3ab4b89b634966c77adcb9f7dbef3a921076c86"
+    },
+    {
+      "id": "vendor_doframe",
+      "binary": "bink",
+      "va_start": "0x10009240",
+      "va_end_exclusive": "0x1000971b",
+      "sha256": "b6de08442840253241feb55e2d84b571ae16e2dba0679b93d15102ce4deefb62"
+    },
+    {
+      "id": "vendor_next",
+      "binary": "bink",
+      "va_start": "0x10009720",
+      "va_end_exclusive": "0x1000976d",
+      "sha256": "89e3742001c34098f6eb30e2ada9a551bfe1cf5cd6718a679dcac5e188e0ad50"
+    },
+    {
+      "id": "vendor_select",
+      "binary": "bink",
+      "va_start": "0x100086b0",
+      "va_end_exclusive": "0x10008769",
+      "sha256": "89ddeb623afa7bc72ac191d4b3c23ee819a75616e05ffd83171a165975d932d5"
+    },
+    {
+      "id": "vendor_wait",
+      "binary": "bink",
+      "va_start": "0x10009a10",
+      "va_end_exclusive": "0x10009b68",
+      "sha256": "47f45f2e2efcda42861c0583c6036ba28ee8a41874f63d41fb41ebba342ed719"
+    },
+    {
+      "id": "timer_origin",
+      "binary": "bink",
+      "va_start": "0x10009210",
+      "va_end_exclusive": "0x1000923a",
+      "sha256": "f550a226aead7fc9fa1fe35f6a50dfaf2c35aa24843c02441af976eee3011b8b"
+    },
+    {
+      "id": "blit32_wrapper",
+      "binary": "bink",
+      "va_start": "0x1000bea0",
+      "va_end_exclusive": "0x1000beec",
+      "sha256": "2943adb446f65e1b90033b9919b210c41aa16c6b4f5d303f6642a82bb0ed8ae5"
+    },
+    {
+      "id": "blit32_addressing",
+      "binary": "bink",
+      "va_start": "0x1000bef0",
+      "va_end_exclusive": "0x1000bfb2",
+      "sha256": "1f5b8f410d2e0be1d34ad3810ded503b4040a412469c6ed62c74625fb0ad5fc5"
+    },
+    {
+      "id": "blit32_descriptor",
+      "binary": "bink",
+      "va_start": "0x1002da88",
+      "va_end_exclusive": "0x1002da8c",
+      "sha256": "fb5e512425fc9449316ec95969ebe71e2d576dbab833d61e2a5b9330fd70ee02"
+    }
+  ],
+  "reproduce": {
+    "command": "nice -n 10 python3 build/w24-bink-frames/verify.py",
+    "private_audit": "build/w24-bink-frames/audit-sd82sl83",
+    "method": "Frozen exact binaries, stdlib PE parsing, fresh LLVM disassembly, manual bounded dataflow review. No Ghidra session, SDK source or external header used."
+  }
+}

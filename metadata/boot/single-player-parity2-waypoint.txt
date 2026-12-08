@@ -1,0 +1,88 @@
+# single-player-parity2-waypoint.txt -- the waypoint-screen probe
+# (impl-parity2, wave-44).
+# Owner: impl-parity2. Data-only input script; no runtime, probe, runner or
+# build code touched; no Blizzard bytes.
+#
+# PURPOSE: INTEGRATION_STATE v1.5 task ⑥ probe 1 (the waypoint half) -- open
+# the waypoint screen on the reloaded guest and shot it, to compare what it
+# renders against the SAVED act-I waypoint bytes (d2s 0x279-0x2c8).
+#
+# Waypoint-target evidence chain (build/impl-parity2):
+#   - the activated waypoint is the rune-inlaid circular stone pad with two
+#     blue flames (classic-D2 activated-waypoint graphic); run-exploratory
+#     shot e21 shows it fully in frame at ~(480-700, 310-390), centre
+#     ~(590,350), in the framing reached by the two SE walk legs below plus a
+#     full settle (the pad's resting spot once the second walk completes).
+#   - the walk landing is deterministic only when each walk order COMPLETES
+#     before the next scripted step: movement is time-paced while scripted
+#     input is present-paced, so a click issued mid-walk resolves against a
+#     jittering camera. Each leg therefore settles 130 presents (a walk
+#     order completes in ~110). The measured resting framing (run-wp3/wp4
+#     shots): the pad rests half off-screen at the right edge, visible face
+#     ~(740-800, 310-360) with its hover label rendering at (770,335)
+#     (run-wp5 shot 09: "Rogue Encampment Waypoint"). A click on the pad
+#     pixel there did not open the screen, but v1 run2 proved the same
+#     click can resolve as a WALK ONTO the pad's tile (hero rendered
+#     standing on the pad, pad then centred at ~(420-560, 250-330)). This
+#     iteration therefore: clicks (730,280) to walk the hero onto the pad,
+#     settles 130, then clicks the pad-at-hero position (490,290) and one
+#     neighbour. Each candidate is shot; a hit opens the waypoint screen.
+#   - the quest-log half of probe 1 is proven in the roundtrip script and in
+#     build/impl-parity2/run{,2} (shot 07: the full Act I quest log).
+#
+# Flow: lines 43-63 replay metadata/boot/single-player-load.txt VERBATIM
+# (title -> SINGLE PLAYER -> FleetHero -> OK -> Rogue Camp -> aliveness
+# walk), pre-seeded from the four impl-ingame2 sandbox save files via
+# run_boot's --state-dir files/ mechanism. Then two SE walk legs (130-
+# present completes each), then the 3-point waypoint click spread.
+#
+# Grammar: platform/host/boot_probe.c input_load() (--input schema):
+# wait/move/ldown|lup|rdown|rup/click|rclick/key|keydown|keyup/text/shot/log;
+# 800x600 client pixels; a `click` expands to 5 parser steps.
+# Honesty: waits let frames settle; they are not success proof. The measured
+# result (whether the waypoint screen opened, and what it renders) lives in
+# build/impl-parity2/run-wp{,2} shots and logs -- not in this file.
+
+wait presents 300
+shot menu
+click 400 307
+wait presents 200
+shot hero-list
+click 170 130
+wait presents 30
+shot hero-selected
+click 690 555
+wait presents 60
+shot after-ok
+wait presents 200
+shot world-or-blocker
+wait presents 100
+shot world-later
+log RELOADED-ALIVE-WALK
+ldown 500 340
+wait presents 20
+lup 500 340
+wait presents 25
+shot reloaded-walk
+log WP-WALK-SE-1
+click 560 330
+wait presents 130
+shot wp-walk-1
+log WP-WALK-SE-2
+click 620 280
+wait presents 130
+shot wp-framing
+log WP-CLICK-SPREAD
+click 730 280
+wait presents 130
+shot wp-walk-to-pad
+log WP-CLICK-PAD-AT-HERO
+click 490 290
+wait presents 35
+shot wp-click-490-290
+click 520 310
+wait presents 25
+shot wp-click-520-310
+log WP-SPREAD-DONE
+wait presents 15
+shot wp-final

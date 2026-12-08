@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  d2r-ios Info.plist template — CMake substitutes ID and minimum OS.
+
+  Notes:
+  - File Sharing + the native document picker import into Documents/GameData.
+  - The app bundles ZERO game assets and must not reference game data,
+    Blizzard trademarks, or the "Diablo" name in any user-visible metadata.
+  - Bundle id is a placeholder until a team/signing identity exists.
+  - Icon, launch colour and emblem come from Assets.xcassets (original
+    artwork, tools/apple_assets/make_icon.py). The icon keys below are what
+    actool reports for that catalog (assets-partial-Info.plist in the build
+    directory); keep them in step if the catalog's icon set changes.
+-->
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleName</key>
+	<string>d2r-ios</string>
+	<key>CFBundleDisplayName</key>
+	<string>D2 Recomp</string>
+	<key>CFBundleExecutable</key>
+	<string>d2r-ios</string>
+	<key>CFBundleIdentifier</key>
+	<string>@D2R_BUNDLE_IDENTIFIER@</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.0</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>Copyright © 2026 d2-recomp contributors. Ships without game data; bring your own legally obtained files.</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.role-playing-games</string>
+	<key>CFBundleIconName</key>
+	<string>AppIcon</string>
+	<key>CFBundleIcons</key>
+	<dict>
+		<key>CFBundlePrimaryIcon</key>
+		<dict>
+			<key>CFBundleIconFiles</key>
+			<array>
+				<string>AppIcon60x60</string>
+			</array>
+			<key>CFBundleIconName</key>
+			<string>AppIcon</string>
+		</dict>
+	</dict>
+	<key>CFBundleIcons~ipad</key>
+	<dict>
+		<key>CFBundlePrimaryIcon</key>
+		<dict>
+			<key>CFBundleIconFiles</key>
+			<array>
+				<string>AppIcon60x60</string>
+				<string>AppIcon76x76</string>
+			</array>
+			<key>CFBundleIconName</key>
+			<string>AppIcon</string>
+		</dict>
+	</dict>
+	<key>NSAccentColorName</key>
+	<string>AccentColor</string>
+	<!-- iOS/iPadOS 16.0 floor; configured minimum matches deployment target. -->
+	<key>MinimumOSVersion</key>
+	<string>@D2R_MINIMUM_OS@</string>
+	<key>UIDeviceFamily</key>
+	<array>
+		<integer>1</integer> <!-- iPhone/iPod touch -->
+		<integer>2</integer> <!-- iPad -->
+	</array>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+	</array>
+	<!-- Landscape-first: 4:3 game on landscape displays; portrait allowed. -->
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+	</array>
+	<!-- Launch screen without a storyboard: the start panel's background
+	     colour and emblem, so launch flows into the first frame. -->
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+		<key>UIImageName</key>
+		<string>Emblem</string>
+		<key>UIImageRespectsSafeAreaInsets</key>
+		<true/>
+	</dict>
+	<!-- The app is dark stone throughout; what it borrows from the system
+	     (keyboard, file picker, alerts) is dark with it. -->
+	<key>UIUserInterfaceStyle</key>
+	<string>Dark</string>
+	<!-- A game: full screen, no status bar, no split view. -->
+	<key>UIStatusBarHidden</key>
+	<true/>
+	<key>UIRequiresFullScreen</key>
+	<true/>
+	<!-- Physical controllers work alongside touch (SDL gamepad mapping). -->
+	<key>GCSupportsControllerUserInteraction</key>
+	<true/>
+	<key>GCSupportedGameControllers</key>
+	<array>
+		<dict>
+			<key>ProfileName</key>
+			<string>ExtendedGamepad</string>
+		</dict>
+	</array>
+	<!-- Bring-your-own-files provisioning (research §6.2): -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+	<!-- Files app integration: the app is a document browser target so imported
+	     game files stay browsable in place next to File Sharing. -->
+	<key>UISupportsDocumentBrowser</key>
+	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Connect to and host multiplayer games with other players on your local network.</string>
+	<!-- Pointer events on iOS 16 (SDL's UIKit backend). -->
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<!-- Export compliance: standard crypto only (system frameworks). -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+</dict>
+</plist>

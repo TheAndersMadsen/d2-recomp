@@ -1,0 +1,3 @@
+{"defects": ["OUT_LAYOUT"],
+ "failing_cases": ["GetSystemInfo", "GlobalMemoryStatus", "VirtualQuery_main_stack", "PtInRect_far_edge_excluded",
+                   "GetCursorPos", "wsprintfA_cdecl_exact_buffer", "wsprintfA_flags"]}

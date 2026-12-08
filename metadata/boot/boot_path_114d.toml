@@ -1,0 +1,673 @@
+# boot_path_114d.toml — ordered boot stages of 1.14d Game.exe 631066c1…,
+# process entry → first main-menu frame, for the 1.14d bring-up
+# configuration below. Facts only (VAs, names, API lists); no Blizzard
+# code. Companion to boot_path.toml (1.14b, entry 0x6854f2). Every 1.14d
+# row was re-derived for build REPOINT_114D stage 2 from the seeded
+# Ghidra exports (headline counts: 1.14d 14,549 functions / 1.14b
+# 13,353; map build/boot-114d/version_map/game_114b_114d*.json) by
+# decompiled-body identity (decompile-vs-decompile in the B and D
+# programs, or PE-table reads) — plan R3: code deltas are NON-uniform
+# (+0x4860…+0x48c0 in the 0x45xxxx band; −0x1460 at 0x644xxx/0x6c8xxx;
+# −0xf28 at the modstate table), so NO bulk rebase. Machine-checked:
+#
+#   python3 tools/recomp/boot_trace.py slice build/boot-114d/index.json \
+#       metadata/boot/boot_path_114d.toml \
+#       --imports-out metadata/boot/required_imports_114d.txt
+#   python3 tools/recomp/boot_trace.py check build/boot-114d/index.json \
+#       metadata/boot/boot_path_114d.toml --exe priv/game/1.14d/Game.exe
+#
+# Wave 93 (w93-lift114d): per-stage `imports` populated and verified against
+# a fresh Ghidra 12.1.4 seeded export of priv/game/1.14d/Game.exe (14,549
+# functions, 14,413 non-thunk, 3,785,370 ops, 0 PCODEFAIL): 31 stages, 1,170
+# functions, 228 imports (188 core, 40 diag-only), 0 errors, 1 warning
+# (non-jump metadata thunk 0x0069004a, recovered by decode-only gaps).
+#
+# Stage fields (same contract as boot_path.toml):
+#   va       primary function (Ghidra entry; thunks are followed)
+#   roots    extra entry points reached only indirectly (callbacks, CALLIND
+#            targets resolved by hand) that belong to this stage
+#   tables   [[va, n], ...] pointer tables read from the PE: every non-zero
+#            slot is a root (static initializers, video driver vtable)
+#   exclude  table slots NOT taken as roots (not called before the menu)
+#   stop     functions not expanded from this stage
+#   action   lift | replace | skip
+#   imports  Win32 APIs FIRST reached in this stage (DLL!Name)
+#   dynamic  true: imports come via LoadLibrary/GetProcAddress or CALLIND
+# Confidence per stage: "verified" = read in Ghidra (decompile or PE-table
+# read) this session; "inferred" = strings/imports/call shape only.
+
+[meta]
+binary = "Game.exe"
+version = "1.14d"
+image_base = 0x400000
+entry = 0x682985
+# Bring-up configuration: -w selects video mode 1 (GDI backend, windowed);
+# -ns skips D2Sound init. Both are documented D2 switches (option table at
+# 0x705000, 58 entries x 0x5c: section, key, switch, type, config offset).
+# 1.14d reworked the table (b: 0x706000, 57 entries); 1.14d adds one row.
+cmdline = "-w -ns"
+video_mode = 1
+# First-frame criterion: GDI driver slot 8 (0x6c7e30, end-scene/present)
+# executes after the main-menu controls (0x4336c0) exist.
+first_frame = 0x6c7e30
+# Not taken before the first main-menu frame in this configuration:
+#   0x435330 launcher: Battle.net / open-realm entry (b 0x430920; the
+#     version map's strings row 0x435030 is a DIFFERENT function — body
+#     identity says 0x435330)
+#   0x43b080 launcher: return-from-Battle.net path (b 0x436620)
+#   0x42ffe0 launcher: multiplayer (modstate 3) path (b 0x42b710)
+#   0x514530 D2Sound init (b 0x5126e0; -ns)
+#   0x514060 D2Sound shutdown (b 0x5121e0)
+stop = [0x435330, 0x43b080, 0x42ffe0, 0x514530, 0x514060]
+# Fog diagnostic / fatal-error helpers. Reachable from almost every function
+# (assert → error box → crash dump), so `slice` reports imports reachable ONLY
+# through them as "diag" (stub/log first, implement later):
+#   0x408a60 fatal error (b 0x403ae0, ErrorManager.cpp)
+#   0x408900 Fog error/assert (b 0x404370)
+#   0x410610 log printf (b 0x40c090)
+#   0x408660 unhandled-exception filter (b 0x403ec0) — 1.14d reworked body
+#     (new Crash.txt Inspector reporter; b had no Inspector strings), paired
+#     by the fog_init call site
+#   0x4076b0 system-info log (b 0x402e40)
+#   0x681e09 CRT exit() (b 0x684e0b)
+diag_stop = [0x408a60, 0x408900, 0x410610, 0x408660, 0x4076b0, 0x681e09]
+
+# ---------------------------------------------------------------- CRT ----
+
+# Stage 0/1 facts read LIVE in the Ghidra D program: entry RVA 0x282985 →
+# 0x682985, cookie entry 0x68c8a5 (__security_init_cookie), cookie .data
+# 0x749de0, __tmainCRTStartup 0x6827a5, __cinit 0x681c95.
+[[stage]]
+id = "crt_entry"
+order = 0
+module = "CRT (VS2005 libcmt, static)"
+va = 0x682985
+name = "entry: __security_init_cookie (0x68c8a5, cookie .data 0x749de0); __tmainCRTStartup (0x6827a5)"
+stop = [0x681c95, 0x4066e0]
+action = "lift"
+confidence = "verified"
+imports = [
+    "KERNEL32!DeleteCriticalSection",
+    "KERNEL32!EnterCriticalSection",
+    "KERNEL32!ExitProcess",
+    "KERNEL32!FreeEnvironmentStringsA",
+    "KERNEL32!FreeEnvironmentStringsW",
+    "KERNEL32!GetACP",
+    "KERNEL32!GetCommandLineA",
+    "KERNEL32!GetCPInfo",
+    "KERNEL32!GetCurrentProcess",
+    "KERNEL32!GetCurrentProcessId",
+    "KERNEL32!GetCurrentThreadId",
+    "KERNEL32!GetEnvironmentStrings",
+    "KERNEL32!GetEnvironmentStringsW",
+    "KERNEL32!GetFileType",
+    "KERNEL32!GetLastError",
+    "KERNEL32!GetLocaleInfoA",
+    "KERNEL32!GetModuleFileNameA",
+    "KERNEL32!GetModuleHandleA",
+    "KERNEL32!GetOEMCP",
+    "KERNEL32!GetProcAddress",
+    "KERNEL32!GetProcessHeap",
+    "KERNEL32!GetStartupInfoA",
+    "KERNEL32!GetStdHandle",
+    "KERNEL32!GetStringTypeA",
+    "KERNEL32!GetStringTypeW",
+    "KERNEL32!GetSystemTimeAsFileTime",
+    "KERNEL32!GetTickCount",
+    "KERNEL32!GetVersionExA",
+    "KERNEL32!HeapAlloc",
+    "KERNEL32!HeapCreate",
+    "KERNEL32!HeapDestroy",
+    "KERNEL32!HeapFree",
+    "KERNEL32!HeapReAlloc",
+    "KERNEL32!InterlockedDecrement",
+    "KERNEL32!InterlockedIncrement",
+    "KERNEL32!IsDebuggerPresent",
+    "KERNEL32!IsValidCodePage",
+    "KERNEL32!LCMapStringA",
+    "KERNEL32!LCMapStringW",
+    "KERNEL32!LeaveCriticalSection",
+    "KERNEL32!LoadLibraryA",
+    "KERNEL32!MultiByteToWideChar",
+    "KERNEL32!QueryPerformanceCounter",
+    "KERNEL32!SetHandleCount",
+    "KERNEL32!SetLastError",
+    "KERNEL32!SetUnhandledExceptionFilter",
+    "KERNEL32!Sleep",
+    "KERNEL32!TerminateProcess",
+    "KERNEL32!TlsAlloc",
+    "KERNEL32!TlsFree",
+    "KERNEL32!TlsGetValue",
+    "KERNEL32!TlsSetValue",
+    "KERNEL32!UnhandledExceptionFilter",
+    "KERNEL32!VirtualAlloc",
+    "KERNEL32!VirtualFree",
+    "KERNEL32!WideCharToMultiByte",
+    "KERNEL32!WriteFile",
+]
+
+[[stage]]
+id = "crt_static_init"
+order = 1
+module = "CRT"
+va = 0x681c95
+name = "__cinit: __xi_a..__xi_z (0x6cc724, 7 slots) via _initterm_e, then __xc_a..__xc_z (0x6cc614, 66 slots) C++ static constructors"
+tables = [[0x6cc724, 7], [0x6cc614, 66]]
+action = "lift"
+confidence = "verified"
+imports = [
+    "ADVAPI32!RegCloseKey",
+    "ADVAPI32!RegOpenKeyExA",
+    "ADVAPI32!RegQueryValueExA",
+    "KERNEL32!CreateFileA",
+    "KERNEL32!FindClose",
+    "KERNEL32!FindFirstFileA",
+    "KERNEL32!FormatMessageA",
+    "KERNEL32!GetConsoleCP",
+    "KERNEL32!GetConsoleMode",
+    "KERNEL32!GetConsoleOutputCP",
+    "KERNEL32!GetExitCodeProcess",
+    "KERNEL32!GetSystemInfo",
+    "KERNEL32!GetVersion",
+    "KERNEL32!HeapSize",
+    "KERNEL32!InitializeCriticalSection",
+    "KERNEL32!OutputDebugStringA",
+    "KERNEL32!SetFilePointer",
+    "KERNEL32!WriteConsoleA",
+    "KERNEL32!WriteConsoleW",
+    "USER32!IsWindow",
+    "USER32!IsWindowVisible",
+    "USER32!LoadStringA",
+    "USER32!MessageBoxA",
+    "USER32!wsprintfA",
+]
+
+# ------------------------------------------------------------ WinMain ----
+
+[[stage]]
+id = "winmain"
+order = 2
+module = "Game (Main.cpp)"
+va = 0x4066e0
+name = "WinMain: store hInstance/nCmdShow; service check; DACL; D2 main"
+stop = [0x406650, 0x4061c0, 0x4064c0]
+action = "lift"
+confidence = "verified"
+imports = []
+
+[[stage]]
+id = "service_check"
+order = 3
+module = "Game"
+va = 0x406650
+name = "DIABLO2SRV NT-service probe (OpenSCManagerA/OpenServiceA; StartServiceCtrlDispatcherA if installed) (b 0x401fb0)"
+action = "replace"
+native = "return 0 (not running as a service)"
+confidence = "verified"
+imports = [
+    "ADVAPI32!CloseServiceHandle",
+    "ADVAPI32!OpenSCManagerA",
+    "ADVAPI32!OpenServiceA",
+    "ADVAPI32!StartServiceCtrlDispatcherA",
+]
+
+[[stage]]
+id = "process_dacl"
+order = 4
+module = "Game"
+va = 0x4061c0
+name = "deny-ACE on own process (advapi32 via LoadLibraryA/GetProcAddress) (b 0x401b80)"
+action = "replace"
+native = "no-op"
+dynamic = true
+confidence = "verified"
+imports = [
+    "ADVAPI32!FreeSid",
+    "KERNEL32!FreeLibrary",
+]
+
+[[stage]]
+id = "d2_main"
+order = 5
+module = "Game (Main.cpp)"
+va = 0x4064c0
+name = "D2 main: version string, Fog init, DIABLO_II_OK event, registry/cmdline, modstate, config, run"
+stop = [0x40f5a0, 0x408ce0, 0x405f00, 0x406040, 0x406340, 0x4059a0, 0x405c30]
+action = "lift"
+confidence = "verified"
+imports = [
+    "KERNEL32!CloseHandle",
+    "KERNEL32!OpenEventA",
+    "KERNEL32!SetEvent",
+]
+
+[[stage]]
+id = "version_paths"
+order = 6
+module = "Fog"
+va = 0x40f5a0
+name = "build 'v1.14' string and user/save folder path (SHGetFolderPathA) (b 0x40b060)"
+action = "lift"
+confidence = "inferred"
+imports = [
+    "KERNEL32!CreateDirectoryA",
+    "KERNEL32!GetFileAttributesA",
+    "SHELL32!SHGetFolderPathA",
+]
+
+[[stage]]
+id = "fog_init"
+order = 7
+module = "Fog"
+va = 0x408ce0
+roots = [0x4101c0] # CreateThread callback referenced by 0x410540 (b 0x40bc60/0x40bfe0)
+name = "Fog error/error-manager init rework (b 0x404510): CS init, 'Global Pool System' allocator, SErrSetBlizzardErrorFunction(0x408660), perf timer, system-info log (0x4076b0), log thread (0x410540), helper thread (0x40d5b0). Rework: new 'D2 %i.%i%c' error-struct init + .ClassicErrorReporter; NOT body-identical to 1.14b"
+action = "lift"
+confidence = "verified"
+imports = [
+    "ADVAPI32!AllocateAndInitializeSid",
+    "ADVAPI32!CheckTokenMembership",
+    "ADVAPI32!FreeSid",
+    "KERNEL32!CompareStringA",
+    "KERNEL32!CompareStringW",
+    "KERNEL32!CopyFileW",
+    "KERNEL32!CreateDirectoryW",
+    "KERNEL32!CreateEventA",
+    "KERNEL32!CreateEventW",
+    "KERNEL32!CreateFileW",
+    "KERNEL32!CreateProcessW",
+    "KERNEL32!CreateThread",
+    "KERNEL32!CreateToolhelp32Snapshot",
+    "KERNEL32!DeleteFileA",
+    "KERNEL32!FindFirstFileW",
+    "KERNEL32!FindNextFileA",
+    "KERNEL32!GetComputerNameA",
+    "KERNEL32!GetCurrentDirectoryA",
+    "KERNEL32!GetCurrentThread",
+    "KERNEL32!GetDriveTypeA",
+    "KERNEL32!GetFileAttributesW",
+    "KERNEL32!GetFileSize",
+    "KERNEL32!GetFullPathNameA",
+    "KERNEL32!GetLocalTime",
+    "KERNEL32!GetProcessId",
+    "KERNEL32!GetTempPathW",
+    "KERNEL32!GetThreadContext",
+    "KERNEL32!GetThreadPriority",
+    "KERNEL32!GetTimeZoneInformation",
+    "KERNEL32!GlobalMemoryStatus",
+    "KERNEL32!IsBadReadPtr",
+    "KERNEL32!LoadLibraryW",
+    "KERNEL32!OpenProcess",
+    "KERNEL32!OpenThread",
+    "KERNEL32!Process32First",
+    "KERNEL32!Process32Next",
+    "KERNEL32!QueryPerformanceFrequency",
+    "KERNEL32!RaiseException",
+    "KERNEL32!ReadFile",
+    "KERNEL32!ResumeThread",
+    "KERNEL32!RtlCaptureContext",
+    "KERNEL32!SetEndOfFile",
+    "KERNEL32!SetEnvironmentVariableA",
+    "KERNEL32!SetStdHandle",
+    "KERNEL32!SetThreadPriority",
+    "KERNEL32!SuspendThread",
+    "KERNEL32!SystemTimeToFileTime",
+    "KERNEL32!Thread32First",
+    "KERNEL32!Thread32Next",
+    "KERNEL32!VirtualQuery",
+    "KERNEL32!WaitForSingleObject",
+    "PSAPI!GetModuleFileNameExA",
+    "WS2_32!Ordinal_11",
+    "WS2_32!Ordinal_115",
+    "WS2_32!Ordinal_116",
+    "WS2_32!Ordinal_12",
+    "WS2_32!Ordinal_23",
+    "WS2_32!Ordinal_3",
+    "WS2_32!Ordinal_4",
+    "WS2_32!Ordinal_52",
+    "WS2_32!Ordinal_57",
+    "WS2_32!Ordinal_6",
+    "WS2_32!Ordinal_9",
+]
+
+[[stage]]
+id = "cmdline_registry"
+order = 8
+module = "Game"
+va = 0x405f00
+name = "HKLM\\...\\Diablo II UseCmdLine/CmdLine/SvcCmdLine registry overrides (b 0x4018f0)"
+action = "lift"
+confidence = "verified"
+imports = [
+    "ADVAPI32!RegCreateKeyExA",
+    "ADVAPI32!RegFlushKey",
+    "ADVAPI32!RegSetValueExA",
+]
+
+[[stage]]
+id = "registry_install"
+order = 9
+module = "Game"
+va = 0x406040
+name = "migrate 'Diablo II Beta' key; InstallPath / module path (b 0x401a20)"
+action = "lift"
+confidence = "verified"
+imports = [
+    "ADVAPI32!RegCreateKeyA",
+    "ADVAPI32!RegDeleteKeyA",
+    "ADVAPI32!RegEnumValueA",
+    "ADVAPI32!RegOpenKeyA",
+    "KERNEL32!SetCurrentDirectoryA",
+]
+
+[[stage]]
+id = "modstate_parse"
+order = 10
+module = "Game"
+va = 0x406340
+name = "parse -client/-server/-multiplayer/-launcher/-expand from cmdline (default 4 = launcher) (b 0x401cd0)"
+action = "lift"
+confidence = "verified"
+imports = []
+
+[[stage]]
+id = "config_load"
+order = 11
+module = "Game"
+va = 0x4059a0
+name = "0x3cd-byte config (b struct 0x3c9): D2.ini [VIDEO]/[NETWORK]/... via reader 0x405450 over option table 0x705000 (58 entries x 0x5c, b 0x706000: 57), ignore list 0x6114e0, cmdline switches 0x4058a0 (per-config offsets +4 vs b: comm interface 0x225, modstate char 0x35e)"
+action = "lift"
+confidence = "verified"
+imports = [
+    "KERNEL32!GetPrivateProfileIntA",
+    "KERNEL32!GetPrivateProfileStringA",
+]
+
+[[stage]]
+id = "run"
+order = 12
+module = "Game"
+va = 0x405c30
+name = "run: Storm/Fog/async init, MPQs, D2Gfx+window, gfx options, sound, modstate loop (0x4059d0)"
+stop = [0x406870, 0x40a390, 0x40b320, 0x4fab90, 0x4faec0, 0x4fa520, 0x4f8f10, 0x4059d0, 0x4fae00, 0x4f9030, 0x4f5050, 0x40a440, 0x449ad0, 0x60ddb0, 0x409c80]
+action = "lift"
+confidence = "verified"
+imports = [
+    "CRYPT32!CertCloseStore",
+    "CRYPT32!CertFindCertificateInStore",
+    "CRYPT32!CertFreeCertificateContext",
+    "CRYPT32!CertGetNameStringW",
+    "CRYPT32!CryptMsgClose",
+    "CRYPT32!CryptMsgGetParam",
+    "CRYPT32!CryptQueryObject",
+    "KERNEL32!CreateProcessA",
+    "KERNEL32!FreeLibrary",
+    "KERNEL32!LocalAlloc",
+    "KERNEL32!LocalFree",
+    "WINTRUST!WinVerifyTrust",
+]
+
+[[stage]]
+id = "storm_init"
+order = 13
+module = "Storm/Fog"
+va = 0x406870
+name = "allocator + file-option setup (0x4164b0 .. 0x41bfc0; both body-verified, b 0x411d60/0x417730)"
+action = "lift"
+confidence = "verified"
+imports = []
+
+[[stage]]
+id = "async_init"
+order = 14
+module = "Fog (AsyncData.cpp)"
+va = 0x40a390
+roots = [0x40b320] # b 0x4068d0; d body returns immediately (no async spawn here)
+name = "async-data queue: 256 manual-reset events (CreateEventA)"
+action = "lift"
+confidence = "verified"
+imports = []
+
+[[stage]]
+id = "mpq_load"
+order = 15
+module = "D2Win (Archive.cpp)"
+va = 0x4fab90
+roots = [0x4faec0, 0x41a550] # 0x4faec0=second root (b 0x4f8490); 0x41a550=Storm async-reader thread proc (creator 0x41a880)
+name = "open d2data/d2sfx/d2speech/d2exp/patch_d2 (0x4fab90) and d2char/d2music/d2Xmusic/d2Xtalk/d2Xvideo (0x4faec0) via 0x517332 (b 0x515407); 1.14d also opens d2delta.mpq and d2kfixup.mpq"
+action = "lift"
+confidence = "verified"
+imports = [
+    "KERNEL32!GetDiskFreeSpaceA",
+    "KERNEL32!GetLogicalDriveStringsA",
+    "KERNEL32!GetVolumeInformationA",
+]
+
+[[stage]]
+id = "gfx_init"
+order = 16
+module = "D2Gfx"
+va = 0x4fa520
+name = "D2Win→D2Gfx init 0x4f52e0 (b 0x4f2870): RegisterClassA(wndproc 0x4f9a80), driver = [0x72da80 + 4*mode] → 0x7c8cc0, slot 12, slot 0 (init), slot 1"
+roots = [0x4f9a80]
+action = "lift"
+confidence = "verified"
+imports = [
+    "GDI32!GetStockObject",
+    "USER32!DefWindowProcA",
+    "USER32!LoadCursorA",
+    "USER32!LoadImageA",
+    "USER32!PostQuitMessage",
+    "USER32!RegisterClassA",
+    "USER32!wvsprintfA",
+]
+
+[[stage]]
+id = "gdi_driver"
+order = 17
+module = "D2GDI (gdiCore.cpp)"
+va = 0x6c7a60
+name = "video mode 1 driver table 0x74c4a8 (54 slots, __fastcall; b 0x747e00, read from PE: dword[0x72da84]=0x74c4a8); renders into an 8-bit DIB section and StretchBlts to the window"
+tables = [[0x74c4a8, 54]]
+# slots 16-18 (Smacker cutscene open/frame/close) are not called before the
+# main menu; they are the only SMACKW32 users in mode 1.
+exclude = [0x6c9710, 0x6c9900, 0x6c9640]
+action = "lift"
+confidence = "verified"
+imports = [
+    "GDI32!CreateCompatibleDC",
+    "GDI32!CreateDIBSection",
+    "GDI32!CreateFontA",
+    "GDI32!CreatePalette",
+    "GDI32!DeleteDC",
+    "GDI32!DeleteObject",
+    "GDI32!GdiFlush",
+    "GDI32!RealizePalette",
+    "GDI32!SelectObject",
+    "GDI32!SelectPalette",
+    "GDI32!SetBkColor",
+    "GDI32!SetBkMode",
+    "GDI32!SetDIBColorTable",
+    "GDI32!SetPaletteEntries",
+    "GDI32!SetTextColor",
+    "GDI32!StretchBlt",
+    "KERNEL32!ResetEvent",
+    "USER32!DrawTextA",
+    "USER32!GetClientRect",
+    "USER32!GetDC",
+    "USER32!ReleaseDC",
+    "USER32!SetRect",
+]
+
+[[stage]]
+id = "window_create"
+order = 18
+module = "D2Win/D2Gfx"
+va = 0x4f8f10
+name = "create window 0x4f5610 (FindWindowA, AdjustWindowRectEx, CreateWindowExA, ShowWindow, driver slot 3) (b 0x4f65a0, body-identical)"
+action = "lift"
+confidence = "verified"
+imports = [
+    "GDI32!GdiSetBatchLimit",
+    "USER32!AdjustWindowRectEx",
+    "USER32!ChangeDisplaySettingsA",
+    "USER32!CreateWindowExA",
+    "USER32!DestroyWindow",
+    "USER32!FindWindowA",
+    "USER32!GetDesktopWindow",
+    "USER32!GetSystemMetrics",
+    "USER32!SetFocus",
+    "USER32!SetWindowPos",
+    "USER32!ShowCursor",
+    "USER32!ShowWindow",
+    "USER32!UpdateWindow",
+]
+
+[[stage]]
+id = "gfx_options"
+order = 19
+module = "D2Gfx"
+va = 0x4f51e0
+roots = [0x4f54f0, 0x4f5230, 0x4f5270, 0x4f5280]
+name = "perspective / low quality / gamma (slot 22) / vsync / fixed aspect (b 0x4f2780 + roots; all four setter bodies identical)"
+action = "lift"
+confidence = "verified"
+imports = []
+
+[[stage]]
+id = "sound_init"
+order = 20
+module = "D2Sound"
+va = 0x514530
+name = "DirectSoundEnumerateA (DSOUND!2), DirectSoundCreate (DSOUND!1) + COM IDirectSound/IDirectSoundBuffer, EAX probe; skipped by -ns (b 0x5126e0)"
+action = "skip"
+confidence = "verified"
+imports = [
+    "DSOUND!Ordinal_1",
+    "DSOUND!Ordinal_2",
+    "KERNEL32!CreateFileMappingA",
+    "KERNEL32!GetWindowsDirectoryA",
+    "KERNEL32!MapViewOfFile",
+    "KERNEL32!UnmapViewOfFile",
+    "VERSION!VerQueryValueA",
+]
+
+[[stage]]
+id = "modstate_dispatch"
+order = 21
+module = "Game"
+va = 0x4059d0
+name = "modstate table 0x706554 (b 0x70747c, delta -0xf28): [state*8] = (get_interface, release); state 4 launcher = 0x42e590 → interface 0x70896c → run 0x4359d0"
+roots = [0x42e590]
+stop = [0x4359d0]
+action = "lift"
+confidence = "verified"
+imports = []
+
+[[stage]]
+id = "launcher_run"
+order = 22
+module = "D2Launch"
+va = 0x4359d0
+name = "launcher run: D2Win UI init, string tables, frontend assets, sfx preload (0x514db0/0x514e10), comint, branch on config (+0x35d/+0x35e/+0x35f, b +0x359/+0x35a/+0x35b), menu, main loop"
+stop = [0x4f8fe0, 0x5259c0, 0x42e6d0, 0x43b7a0, 0x435230, 0x42fb20, 0x4336c0, 0x4fa590]
+action = "lift"
+confidence = "verified"
+imports = [
+    "USER32!GetWindowRect",
+    "USER32!SystemParametersInfoA",
+]
+
+[[stage]]
+id = "d2win_ui_init"
+order = 23
+module = "D2Win"
+va = 0x4f8fe0
+name = "act palettes (pal.pl2), fonts (UI\\Font), colour tables, cursors (b 0x4f6660)"
+action = "lift"
+confidence = "inferred"
+imports = []
+
+[[stage]]
+id = "strtable_load"
+order = 24
+module = "D2Lang (StrTable.cpp)"
+va = 0x5259c0
+name = "data\\local\\lng\\<lang>\\string.tbl, expansionstring.tbl, patchstring.tbl; font default.map (b 0x523390)"
+action = "lift"
+confidence = "verified"
+imports = []
+
+[[stage]]
+id = "frontend_assets"
+order = 25
+module = "D2Launch"
+va = 0x42e6d0
+name = "build UI\\FrontEnd\\* resource paths (b 0x429ec0)"
+action = "lift"
+confidence = "verified"
+imports = []
+
+[[stage]]
+id = "comint"
+order = 26
+module = "D2Client/D2Multi"
+va = 0x43b7a0
+name = "create comm interface 0x518c00 (b 0x516950; stored at config+0x225 / global 0x77abf0), call its init"
+action = "lift"
+confidence = "verified"
+imports = []
+
+[[stage]]
+id = "intro"
+order = 27
+module = "D2Launch"
+va = 0x435230
+name = "logo/intro cinematics via D2Gfx slot 13/14; GDI slot 13 returns 0 so no Bink plays in mode 1 (b 0x430830)"
+stop = [0x42fb20, 0x4336c0]
+action = "lift"
+confidence = "verified"
+imports = [
+    "SHELL32!SHAppBarMessage",
+    "USER32!DispatchMessageA",
+    "USER32!GetWindowPlacement",
+    "USER32!IsIconic",
+    "USER32!PeekMessageA",
+    "USER32!TranslateMessage",
+]
+
+[[stage]]
+id = "title_screen"
+order = 28
+module = "D2Launch"
+va = 0x42fb20
+name = "title screen: palette\\sky\\pal.pl2, logo, copyright '2000 - 2016' (b 0x42b260)"
+action = "lift"
+confidence = "verified"
+imports = []
+
+[[stage]]
+id = "main_menu"
+order = 29
+module = "D2Launch"
+va = 0x4336c0
+name = "main menu controls (0x42f430-allocation helpers) + 'v 1.14d' label (b 0x42ece0 + 'v 1.14b')"
+action = "lift"
+confidence = "verified"
+imports = [
+    "WS2_32!Ordinal_111",
+]
+
+[[stage]]
+id = "frame_loop"
+order = 30
+module = "D2Win"
+va = 0x4fa590
+name = "message loop (Peek/GetMessage, 40 ms tick) → frame 0x4f98e0: control update(+0x20)/draw(+0x1c) list 0x7d55bc (b 0x7cd644), D2Gfx begin-scene slot 6 … end-scene/present slots 7/8"
+roots = [0x4f98e0, 0x430bb0, 0x4309b0]
+action = "lift"
+confidence = "verified"
+imports = [
+    "USER32!GetMessageA",
+    "USER32!PtInRect",
+]

@@ -1,0 +1,8 @@
+# main menu -> Single Player
+wait presents 300
+shot menu
+click 400 307
+wait presents 60
+shot after-sp
+wait presents 200
+shot later

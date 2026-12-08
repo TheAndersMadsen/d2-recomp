@@ -1,0 +1,2 @@
+{"defects": ["NARGS_MISMATCH", "ANCHOR_REG_MISMATCH", "PROBE_TRAP", "OUT_LAYOUT"],
+ "failing_cases": ["PtInRect_inside", "PtInRect_origin_included", "PtInRect_far_edge_excluded", "PtInRect_negative_x"]}

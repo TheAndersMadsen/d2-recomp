@@ -1,0 +1,963 @@
+# d2gfx_slots_community.toml — render-driver table (gpfnGraphics) slot names
+# from prior art, cross-referenced against Diablo II 1.00 DLLs and 1.14b Game.exe.
+# Produced by research agent prior-art/render-wrappers (2026-10-07).
+# See docs/research/prior-art/render-wrappers.md for sources, licenses, evidence.
+# Facts only (names, ordinals, addresses, arities); no code from any project.
+#
+# Fields per [[slot]]:
+#   index/offset        slot in the 54-entry table (offset = 4*index)
+#   d2moo_name          member of D2MOO D2GraphicsInterfaceStrc (MIT, 1.10f)
+#   args                total args per D2MOO prototype (__fastcall: ECX, EDX, rest on stack)
+#   stack_args_114b     callee stack-arg pops measured on the 1.14b GDI impl (ret imm16 / 4);
+#                       the generator asserts == max(0, args-2) for all 54 slots
+#   ord_100             1.00 D2gfx.dll ordinal(s) whose body calls this slot [V]
+#   ord_110_names       D2MOO D2Gfx.1.10f.def names of those ordinals (1.00 and 1.10f layouts agree)
+#   wrapper_114b        1.14b D2Gfx functions that call/jmp through [0x7C0D48]+offset [V]
+#   d2ex2_name          D2Ex2 fnRendererCallbacks member (no license file; name only)
+#   d2opengl_name       jaenster D2OpenGL slots.cpp / aether name (MIT part)
+#   export_ord_...      D2Gfx export ordinal of the wrapper per DLL version (d2gl/d2dx/PlugY/D2Ex2/BH)
+#   community_name      name used by D2DX/D2GL/SGD2MAPI for the exported wrapper
+#   wrapper_114d        1.14d Game.exe VA of that wrapper (D2DX/D2GL/SGD2MAPI, offset+0x400000)
+#   gdi/ddraw/glide/d3d_114b  backend implementation VAs in 1.14b [V]
+#   gdi_stub_114b       GDI impl is a trivial stub (body shown as mnemonic class)
+
+[meta]
+table_ptr_114b = "0x7C0D48"   # gpfnGraphics (assert string in 1.00 D2gfx.dll); D2MOO: gpGraphicsInterface
+mode_tables_114b = "0x72C0D0" # [0,GDI 0x747E00,0,DDraw 0x72D8E8,Glide 0x72D390,0,D3D 0x747880,0]
+slots = 54
+blizzard_names = "GraphicsInterface() -> struct GFXINT* (beta D2OpenGL.dll export); assert var gpfnGraphics (1.00 D2gfx.dll)"
+settings_114b = "0x72C098"   # D2GfxSettingsStrc {persp_enabled, persp_capable, lowq, gamma=155, vsync, blended_shadows} [V]
+helpers_114b = "0x72C0B0"    # D2GfxHelperStrc, 7 fastcall ptrs, passed to slot 1 Init [V]
+helpers_114b_entries = ["0x4F6470 FillYBufferTable", "0x4F54B0 DrawVisTile", "0x4F5660 ?", "0x4F61D0 FloorTileDraw", "0x4F5730 TileDrawLit", "0x4F58E0 DrawBlendedVisTile", "0x4F5B10 DrawRoofTile"]
+d114d_tables = "selector 0x72DA80, GDI WindowedFunctionTable 0x74C4A8, current 0x7C8CC0 (aether, MIT) [C]"
+calling_convention = "__fastcall"
+d114b_to_d114d_wrapper_delta = "0x29E0..0x29F0 (D2Gfx wrapper block, order preserved)"
+d114b_to_d114d_d2gfx_data_delta = "0x7F78 (VideoMode 0x7C0D38<->0x7C8CB0, DisplayWidth 0x7C11C0<->0x7C9138)"
+
+[[slot]]
+index = 0
+offset = "0x00"
+d2moo_name = "pfDetect"
+d2ex2_name = "InitWindow"
+d2opengl_name = "Initialize"
+args = 1
+stack_args_114b = 0
+ord_100 = [10000]
+ord_110_names = ["D2GFX_Initialize"]
+wrapper_114b = ["0x4f2870"]
+gdi_114b = "0x6C8EC0"
+ddraw_114b = "0x50E170"
+glide_114b = "0x506D10"
+d3d_114b = "0x6B6140"
+
+[[slot]]
+index = 1
+offset = "0x04"
+d2moo_name = "pfInit"
+d2ex2_name = "InitPerspective"
+d2opengl_name = "InitPerspective"
+args = 2
+stack_args_114b = 0
+ord_100 = [10000]
+ord_110_names = ["D2GFX_Initialize"]
+wrapper_114b = ["0x4f2870"]
+gdi_114b = "0x6C8ED0"
+ddraw_114b = "0x50FE10"
+glide_114b = "0x507D90"
+d3d_114b = "0x6B6C90"
+
+[[slot]]
+index = 2
+offset = "0x08"
+d2moo_name = "pfClose"
+d2ex2_name = "Release"
+d2opengl_name = "Release"
+args = 0
+stack_args_114b = 0
+ord_100 = [10001]
+ord_110_names = ["D2GFX_Release"]
+wrapper_114b = ["0x4f2610"]
+gdi_114b = "0x6C8F10"
+ddraw_114b = "0x50FCC0"
+glide_114b = "0x507BA0"
+d3d_114b = "0x6B6850"
+
+[[slot]]
+index = 3
+offset = "0x0C"
+d2moo_name = "pfCreateSurface"
+d2ex2_name = "Init"
+d2opengl_name = "CreateWindow"
+args = 2
+stack_args_114b = 0
+ord_100 = [10023]
+ord_110_names = ["WINDOW_Create"]
+wrapper_114b = ["0x4f2bb0"]
+gdi_114b = "0x6C9060"
+ddraw_114b = "0x50F710"
+glide_114b = "0x507C20"
+d3d_114b = "0x6B68E0"
+
+[[slot]]
+index = 4
+offset = "0x10"
+d2moo_name = "pfCloseSurface"
+d2ex2_name = "Shutdown"
+d2opengl_name = "DestroyWindow"
+args = 0
+stack_args_114b = 0
+ord_100 = [10024]
+ord_110_names = ["WINDOW_Destroy"]
+wrapper_114b = ["0x4f2eb0"]
+gdi_114b = "0x6C9140"
+ddraw_114b = "0x50FC70"
+glide_114b = "0x507830"
+d3d_114b = "0x6B46A0"
+
+[[slot]]
+index = 5
+offset = "0x14"
+d2moo_name = "pfPauseSurface"
+d2ex2_name = "EndCutscene"
+d2opengl_name = "EndCutScene"
+args = 3
+stack_args_114b = 1
+ord_100 = [10026, 10033]
+ord_110_names = ["WINDOW_GetState", "WINDOW_EndCutScene"]
+wrapper_114b = ["0x4f3590"]
+gdi_114b = "0x6C9180"
+ddraw_114b = "0x50FD60"
+glide_114b = "0x507C70"
+d3d_114b = "0x6B6930"
+
+[[slot]]
+index = 6
+offset = "0x18"
+d2moo_name = "pfStartDraw"
+d2ex2_name = "BeginScene"
+d2opengl_name = "BeginScene"
+args = 4
+stack_args_114b = 2
+ord_100 = [10044]
+ord_110_names = ["D2GFX_StartDraw"]
+wrapper_114b = ["0x4f36f0"]
+gdi_114b = "0x6C91D0"
+ddraw_114b = "0x50F850"
+glide_114b = "0x506D90"
+d3d_114b = "0x6B6A10"
+
+[[slot]]
+index = 7
+offset = "0x1C"
+d2moo_name = "pfEndDraw"
+d2ex2_name = "EndScene1"
+d2opengl_name = "EndScene1"
+args = 0
+stack_args_114b = 0
+ord_100 = [10045]
+ord_110_names = ["D2GFX_EndScene"]
+wrapper_114b = ["0x4f37a0"]
+gdi_114b = "0x6C9240"
+ddraw_114b = "0x50F920"
+glide_114b = "0x506F60"
+d3d_114b = "0x6B6AC0"
+
+[[slot]]
+index = 8
+offset = "0x20"
+d2moo_name = "pfBlit"
+d2ex2_name = "EndScene2"
+d2opengl_name = "EndScene2"
+args = 0
+stack_args_114b = 0
+ord_100 = [10045]
+ord_110_names = ["D2GFX_EndScene"]
+wrapper_114b = ["0x4f37a0"]
+gdi_114b = "0x6C9280"
+ddraw_114b = "0x50F9A0"
+glide_114b = "0x506FA0"
+d3d_114b = "0x6B2EC0"
+
+[[slot]]
+index = 9
+offset = "0x24"
+d2moo_name = "pfChangeRes"
+d2ex2_name = "ResizeWin"
+d2opengl_name = "ResizeWindow"
+args = 2
+stack_args_114b = 0
+ord_100 = [10030]
+ord_110_names = ["WINDOW_Resize"]
+wrapper_114b = ["0x4f3050"]
+gdi_114b = "0x6C94F0"
+ddraw_114b = "0x50FCA0"
+glide_114b = "0x507CF0"
+d3d_114b = "0x6B6B20"
+
+[[slot]]
+index = 10
+offset = "0x28"
+d2moo_name = "pfGetBackBuffer"
+d2ex2_name = "GetBackBuffer"
+d2opengl_name = "GetBackBuffer"
+args = 1
+stack_args_114b = 0
+ord_100 = [10046]
+ord_110_names = ["D2GFX_GetBackBuffer"]
+wrapper_114b = ["0x4f3860"]
+wrapper_114d_extra = "0x4f6250"
+gdi_114b = "0x6C9340"
+ddraw_114b = "0x50FAB0"
+glide_114b = "0x506FD0"
+d3d_114b = "0x6B48A0"
+
+[[slot]]
+index = 11
+offset = "0x2C"
+d2moo_name = "pfActivateWindow"
+d2ex2_name = "ActivateWindow"
+d2opengl_name = "ActivateWindow"
+args = 0
+stack_args_114b = 0
+ord_100 = [10043]
+ord_110_names = ["WINDOW_Activate"]
+wrapper_114b = []
+gdi_114b = "0x6C9530"
+ddraw_114b = "0x50E4A0"
+glide_114b = "0x5071C0"
+d3d_114b = "0x6B3310"
+gdi_stub_114b = "xor eax,eax; ret"
+
+[[slot]]
+index = 12
+offset = "0x30"
+d2moo_name = "pfSetOption"
+d2ex2_name = "SetOption"
+d2opengl_name = "SetOption"
+args = 2
+stack_args_114b = 0
+ord_100 = [10000, 10042]
+ord_110_names = ["D2GFX_Initialize", "D2GFX_SetOption"]
+wrapper_114b = ["0x4f2840", "0x4f2870"]
+gdi_114b = "0x6C9540"
+ddraw_114b = "0x50E4B0"
+glide_114b = "0x5071D0"
+d3d_114b = "0x6B3320"
+gdi_stub_114b = "xor eax,eax; ret"
+
+[[slot]]
+index = 13
+offset = "0x34"
+d2moo_name = "pfPlayCutscene"
+d2ex2_name = "BeginCutscene"
+d2opengl_name = "BeginCutScene"
+args = 0
+stack_args_114b = 0
+ord_100 = [10032]
+ord_110_names = ["WINDOW_PlayCutscene"]
+wrapper_114b = ["0x4f3340"]
+gdi_114b = "0x6C9110"
+ddraw_114b = "0x50FC50"
+glide_114b = "0x507D60"
+d3d_114b = "0x6B47D0"
+gdi_stub_114b = "xor eax,eax; ret"
+
+[[slot]]
+index = 14
+offset = "0x38"
+d2moo_name = "pfOpenSmackCutscene"
+d2ex2_name = "PlayCutscene"
+d2opengl_name = "PlayCutScene"
+args = 3
+stack_args_114b = 1
+ord_100 = [10034]
+ord_110_names = ["WINDOW_OpenSmackCutscene"]
+wrapper_114b = ["0x4f3370"]
+gdi_114b = "0x6C9120"
+ddraw_114b = "0x50F790"
+glide_114b = "0x5078F0"
+d3d_114b = "0x6B69B0"
+gdi_stub_114b = "ret 4"
+
+[[slot]]
+index = 15
+offset = "0x3C"
+d2moo_name = "pfCheckCutScene"
+d2ex2_name = "CheckCutscene"
+d2opengl_name = "CheckCutScene"
+args = 0
+stack_args_114b = 0
+ord_100 = [10035]
+ord_110_names = ["WINDOW_CheckCutScene"]
+wrapper_114b = ["0x4f33b0"]
+gdi_114b = "0x6C9130"
+ddraw_114b = "0x50E2A0"
+glide_114b = "0x506D80"
+d3d_114b = "0x6B2E90"
+gdi_stub_114b = "xor eax,eax; ret"
+
+[[slot]]
+index = 16
+offset = "0x40"
+d2moo_name = "pfDecodeSmacker"
+d2ex2_name = "DecodeSmacker"
+d2opengl_name = "DecodeSmacker"
+args = 3
+stack_args_114b = 1
+ord_100 = [10036]
+ord_110_names = ["WINDOW_DecodeSmacker"]
+wrapper_114b = ["0x4f33e0"]
+gdi_114b = "0x6CAC40"
+ddraw_114b = "0x511590"
+glide_114b = "0x50C710"
+d3d_114b = "0x6BB720"
+
+[[slot]]
+index = 17
+offset = "0x44"
+d2moo_name = "pfPlaySmacker"
+d2ex2_name = "PlaySmacker"
+d2opengl_name = "PlayerSmacker"
+args = 1
+stack_args_114b = 0
+ord_100 = [10037]
+ord_110_names = ["WINDOW_PlaySmacker"]
+wrapper_114b = ["0x4f3420"]
+gdi_114b = "0x6CAE30"
+ddraw_114b = "0x511770"
+glide_114b = "0x50C950"
+d3d_114b = "0x6BBA80"
+
+[[slot]]
+index = 18
+offset = "0x48"
+d2moo_name = "pfCloseSmacker"
+d2ex2_name = "CloseSmacker"
+d2opengl_name = "CloseSmacker"
+args = 1
+stack_args_114b = 0
+ord_100 = [10038]
+ord_110_names = ["WINDOW_CloseSmacker"]
+wrapper_114b = ["0x4f3460"]
+gdi_114b = "0x6CAB80"
+ddraw_114b = "0x5114D0"
+glide_114b = "0x50C160"
+d3d_114b = "0x6BB2A0"
+
+[[slot]]
+index = 19
+offset = "0x4C"
+d2moo_name = "pfGetCacheResults"
+d2ex2_name = "GetRenderStats"
+d2opengl_name = "GetRenderStatistics"
+args = 0
+stack_args_114b = 0
+ord_100 = [10021]
+ord_110_names = ["D2GFX_GetCacheResults"]
+wrapper_114b = ["0x4f2820"]
+gdi_114b = "0x6C95D0"
+ddraw_114b = "0x50E490"
+glide_114b = "0x5073E0"
+d3d_114b = "0x6B3300"
+gdi_stub_114b = "xor eax,eax; ret"
+
+[[slot]]
+index = 20
+offset = "0x50"
+d2moo_name = "pfGetDimensions"
+d2ex2_name = "GetScreenSize"
+d2opengl_name = "GetScreenSize"
+args = 2
+stack_args_114b = 0
+ord_100 = [10041]
+ord_110_names = ["WINDOW_GetDimensions"]
+wrapper_114b = ["0x4f2f60"]
+wrapper_114d_extra = "0x4f59b0 (GetScreenSize(int*,int*))"
+gdi_114b = "0x6C93D0"
+ddraw_114b = "0x50E2B0"
+glide_114b = "0x5070B0"
+d3d_114b = "0x6B2EF0"
+
+[[slot]]
+index = 21
+offset = "0x54"
+d2moo_name = "pfSetGlobalScale"
+d2ex2_name = "SetScaleFactor"
+d2opengl_name = "UpdateScaleFactor"
+args = 1
+stack_args_114b = 0
+ord_100 = [10059, 10061]
+ord_110_names = ["SCALE_UpdateFactor", "SCALE_SetDefaultFactor"]
+wrapper_114b = ["0x4f3bd0", "0x4f3c00"]
+gdi_114b = "0x6C9470"
+ddraw_114b = "0x50E410"
+glide_114b = "0x506E50"
+d3d_114b = "0x6B2EA0"
+gdi_stub_114b = "ret"
+
+[[slot]]
+index = 22
+offset = "0x58"
+d2moo_name = "pfSetGamma"
+d2ex2_name = "SetGamma"
+d2opengl_name = "SetGamma"
+args = 1
+stack_args_114b = 0
+ord_100 = [10018]
+ord_110_names = ["D2GFX_SetGamma"]
+wrapper_114b = ["0x4f27d0"]
+gdi_114b = "0x6C9480"
+ddraw_114b = "0x50E420"
+glide_114b = "0x506E60"
+d3d_114b = "0x6B4810"
+gdi_stub_114b = "ret"
+
+[[slot]]
+index = 23
+offset = "0x5C"
+d2moo_name = "pfGammaCanBeControlled"
+d2ex2_name = "CheckGamma"
+d2opengl_name = "CheckGamma"
+args = 0
+stack_args_114b = 0
+ord_100 = [10019]
+ord_110_names = ["D2GFX_GammaCanBeControlled"]
+wrapper_114b = ["0x4f27f0"]
+gdi_114b = "0x6C9490"
+ddraw_114b = "0x50E430"
+glide_114b = "0x506F50"
+d3d_114b = "0x6B2EB0"
+gdi_stub_114b = "xor eax,eax; ret"
+
+[[slot]]
+index = 24
+offset = "0x60"
+d2moo_name = "pfUpdatePerspective"
+d2ex2_name = "SetPerspectiveScale"
+d2opengl_name = "SetPerspectiveScale"
+args = 2
+stack_args_114b = 0
+ord_100 = [10064]
+ord_110_names = ["SCALE_SetPerspectiveScale"]
+wrapper_114b = ["0x4f3c80"]
+gdi_114b = "0x6C94B0"
+ddraw_114b = "0x50E450"
+glide_114b = "0x50BE70"
+d3d_114b = "0x6BAF50"
+gdi_stub_114b = "ret"
+
+[[slot]]
+index = 25
+offset = "0x64"
+d2moo_name = "pfPerspectiveTransform"
+d2ex2_name = "AdjustPerspective"
+d2opengl_name = "AdjustPerspectivePosition"
+args = 5
+stack_args_114b = 3
+ord_100 = [10066]
+ord_110_names = ["SCALE_AdjustPerspectivePosition"]
+wrapper_114b = ["0x4f3d70"]
+gdi_114b = "0x6C94C0"
+ddraw_114b = "0x50E460"
+glide_114b = "0x50BE80"
+d3d_114b = "0x6BAF60"
+gdi_stub_114b = "ret 12"
+
+[[slot]]
+index = 26
+offset = "0x68"
+d2moo_name = "pfPerspectiveTransformScale"
+d2ex2_name = "ScalePerspectivepos"
+d2opengl_name = "PerspectiveScalePosition"
+args = 6
+stack_args_114b = 4
+ord_100 = [10067]
+ord_110_names = ["SCALE_ScalePerspectivePosition"]
+wrapper_114b = ["0x4f3dd0"]
+gdi_114b = "0x6C94D0"
+ddraw_114b = "0x50E470"
+glide_114b = "0x50BF30"
+d3d_114b = "0x6BB010"
+gdi_stub_114b = "ret 16"
+
+[[slot]]
+index = 27
+offset = "0x6C"
+d2moo_name = "pfPerspectiveClearScale"
+d2ex2_name = "SetDefperspectivefactor"
+d2opengl_name = "SetDefaultPerspectiveFactor"
+args = 0
+stack_args_114b = 0
+ord_100 = [10068]
+ord_110_names = ["SCALE_SetDefaultFactorPerspectiveFactor"]
+wrapper_114b = ["0x4f3e40"]
+gdi_114b = "0x6C94E0"
+ddraw_114b = "0x50E480"
+glide_114b = "0x50C020"
+d3d_114b = "0x6BB100"
+gdi_stub_114b = "ret"
+
+[[slot]]
+index = 28
+offset = "0x70"
+d2moo_name = "pfSetPalette"
+d2ex2_name = "SetPalette"
+d2opengl_name = "SetPalette"
+args = 1
+stack_args_114b = 0
+ord_100 = [10048]
+ord_110_names = ["D2GFX_SetPalette"]
+wrapper_114b = ["0x4f39e0"]
+gdi_114b = "0x6C93E0"
+ddraw_114b = "0x50E2C0"
+glide_114b = "0x5070C0"
+d3d_114b = "0x6B2F00"
+
+[[slot]]
+index = 29
+offset = "0x74"
+d2moo_name = "pfSetPaletteTables"
+d2ex2_name = "SetPalettetable"
+d2opengl_name = "SetPaletteTable"
+args = 1
+stack_args_114b = 0
+ord_100 = [10049]
+ord_110_names = ["D2GFX_SetPaletteTables"]
+wrapper_114b = ["0x4f3a20"]
+gdi_114b = "0x6C9440"
+ddraw_114b = "0x50E3F0"
+glide_114b = "0x5071A0"
+d3d_114b = "0x6B2FE0"
+
+[[slot]]
+index = 30
+offset = "0x78"
+d2moo_name = "pfSetAmbientColor"
+d2ex2_name = "SetGlobalLight"
+d2opengl_name = "SetGlobalLight"
+args = 3
+stack_args_114b = 1
+ord_100 = [10050]
+ord_110_names = ["D2GFX_SetAmbientColor"]
+wrapper_114b = ["0x4f3a40"]
+gdi_114b = "0x6C94A0"
+ddraw_114b = "0x50E440"
+glide_114b = "0x50BCE0"
+d3d_114b = "0x6BAE10"
+gdi_stub_114b = "ret 4"
+
+[[slot]]
+index = 31
+offset = "0x7C"
+d2moo_name = "pfFloorTileDraw"
+d2ex2_name = "DrawGroundTile"
+d2opengl_name = "DrawGroundTile"
+args = 9
+stack_args_114b = 7
+ord_100 = [10079]
+ord_110_names = ["D2GFX_FloorTileDraw"]
+wrapper_114b = ["0x4f3ef0"]
+community_name = "DrawGroundTile"
+wrapper_114d = "0x4f68e0"
+export_ord_110_111_111b_112_113c_113d = [10079, 10080, 10082, 10038, 10076, 10001]
+gdi_114b = "0x6CAB10"
+ddraw_114b = "0x511460"
+glide_114b = "0x50B7C0"
+d3d_114b = "0x6BA840"
+
+[[slot]]
+index = 32
+offset = "0x80"
+d2moo_name = "pfCelFlatSpriteDraw"
+d2ex2_name = "DrawPerspectiveImage"
+d2opengl_name = "DrawPerspectiveImage"
+args = 7
+stack_args_114b = 5
+ord_100 = [10071]
+ord_110_names = ["TEXTURE_CelFlatSpriteDraw"]
+wrapper_114b = ["0x4f3a60"]
+community_name = "DrawPerspectiveImage"
+wrapper_114d = "0x4f6450"
+export_ord_110_111_111b_112_113c_113d = [10071, 10082, 10047, 10063, 10016, 10009]
+gdi_114b = "0x6C9D50"
+ddraw_114b = "0x510540"
+glide_114b = "0x508AB0"
+d3d_114b = "0x6B7AB0"
+
+[[slot]]
+index = 33
+offset = "0x84"
+d2moo_name = "pfCelDraw"
+d2ex2_name = "DrawImage"
+d2opengl_name = "DrawImage"
+args = 6
+stack_args_114b = 4
+ord_100 = [10072]
+ord_110_names = ["TEXTURE_CelDraw"]
+wrapper_114b = ["0x4f3aa0"]
+community_name = "DrawImage / DrawCelContext"
+wrapper_114d = "0x4f6480"
+export_ord_110_111_111b_112_113c_113d = [10072, 10047, 10044, 10024, 10041, 10042]
+gdi_114b = "0x6C9900"
+ddraw_114b = "0x5100F0"
+glide_114b = "0x508F00"
+d3d_114b = "0x6B7F50"
+
+[[slot]]
+index = 34
+offset = "0x88"
+d2moo_name = "pfCelDrawColor"
+d2ex2_name = "DrawColouredImage"
+d2opengl_name = "DrawShiftedImage"
+args = 6
+stack_args_114b = 4
+ord_100 = [10073]
+ord_110_names = ["TEXTURE_CelDrawColor"]
+wrapper_114b = ["0x4f3ad0"]
+community_name = "DrawShiftedImage"
+wrapper_114d = "0x4f64b0"
+export_ord_110_111_111b_112_113c_113d = [10073, 10079, 10068, 10044, 10019, 10067]
+gdi_114b = "0x6C99E0"
+ddraw_114b = "0x5101D0"
+glide_114b = "0x508FE0"
+d3d_114b = "0x6B8010"
+
+[[slot]]
+index = 35
+offset = "0x8C"
+d2moo_name = "pfCelDrawEx"
+d2ex2_name = "DrawVerticalCropImage"
+d2opengl_name = "DrawVerticalCropImage"
+args = 6
+stack_args_114b = 4
+ord_100 = [10074]
+ord_110_names = ["TEXTURE_CelDrawEx"]
+wrapper_114b = ["0x4f3b00"]
+community_name = "DrawVerticalCropImage"
+wrapper_114d = "0x4f64e0"
+export_ord_110_111_111b_112_113c_113d = [10074, 10005, 10009, 10046, 10074, 10082]
+gdi_114b = "0x6C9AE0"
+ddraw_114b = "0x5102D0"
+glide_114b = "0x509090"
+d3d_114b = "0x6B80C0"
+
+[[slot]]
+index = 36
+offset = "0x90"
+d2moo_name = "pfCelDrawShadow"
+d2ex2_name = "DrawShadows"
+d2opengl_name = "DrawShadow"
+args = 3
+stack_args_114b = 1
+ord_100 = [10075]
+ord_110_names = ["TEXTURE_CelDrawShadow"]
+wrapper_114b = ["0x4f3b60"]
+community_name = "DrawShadow"
+wrapper_114d = "0x4f6540"
+export_ord_110_111_111b_112_113c_113d = [10075, 10040, 10032, 10030, 10011, 10084]
+gdi_114b = "0x6C9C20"
+ddraw_114b = "0x510410"
+glide_114b = "0x509570"
+d3d_114b = "0x6B8460"
+
+[[slot]]
+index = 37
+offset = "0x94"
+d2moo_name = "pfCelDrawHilight"
+d2ex2_name = "DrawImageFast"
+d2opengl_name = "DrawImageFast"
+args = 4
+stack_args_114b = 2
+ord_100 = [10076]
+ord_110_names = ["TEXTURE_CelDrawHilight"]
+wrapper_114b = ["0x4f3b80"]
+community_name = "DrawImageFast"
+wrapper_114d = "0x4f6570"
+export_ord_110_111_111b_112_113c_113d = [10076, 10017, 10075, 10012, 10046, 10006]
+gdi_114b = "0x6C9CE0"
+ddraw_114b = "0x5104D0"
+glide_114b = "0x509600"
+d3d_114b = "0x6B84F0"
+gdi_stub_114b = "ret 8"
+
+[[slot]]
+index = 38
+offset = "0x98"
+d2moo_name = "pfCelDrawClipped"
+d2ex2_name = "DrawClippedImage"
+d2opengl_name = "DrawClippedImage"
+args = 5
+stack_args_114b = 3
+ord_100 = [10077]
+ord_110_names = ["TEXTURE_CelDrawClipped"]
+wrapper_114b = ["0x4f3b30"]
+community_name = "DrawClippedImage"
+wrapper_114d = "0x4f6510"
+export_ord_110_111_111b_112_113c_113d = [10077, 10023, 10005, 10061, 10079, 10015]
+gdi_114b = "0x6C9B90"
+ddraw_114b = "0x510380"
+glide_114b = "0x509390"
+d3d_114b = "0x6B8330"
+
+[[slot]]
+index = 39
+offset = "0x9C"
+d2moo_name = "pfTileDrawLit"
+d2ex2_name = "DrawWallTile"
+d2opengl_name = "DrawWallTile"
+args = 5
+stack_args_114b = 3
+ord_100 = [10080]
+ord_110_names = ["TILE_TileDrawLit"]
+wrapper_114b = ["0x4f3f30"]
+community_name = "DrawWallTile"
+wrapper_114d = "0x4f6920"
+export_ord_110_111_111b_112_113c_113d = [10080, 10065, 10011, 10014, 10001, 10081]
+gdi_114b = "0x6CA9F0"
+ddraw_114b = "0x511350"
+glide_114b = "0x50B5D0"
+d3d_114b = "0x6BA530"
+
+[[slot]]
+index = 40
+offset = "0xA0"
+d2moo_name = "pfTileDrawTrans"
+d2ex2_name = "DrawRoofTile"
+d2opengl_name = "DrawTransWallTile"
+args = 6
+stack_args_114b = 4
+ord_100 = [10081]
+ord_110_names = ["TILE_TileDrawTrans"]
+wrapper_114b = ["0x4f3f60"]
+community_name = "DrawTransWallTile"
+wrapper_114d = "0x4f6950"
+export_ord_110_111_111b_112_113c_113d = [10081, 10035, 10076, 10075, 10058, 10040]
+gdi_114b = "0x6CA8D0"
+ddraw_114b = "0x511230"
+glide_114b = "0x50B5A0"
+d3d_114b = "0x6BA500"
+
+[[slot]]
+index = 41
+offset = "0xA4"
+d2moo_name = "pfShadowTileDraw"
+d2ex2_name = "DrawVisTile"
+d2opengl_name = "DrawShadowTile"
+args = 5
+stack_args_114b = 3
+ord_100 = [10082]
+ord_110_names = ["TILE_ShadowTileDraw"]
+wrapper_114b = ["0x4f3f90"]
+community_name = "DrawShadowTile"
+wrapper_114d = "0x4f6980"
+export_ord_110_111_111b_112_113c_113d = [10082, 10012, 10043, 10042, 10069, 10060]
+gdi_114b = "0x6CA7B0"
+ddraw_114b = "0x511110"
+glide_114b = "0x50ADB0"
+d3d_114b = "0x6B9CD0"
+
+[[slot]]
+index = 42
+offset = "0xA8"
+d2moo_name = "pfUtilDiamond"
+d2ex2_name = "DrawRect"
+d2opengl_name = "DrawRect"
+args = 2
+stack_args_114b = 0
+ord_100 = [10051]
+ord_110_names = ["D2GFX_UtilDiamond"]
+wrapper_114b = ["0x4f3890"]
+gdi_114b = "0x6CA3C0"
+ddraw_114b = "0x510D50"
+glide_114b = "0x50A360"
+d3d_114b = "0x6B91C0"
+
+[[slot]]
+index = 43
+offset = "0xAC"
+d2moo_name = "pfUtilRect"
+d2ex2_name = "DrawRectEx"
+d2opengl_name = "DrawRectEx"
+args = 2
+stack_args_114b = 0
+ord_100 = [10052]
+ord_110_names = ["D2GFX_UtilRect"]
+wrapper_114b = ["0x4f38b0"]
+wrapper_114d_extra = "0x4f62a0"
+gdi_114b = "0x6CA4A0"
+ddraw_114b = "0x510E30"
+glide_114b = "0x50A460"
+d3d_114b = "0x6B92C0"
+
+[[slot]]
+index = 44
+offset = "0xB0"
+d2moo_name = "pfUtilFilledRect"
+d2ex2_name = "DrawSolidRect"
+d2opengl_name = "DrawSolidRect"
+args = 2
+stack_args_114b = 0
+ord_100 = [10053]
+ord_110_names = ["D2GFX_UtilFilledRect"]
+wrapper_114b = []
+gdi_114b = "0x6CA570"
+ddraw_114b = "0x510F00"
+glide_114b = "0x50A5E0"
+d3d_114b = "0x6B9440"
+
+[[slot]]
+index = 45
+offset = "0xB4"
+d2moo_name = "pfUtilPoint"
+d2ex2_name = "DrawSquare"
+d2opengl_name = "DrawSolidSquare"
+args = 3
+stack_args_114b = 1
+ord_100 = [10054]
+ord_110_names = ["D2GFX_UtilPoint"]
+wrapper_114b = []
+gdi_114b = "0x6CA670"
+ddraw_114b = "0x511000"
+glide_114b = "0x50A630"
+d3d_114b = "0x6B9490"
+
+[[slot]]
+index = 46
+offset = "0xB8"
+d2moo_name = "pfDrawBox"
+d2ex2_name = "DrawSolidRectEx"
+d2opengl_name = "DrawSolidRectEx"
+args = 6
+stack_args_114b = 4
+ord_100 = [10055]
+ord_110_names = ["D2GFX_DrawBox"]
+wrapper_114b = ["0x4f3910"]
+community_name = "DrawSolidRectEx / DrawRectangle"
+wrapper_114d = "0x4f6300"
+export_ord_110_111_111b_112_113c_113d = [10055, 10028, 10000, 10062, 10014, 10028]
+gdi_114b = "0x6C9EA0"
+ddraw_114b = "0x510830"
+glide_114b = "0x509E50"
+d3d_114b = "0x6B8C20"
+
+[[slot]]
+index = 47
+offset = "0xBC"
+d2moo_name = "pfDrawBoxAlpha"
+d2ex2_name = "DrawSolidRectAlpha"
+d2opengl_name = "DrawSolidRectAlpha"
+args = 6
+stack_args_114b = 4
+ord_100 = [10056]
+ord_110_names = ["D2GFX_DrawBoxAlpha"]
+wrapper_114b = ["0x4f3950"]
+wrapper_114d_extra = "0x4f6340"
+gdi_114b = "0x6CA040"
+ddraw_114b = "0x5109D0"
+glide_114b = "0x50A040"
+d3d_114b = "0x6B8E50"
+
+[[slot]]
+index = 48
+offset = "0xC0"
+d2moo_name = "pfDrawLine"
+d2ex2_name = "DrawLine"
+d2opengl_name = "DrawLine"
+args = 6
+stack_args_114b = 4
+ord_100 = [10057]
+ord_110_names = ["D2GFX_DrawLine"]
+wrapper_114b = ["0x4f3990"]
+community_name = "DrawLine"
+wrapper_114d = "0x4f6380"
+export_ord_110_111_111b_112_113c_113d = [10057, 10009, 10001, 10031, 10010, 10013]
+gdi_114b = "0x6CA0C0"
+ddraw_114b = "0x510A50"
+glide_114b = "0x50A210"
+d3d_114b = "0x6B9050"
+
+[[slot]]
+index = 49
+offset = "0xC4"
+d2moo_name = "pfClearScreen"
+d2ex2_name = "ClearScreen"
+d2opengl_name = "ClearScreen"
+args = 1
+stack_args_114b = 0
+ord_100 = [10058]
+ord_110_names = ["D2GFX_ClearScreen"]
+wrapper_114b = ["0x4f39c0"]
+community_name = "ClearScreen"
+wrapper_114d = "0x4f63b0"
+export_ord_110_111_111b_112_113c_113d = [10058, 10067, 10037, 10047, 10021, 10010]
+gdi_114b = "0x6CA710"
+ddraw_114b = "0x511050"
+glide_114b = "0x50A690"
+d3d_114b = "0x6B94F0"
+
+[[slot]]
+index = 50
+offset = "0xC8"
+d2moo_name = "pfOutputString"
+d2ex2_name = "DrawString"
+d2opengl_name = "DrawString"
+args = 4
+stack_args_114b = 2
+ord_100 = [10069]
+ord_110_names = ["D2GFX_OutputString"]
+wrapper_114b = ["0x4f3ea0"]
+gdi_114b = "0x6C9DB0"
+ddraw_114b = "0x5107A0"
+glide_114b = "0x509B90"
+d3d_114b = "0x6B8AA0"
+
+[[slot]]
+index = 51
+offset = "0xCC"
+d2moo_name = "pfDebugDraw"
+d2ex2_name = "DrawLight"
+d2opengl_name = "DrawLight"
+args = 4
+stack_args_114b = 2
+ord_100 = [10070]
+ord_110_names = ["D2GFX_DebugDraw"]
+wrapper_114b = ["0x4f3ec0"]
+gdi_114b = "0x6C9E80"
+ddraw_114b = "0x510810"
+glide_114b = "0x509DF0"
+d3d_114b = "0x6B8B30"
+gdi_stub_114b = "ret 8"
+
+[[slot]]
+index = 52
+offset = "0xD0"
+d2moo_name = "pfDebugFillBackBuffer"
+d2ex2_name = "DebugFillBackBuffer"
+d2opengl_name = "DebugFillBackBuffer"
+args = 2
+stack_args_114b = 0
+ord_100 = [10078]
+ord_110_names = ["TEXTURE_DebugFillBackBuffer"]
+wrapper_114b = []
+gdi_114b = "0x6C9CF0"
+ddraw_114b = "0x5104E0"
+glide_114b = "0x509680"
+d3d_114b = "0x6B8560"
+
+[[slot]]
+index = 53
+offset = "0xD4"
+d2moo_name = "pfClearCaches"
+d2ex2_name = "ClearCaches"
+d2opengl_name = "ClearCaches"
+args = 0
+stack_args_114b = 0
+ord_100 = [10031]
+ord_110_names = ["WINDOW_ClearCaches"]
+wrapper_114b = ["0x4f3330"]
+gdi_114b = "0x6C8F50"
+ddraw_114b = "0x50E290"
+glide_114b = "0x506D40"
+d3d_114b = "0x6B2E50"
+gdi_stub_114b = "ret"
+

@@ -1,0 +1,1523 @@
+# Facts only: addresses, names, defaults, source paths and verification records.
+
+[meta]
+schema_version = 1
+agent = "boot-forecast"
+wave = 10
+updated_utc = "2026-10-07T16:05:00Z"
+profile = "Game.exe -w -ns; launcher state4; expansion installed; native D2Gfx mode1"
+image = "priv/game/1.14b/PC/Game.exe"
+image_sha256 = "0680e266b1fbbc8e7815b0a7c4f67267de38fd9063fceeae2da0306389a52178"
+binding_snapshot = "build/boot-forecast/probe-native-1/entry.stdout.txt"
+native_probe_report = "build/boot-forecast/probe-native-1/report.json"
+native_frame_record = "written width=800 height=600 presents=239 source=d2gfx-native"
+interactive_proven = false
+scope = "Ordered semantic facts and failure forecasts, not copied code. frame_path_passed is end-to-end observation for this profile, not branch-complete correctness."
+remaining_uncertainty = ["Actual first successful input event and save persistence are unproven.", "Live Ghidra database lacks some seeded callback definitions; consult canonical exports.", "No complete member-open trace or full locale branch validation.", "Menu success with installed corpus does not prove every archive is version-pure or multiplayer-compatible."]
+
+[[evidence]]
+id = "E01"
+claim = "Fresh empty-sandbox native process-entry reproduction"
+artifacts = ["build/boot-forecast/probe-1/report.json", "build/boot-forecast/probe-1/entry.stdout.txt"]
+command = "nice -n 10 python3 tools/recomp/run_boot.py --plan entry --timeout 120 --out build/boot-forecast/probe-1"
+binary = "/Game.exe-11e940"
+
+[[evidence]]
+id = "E02"
+claim = "Fresh native-driver menu frame; image manually inspected"
+artifacts = ["build/boot-forecast/probe-native-1/report.json", "build/boot-forecast/probe-native-1/entry.stdout.txt", "build/boot-forecast/probe-native-1/entry.frame.ppm"]
+command = "nice -n 10 python3 tools/recomp/run_boot.py --plan entry --timeout 15 --install-data build/boot-lead/data114b --d2gfx native --out build/boot-forecast/probe-native-1"
+binary = "/Game.exe-11e940"
+
+[[evidence]]
+id = "E03"
+claim = "Command-line registry, InstallPath and archive gates"
+artifacts = ["build/boot-forecast/registry-mpq.json"]
+command = "ghidra MCP decompile_function: 0x4018f0,0x401a20,0x402500,0x4f8160,0x4f8490,0x410830,0x410770,0x410980,0x4109f0"
+binary = "/Game.exe-11e940"
+
+[[evidence]]
+id = "E04"
+claim = "Registry hives, expansion detection, mode selection"
+artifacts = ["build/boot-forecast/startup-details.json"]
+command = "ghidra MCP decompile_function: 0x410450,0x4105a0,0x515407,0x402590,0x406370,0x401560,0x401630,0x40b060"
+binary = "/Game.exe-11e940"
+
+[[evidence]]
+id = "E05"
+claim = "INI reader, Fog paths and archive worker creation"
+artifacts = ["build/boot-forecast/paths-config.json"]
+command = "ghidra MCP decompile_function: 0x51536e,0x4102b0,0x401060,0x6107a0,0x40aaf0,0x404510,0x4021e0,0x415ff0"
+binary = "/Game.exe-11e940"
+
+[[evidence]]
+id = "E06"
+claim = "Archive search fallback, language and frontend loads"
+artifacts = ["build/boot-forecast/menu-assets.json"]
+command = "ghidra MCP decompile_function: 0x515214,0x4024d0,0x6104d0,0x4f6660,0x523390,0x429ec0,0x42b260,0x42ece0"
+binary = "/Game.exe-11e940"
+
+[[evidence]]
+id = "E07"
+claim = "Font, cursor, item palette and language initialization"
+artifacts = ["build/boot-forecast/ui-init.json", "build/boot-forecast/assets-system.json"]
+command = "ghidra MCP decompile_function: 0x5004c0,0x500750,0x504ae0,0x502f10,0x4f8a70,0x4f7f80,0x522bc0,0x4fec10,0x4feda0,0x502e30,0x522a20,0x5fd460,0x4f87c0"
+binary = "/Game.exe-11e940"
+
+[[evidence]]
+id = "E08"
+claim = "Exact registry caller defaults and save-path migration"
+artifacts = ["build/boot-forecast/registry-defaults.json"]
+command = "ghidra MCP decompile_function: 0x4f6530,0x5fd4f0,0x40d6d0,0x408690,0x406fa0,0x42b180,0x42b1f0,0x402870,0x512d00"
+binary = "/Game.exe-11e940"
+
+[[evidence]]
+id = "E09"
+claim = "Launcher body from listing; live Ghidra function is absent"
+artifacts = ["build/boot-forecast/disasm-0x430fc0.json", "build/boot-forecast/disasm-0x4311a0.json"]
+command = "ghidra MCP disassemble: 0x430fc0 count=200; 0x4311a0 count=170; include_bytes=false"
+binary = "/Game.exe-11e940"
+
+[[evidence]]
+id = "E10"
+claim = "Frame loop, title palette call chain, conditional sound preload"
+artifacts = ["build/boot-forecast/frame-input.json"]
+command = "ghidra MCP decompile_function: 0x430830,0x4f7c10,0x42ab40,0x42aa00,0x4025a0,0x512fa0,0x4fecd0,0x412b70"
+binary = "/Game.exe-11e940"
+
+[[evidence]]
+id = "E11"
+claim = "Window lifecycle, D2Gfx init, OS info and QPC scaling"
+artifacts = ["build/boot-forecast/window-timers.json"]
+command = "ghidra MCP decompile_function: 0x4f6a30,0x4f8af0,0x4f2bb0,0x4f2870,0x4f65a0,0x403150,0x40cc20,0x4f6f30"
+binary = "/Game.exe-11e940"
+
+[[evidence]]
+id = "E12"
+claim = "Seeded callback evidence and semantic control descriptors"
+artifacts = ["build/boot-forecast/pcode-004312b0.json", "build/boot-forecast/pcode-004303b0.json", "build/boot-forecast/pcode-0042c350.json", "build/boot-forecast/menu-controls.json", "build/boot-forecast/disasm-0x4f70e0.json"]
+command = "Read build/boot/index.json; stream exact callback entries from canonical game114b_pcode.jsonl; PE table read at 0x708d50; rg callback entries build/game/src/targets.c"
+binary = "/Game.exe-11e940"
+
+[[evidence]]
+id = "E13"
+claim = "Storm archive open and worker event behavior"
+artifacts = ["build/boot-forecast/controls-storm.json"]
+command = "ghidra MCP decompile_function: 0x4f6a30,0x4f8af0,0x402140,0x417200,0x415cd0"
+binary = "/Game.exe-11e940"
+
+[[evidence]]
+id = "E14"
+claim = "57 option records interpreted as section/key/switch/type/offset/default facts"
+artifacts = ["build/boot-forecast/ini-options.json"]
+command = "nice -n 10 python3 metadata/boot_forecast/verify.py --image priv/game/1.14b/PC/Game.exe"
+binary = "/Game.exe-11e940"
+
+[[evidence]]
+id = "E15"
+claim = "Sound init and communication interface"
+artifacts = ["build/boot-forecast/conditional-init.json"]
+command = "ghidra MCP decompile_function: 0x42cd10,0x436d40,0x516950,0x437a70,0x5126e0"
+binary = "/Game.exe-11e940"
+
+[[evidence]]
+id = "E16"
+claim = "Caller register arguments for initial fonts and palettes"
+artifacts = ["build/boot-forecast/disasm-0x5004c0.json", "build/boot-forecast/disasm-0x500670.json", "build/boot-forecast/disasm-0x4f6660.json", "build/boot-forecast/disasm-0x502f10.json", "build/boot-forecast/disasm-0x42b260.json"]
+command = "ghidra MCP disassemble: 0x5004c0,0x500670,0x4f6660,0x502f10,0x42b260; include_bytes=false"
+binary = "/Game.exe-11e940"
+
+[[step]]
+id = "BF-00"
+order = 0
+name = "CRT, CPU/OS profile and per-thread guest state"
+anchors = [6837490, 6837010, 4206928, 6928067]
+owners = ["lifter", "adapters", "seh", "x87"]
+imports = ["KERNEL32!GetVersionExA", "KERNEL32!GetSystemInfo", "KERNEL32!TlsAlloc"]
+adapter_sources = ["runtime/src/cpu.c", "runtime/src/dispatch.c", "runtime/src/kernel32_process_adapters.c", "runtime/src/kernel32_memory_adapters.c"]
+requires = "Correct startup/constructors, FS-based arena TEB, valid x87 state and consistent x86 guest OS/CPU answers."
+exists_today = "CPUID family 6 with FPU/TSC/CX8/CMOV and no SSE/SSE2; XP 5.1 build 2600 NT profile; real worker TEB initialization exists; native frame observed."
+predicted_blocker = "Profile change can select unsupported CRT SIMD or alternate diagnostic paths; successful frame does not verify exceptions/unwind or all x87 rounding."
+acceptance = "Enter WinMain without trap; keep regression evidence for newly selected CPU/OS paths."
+evidence = ["E02", "E11"]
+status = "frame_path_passed"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-01"
+order = 1
+name = "WinMain, service and process initialization"
+anchors = [4202560, 4202416, 4201344, 4202048]
+owners = ["adapters"]
+imports = ["KERNEL32!GetVersion", "ADVAPI32!OpenSCManagerA", "ADVAPI32!OpenServiceA", "KERNEL32!LoadLibraryA", "KERNEL32!GetProcAddress"]
+adapter_sources = ["runtime/src/advapi_adapters.c", "runtime/src/kernel32_process_adapters.c", "runtime/src/kernel32_boot_adapters.c"]
+requires = "Normal non-service process behavior, explicit command-line and module path; dynamic DLL lookup must preserve failure semantics."
+exists_today = "Named imports bound in frozen probe; complete menu run traverses ordinary WinMain path."
+predicted_blocker = "Invented service handles or success for unsupported dynamic exports could select service/security-helper work unintentionally."
+acceptance = "Use ordinary launcher profile; no claim of service-mode support."
+evidence = ["E02", "E03", "E09"]
+status = "frame_path_passed"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-02"
+order = 2
+name = "Fog paths, pool, diagnostics and timing"
+anchors = [4239456, 4238064, 4211984, 4246560, 4243424]
+owners = ["adapters", "x87"]
+imports = ["SHELL32!SHGetFolderPathA", "KERNEL32!CreateDirectoryA", "KERNEL32!QueryPerformanceFrequency", "KERNEL32!CreateThread"]
+adapter_sources = ["runtime/src/misc_adapters.c", "runtime/src/winshim.c", "runtime/src/kernel32_sync_adapters.c"]
+requires = "Writable profile parents; CSIDL_PERSONAL/Diablo II/GameLogs; correct directory-exists result; QPC frequency used with /1000 and /1000000 scaling; Fog housekeeping thread."
+exists_today = "Known-folder fallback and nanosecond QPC (1GHz frequency) implemented; native menu run creates two threads overall."
+predicted_blocker = "Missing profile parents or incorrect error code can re-enter fatal logging; fake-success threads or zero/scaled frequency can hang later work."
+acceptance = "Log creation and async housekeeping coexist with main loop."
+evidence = ["E02", "E05", "E11"]
+status = "frame_path_passed"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-03"
+order = 3
+name = "Command-line registry and launcher mode"
+anchors = [4200688, 4201680]
+owners = ["boot-lead", "adapters"]
+imports = ["ADVAPI32!RegOpenKeyExA", "ADVAPI32!RegQueryValueExA", "ADVAPI32!RegSetValueExA"]
+adapter_sources = ["runtime/src/advapi_adapters.c", "runtime/src/winshim.c"]
+requires = "Use explicit Game.exe -w -ns. Flags=0 registry reads HKCU then HKLM; writes HKCU. UseCmdLine default=0/reset=0. Nonempty arguments remain the current arguments."
+exists_today = "Explicit profile passes. Stored CmdLine receives a -skiptobnet suffix for later use; current explicit line is unaffected."
+predicted_blocker = "Reusing UseCmdLine/stored CmdLine or setting SKIPTOBNET can turn offline startup into Battle.net navigation."
+acceptance = "Confirm config +0x04=1, +0x21c=1, +0x359=0 for the baseline."
+evidence = ["E03", "E04", "E09"]
+status = "frame_path_passed"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-04"
+order = 4
+name = "InstallPath and optional Beta migration"
+anchors = [4200992, 4203776]
+owners = ["boot-lead", "adapters"]
+imports = ["ADVAPI32!RegOpenKeyA", "ADVAPI32!RegEnumValueA", "KERNEL32!GetFileAttributesA", "KERNEL32!GetModuleFileNameA"]
+adapter_sources = ["runtime/src/advapi_adapters.c", "runtime/src/kernel32_files_adapters.c", "runtime/src/winshim.c"]
+requires = "Absent Beta key; InstallPath REG_SZ names a real sandbox directory; missing/invalid value falls back to module directory and adds trailing separator."
+exists_today = "Module-path fallback now works; empty-sandbox run advances to MPQ gate."
+predicted_blocker = "Bare Game.exe module paths concatenate incorrect derived filenames; fabricated valid InstallPath can silently choose wrong data tree."
+acceptance = "Executable directory exists and GetFileAttributesA agrees with file-open path mapping."
+evidence = ["E01", "E03"]
+status = "frame_path_passed"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-05"
+order = 5
+name = "D2.ini and optional ignorelist"
+anchors = [4199776, 4198496, 4199552, 6358224]
+owners = ["adapters", "lifter"]
+imports = ["KERNEL32!GetPrivateProfileIntA", "KERNEL32!GetPrivateProfileStringA"]
+adapter_sources = ["runtime/src/import_gap_adapters.c", "runtime/src/winshim.c"]
+requires = "57 ordered options at 0x706000; 0x5c stride. Missing INI applies numeric defaults; string defaults empty. Command-line overrides follow. ignorelist is executable-relative."
+exists_today = "51 integer and 6 string profile calls in empty run; 57 facts validated against PE. Persistent Ignore default=1."
+predicted_blocker = "Returning zero regardless of requested default breaks CHARACTER/AMAZON=1 and INTERFACE/ACT=1; INI path must be exe-relative."
+acceptance = "INI optional; baseline uses built-in defaults plus -w -ns."
+evidence = ["E01", "E05", "E06", "E14"]
+status = "frame_path_passed"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-06"
+order = 6
+name = "Storm and Fog async initialization"
+anchors = [4202976, 4217568, 4221744, 4221136, 4284400, 4283600]
+owners = ["adapters", "boot-lead"]
+imports = ["KERNEL32!CreateEventA", "KERNEL32!CreateThread", "KERNEL32!WaitForSingleObject", "KERNEL32!SetEvent", "KERNEL32!SetThreadPriority"]
+adapter_sources = ["runtime/src/kernel32_sync_adapters.c", "runtime/src/winshim.c", "runtime/src/dispatch.c"]
+requires = "256 Fog manual-reset events; Storm lazy worker uses auto-reset wake event and real callback dispatch with its own stack/TEB."
+exists_today = "Native probe: CreateEventA=346, CreateThread=2, ReadFile=856; POSIX workers and dispatcher hook exist."
+predicted_blocker = "Event reset/wakeup or worker lifetime mistakes can deadlock asset reads although imports are bound."
+acceptance = "Actual archive reads complete and workers survive until quiescent shutdown."
+evidence = ["E02", "E05", "E13"]
+status = "frame_path_passed"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-07"
+order = 7
+name = "Base archives in exact startup order"
+anchors = [5210464, 5329927, 5329774, 4289024]
+owners = ["boot-lead", "adapters"]
+imports = ["KERNEL32!CreateFileA", "KERNEL32!ReadFile", "KERNEL32!SetFilePointer", "KERNEL32!GetFileSize"]
+adapter_sources = ["runtime/src/kernel32_files_adapters.c", "runtime/src/winshim.c"]
+requires = "Open d2data,d2sfx,d2speech,d2delta,d2kfixup,patch_d2,d2exp in that order; require first three in non-direct mode. Current directory then exe directory; fallback repeats exe directory then CD roots."
+exists_today = "Empty sandbox exits at this gate; installed boot-lead corpus passes native frame. Open priorities are recorded below."
+predicted_blocker = "Absent required MPQs; optional patch open can succeed as a gate yet wrong/missing contents fail later string or asset loads."
+acceptance = "Use owned full archives and a compatible patch; observe member loads, not only container-open success."
+evidence = ["E01", "E02", "E03", "E04", "E05", "E06", "E13"]
+status = "frame_path_passed"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-08"
+order = 8
+name = "Expansion detection and InstallPath/CWD agreement"
+anchors = [4219760, 5210464]
+owners = ["boot-lead", "adapters"]
+imports = ["KERNEL32!GetFileAttributesA"]
+adapter_sources = ["runtime/src/kernel32_files_adapters.c", "runtime/src/winshim.c"]
+requires = "Cached expansion detection checks InstallPath/d2exp.mpq then bare d2exp.mpq. If detected, require d2exp handle and select LoD assets/resolution."
+exists_today = "LoD main menu and 800x600 native frame observed in installed profile."
+predicted_blocker = "InstallPath and module/CWD disagreement can falsely select classic mode despite a loadable expansion archive; cache prevents easy recovery later."
+acceptance = "Check expansion explicitly before treating a classic menu as LoD success."
+evidence = ["E02", "E03", "E04"]
+status = "frame_path_passed"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-09"
+order = 9
+name = "Secondary archives remain required in silent mode"
+anchors = [5211280]
+owners = ["boot-lead", "adapters", "audio-adapters"]
+imports = ["KERNEL32!CreateFileA", "KERNEL32!GetDriveTypeA", "KERNEL32!GetLogicalDriveStringsA", "KERNEL32!GetVolumeInformationA"]
+adapter_sources = ["runtime/src/kernel32_files_adapters.c", "runtime/src/kernel32_boot_adapters.c", "runtime/src/winshim.c"]
+requires = "d2char then d2music; LoD branch adds d2Xmusic,d2Xtalk,d2Xvideo. Each applicable handle participates in success. -ns does not remove these gates."
+exists_today = "Case-insensitive filesystem resolver exists; lowercase installed d2x* names pass native frame."
+predicted_blocker = "Classifying d2Xvideo/d2speech as optional merely because no movie/sound plays causes pre-window failure."
+acceptance = "All branch-required handles nonzero; missing d2delta/d2kfixup can remain absent."
+evidence = ["E02", "E03"]
+status = "frame_path_passed"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-10"
+order = 10
+name = "GDI mode selection and D2Gfx init seam"
+anchors = [4199984, 5208992, 5187696]
+owners = ["boot-lead", "win-ui", "lifter"]
+imports = ["USER32!RegisterClassA", "USER32!LoadImageA", "USER32!LoadCursorA", "GDI32!GetStockObject"]
+adapter_sources = ["runtime/src/user32_adapters.c", "runtime/src/gdi32_adapters.c", "runtime/src/d2gfx_driver.c"]
+requires = "Mode priority: 3dfx=4, else window=1, else d3d=6, else DirectDraw=3. Init slot order 12,0,1; retry 0,1 on init failure. Helpers arrive through slot 1."
+exists_today = "Both original GDI (boot-lead report) and native table (independent run) render a menu."
+predicted_blocker = "Missing -w selects DirectDraw failure stub; wrong fastcall/pop or confusing slot12 with helper installation breaks native driver."
+acceptance = "Mode1 table chosen and helpers installed before CreateSurface."
+evidence = ["E02", "E04", "E11"]
+status = "frame_path_passed"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-11"
+order = 11
+name = "Window creation and surface geometry"
+anchors = [5203360, 5188528, 5206240]
+owners = ["win-ui"]
+imports = ["USER32!FindWindowA", "USER32!AdjustWindowRectEx", "USER32!CreateWindowExA", "USER32!ShowWindow", "USER32!UpdateWindow", "USER32!SetFocus", "USER32!SetWindowPos"]
+adapter_sources = ["runtime/src/user32_adapters.c", "runtime/src/user32shim.c", "runtime/src/gdi32_adapters.c"]
+requires = "Valid class/WndProc registration, window lifecycle callbacks, client coordinates and surface slot3. Classic res0=640x480, LoD res2=800x600."
+exists_today = "Native frame=800x600; original GDI lifecycle works in boot-lead run."
+predicted_blocker = "A surface can render while focus, input HWND association or coordinate scaling is wrong; adapter tests alone do not prove interaction."
+acceptance = "Window and control coordinates agree with rendered dimensions and dispatched input."
+evidence = ["E02", "E11", "E12"]
+status = "frame_path_passed"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-12"
+order = 12
+name = "Graphics registry defaults and palette transfer"
+anchors = [5203248, 4199984]
+owners = ["adapters", "win-ui"]
+imports = ["ADVAPI32!RegQueryValueExA", "GDI32!SetPaletteEntries", "GDI32!SetDIBColorTable"]
+adapter_sources = ["runtime/src/advapi_adapters.c", "runtime/src/gdi32_adapters.c", "runtime/src/d2gfx_driver.c"]
+requires = "GDI Contrast=100, Gamma=155; Fixed Aspect Ratio=1; non-expansion writes Resolution=0. Preserve caller defaults on missing values."
+exists_today = "Defaults and palette presentation match observed native menu."
+predicted_blocker = "Blanket zero registry values corrupt defaults; host color LUT/channel interpretation can render wrong colors without a trap."
+acceptance = "Palette and indexed buffer present coherently; image inspection is required."
+evidence = ["E02", "E04", "E08"]
+status = "frame_path_passed"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-13"
+order = 13
+name = "Conditional DirectSound startup"
+anchors = [5318368, 5317200, 5319936]
+owners = ["audio-adapters"]
+imports = ["DSOUND!#1", "DSOUND!#2"]
+adapter_sources = ["runtime/src/audio_stub_adapters.c"]
+requires = "Skipped when config+0x21c (-ns) is nonzero; sound-on enumerates devices, creates COM objects and tries fallback configurations."
+exists_today = "DSOUND ordinals remain unbound in frozen 310/334 probe; silent profile succeeds; sound defaults below are static facts."
+predicted_blocker = "Removing -ns reaches unbound ordinals; fake successful COM objects would cause indirect calls through invalid guest vtables."
+acceptance = "Sound-on gets a real mixer-backed object or verified failure fallback; no audio claim from silent menu."
+evidence = ["E02", "E08", "E15"]
+status = "conditional"
+unbound_at_snapshot = ["DSOUND!#1", "DSOUND!#2"]
+
+[[step]]
+id = "BF-14"
+order = 14
+name = "Launcher interface dispatch"
+anchors = [4199824, 4394944]
+owners = ["lifter", "boot-lead"]
+imports = []
+adapter_sources = ["runtime/src/dispatch.c"]
+requires = "Modstate4 getter/release at 0x70749c/0x7074a0; interface=0x7089e8 and run=0x430fc0. Preserve computed calls."
+exists_today = "Canonical seeded exports/targets include launcher. Live Ghidra lacks several callback bodies although exported library has them."
+predicted_blocker = "Mistaking live Ghidra analysis gaps for missing native dispatch can trigger unnecessary recovery or wrong address ownership."
+acceptance = "Inspect exact seeded target membership before opening a lifter blocker."
+evidence = ["E02", "E09", "E12"]
+status = "frame_path_passed"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-15"
+order = 15
+name = "Language selector, initial fonts and cursor"
+anchors = [5203552, 5244096, 5244752, 5384736, 5262048]
+owners = ["boot-lead", "lifter"]
+imports = []
+adapter_sources = ["runtime/src/kernel32_files_adapters.c", "runtime/src/d2gfx_driver.c"]
+requires = "Read data/local/use (one-byte language id, >12 normalized to0); English uses Latin font directory. Initial Font16 DC6/TBL, MonsterIndicators.dc6, Pentspin.dc6."
+exists_today = "Verified call arguments: font index1 in init and selection; native menu loads/draws fonts and cursor resources."
+predicted_blocker = "Missing locale selector/font metrics or case-sensitive member lookup can fail before frontend art."
+acceptance = "DC6 cel and corresponding font TBL loaded; do not substitute a bitmap-only font."
+evidence = ["E02", "E07", "E10", "E16"]
+status = "frame_path_passed"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-16"
+order = 16
+name = "Item palette tables and act1 palette"
+anchors = [5254928, 5254704, 5212784, 5212096]
+owners = ["boot-lead", "lifter", "win-ui"]
+imports = []
+adapter_sources = ["runtime/src/d2gfx_driver.c"]
+requires = "Eight item palettes grey,grey2,gold,brown,greybrown,invgrey,invgrey2,invgreybrown; then act1 pal.dat/pal.pl2; install all palette lookup tables."
+exists_today = "Native menu proves the current input corpus contains sufficient tables; item palette opens fail fatally if absent."
+predicted_blocker = "Providing only the visible pal.dat misses PL2 blend/light/remap tables and item palette reads."
+acceptance = "Archive contains named .dat files and complete PL2; compare actual pixel output."
+evidence = ["E02", "E07", "E16"]
+status = "frame_path_passed"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-17"
+order = 17
+name = "Language string and character mapping tables"
+anchors = [5387152]
+owners = ["boot-lead", "adapters", "lifter"]
+imports = []
+adapter_sources = ["runtime/src/kernel32_files_adapters.c", "runtime/src/kernel32_text_adapters.c"]
+requires = "default.map, string.tbl, patchstring.tbl, then expansionstring.tbl when expansion. Font mapping LATIN for ENG, LATIN2 for POL, CYR for RUS, JPN/KOR branches."
+exists_today = "Direct 1.14b loader order verified; patchstring missing uses fatal path, expansionstring missing is fatal in LoD."
+predicted_blocker = "Archive optionality is not member optionality: patch_d2 is not an initial handle gate but patchstring.tbl must resolve somewhere."
+acceptance = "Correct locale and patch contents load all required tables; base string table failure returns init failure."
+evidence = ["E02", "E06"]
+status = "frame_path_passed"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-18"
+order = 18
+name = "Full frontend DC6 preload set"
+anchors = [4366016, 5209984, 6280288]
+owners = ["boot-lead", "lifter"]
+imports = []
+adapter_sources = ["runtime/src/d2gfx_driver.c"]
+requires = "Preloads title/menu plus character selection/dialog/TCP-IP artwork before first frame. UI calls select .dc6 regardless of default CompressedData=1."
+exists_today = "Exact referenced path templates recorded in asset_group entries; whole-corpus native frame succeeds."
+predicted_blocker = "A minimal visible-menu-only asset pack omits early preloads for later screens; DCC/DC6 suffix assumption can choose wrong files."
+acceptance = "All applicable preloads resolve, even resources not yet visible."
+evidence = ["E02", "E06", "E07"]
+status = "frame_path_passed"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-19"
+order = 19
+name = "Communication object initialization without connecting"
+anchors = [4418880, 5335376]
+owners = ["net-winsock", "lifter"]
+imports = ["WS2_32!#12", "WS2_32!#23", "WS2_32!#57", "WS2_32!#115", "WS2_32!#116"]
+adapter_sources = ["runtime/src/socket_stub_adapters.c"]
+requires = "Create comint interface when config+0x221 is null; store at 0x772c78 and call slot0. Offline menu remains separate from explicit Battle.net/TCP-IP transitions."
+exists_today = "Native run calls only these five diagnostic Winsock ordinals, once each; offline failure stubs suffice for this path."
+predicted_blocker = "Treating interface creation as network success, or returning fake-connected status, could hide later socket failures."
+acceptance = "Offline menu remains usable; explicit multiplayer gets independent two-process proof."
+evidence = ["E02", "E09", "E15"]
+status = "frame_path_passed"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-20"
+order = 20
+name = "GDI skips cinematics; title palette and menu control construction"
+anchors = [4393008, 5203664, 5190464, 4371040, 4368896, 5212912, 4386016]
+owners = ["boot-lead", "win-ui"]
+imports = []
+adapter_sources = ["runtime/src/d2gfx_driver.c", "runtime/src/user32shim.c"]
+requires = "Slot13=0 skips Bink and d2video open on mode1. Title loads sky pal.dat/pl2 through 0x42aa00 -> 0x4f8af0 -> 0x4f87c0. Title callback 0x4303b0 calls main menu."
+exists_today = "No cinematics is expected for GDI; native frame displays full menu. Early BOOT.md only established sky string references; direct call chain now checked."
+predicted_blocker = "Do not wait for Bink imports before accepting GDI boot; do not claim precise title-to-menu stimulus without tracing its control event."
+acceptance = "Main menu controls and v1.14b drawn; transition stimulus is a separate observation."
+evidence = ["E02", "E07", "E09", "E10", "E12", "E13", "E16"]
+status = "frame_path_passed"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-21"
+order = 21
+name = "Message loop, frame callbacks and presentation"
+anchors = [5209104, 5205808, 5191584, 4375216]
+owners = ["win-ui", "x87", "lifter"]
+imports = ["USER32!PeekMessageA", "USER32!GetMessageA", "USER32!TranslateMessage", "USER32!DispatchMessageA", "KERNEL32!GetTickCount", "KERNEL32!Sleep"]
+adapter_sources = ["runtime/src/user32_adapters.c", "runtime/src/user32shim.c", "runtime/src/d2gfx_driver.c", "runtime/src/kernel32_process_adapters.c"]
+requires = "PM_NOREMOVE peek then GetMessage/Translate/Dispatch; nominal 40ms frame debt; max normal sleep20ms; global0x72c258 forces Sleep(0); frame callbacks +0x20/+0x1c and slots6,7,8."
+exists_today = "239 native presents observed; timeout is watchdog stop in an active idle loop. Import annotation stays intro #27 because it is a lower bound."
+predicted_blocker = "High import counts can be busy-idle behavior; final buffer capture can tear if not tied to a completed present."
+acceptance = "Capture completed frame and report presentation source; do not call idle timeout a crash."
+evidence = ["E02", "E10", "E11"]
+status = "frame_path_passed"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-22"
+order = 22
+name = "First real interactive menu action"
+anchors = [5206240, 4309568, 4395696, 4375376, 5236960, 5237152]
+owners = ["win-ui", "boot-lead", "lifter"]
+imports = ["USER32!PeekMessageA", "USER32!GetMessageA", "USER32!DispatchMessageA", "USER32!GetCursorPos"]
+adapter_sources = ["runtime/src/user32_adapters.c", "runtime/src/user32shim.c", "platform/host/user32_host_input.c", "platform/host/host_main.c"]
+requires = "Deliver motion/down/up or keyboard input to the registered guest HWND via normal queue/WndProc. Single Player control index0x10 callback0x4312b0; Other Multiplayer index0x13 callback0x42c350."
+exists_today = "Control descriptors and callback targets verified; SDL input backend exists but documented as not wired into an executable in inspected snapshot."
+predicted_blocker = "Rendered menu does not prove dispatch, coordinate scaling, focus, button state or callback execution. This is the current acceptance gap."
+acceptance = "Observe click-triggered screen transition and callback/event evidence, with no direct callback shortcut."
+evidence = ["E02", "E11", "E12"]
+status = "unproven"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-23"
+order = 23
+name = "Next screen: persistent saves and enumeration"
+anchors = [4204656, 4203936, 4202816]
+owners = ["adapters", "boot-lead"]
+imports = ["ADVAPI32!RegQueryValueExA", "ADVAPI32!RegSetValueExA", "KERNEL32!GetFileAttributesA", "KERNEL32!FindFirstFileA", "KERNEL32!FindNextFileA", "KERNEL32!CreateDirectoryA", "SHELL32!SHGetFolderPathA"]
+adapter_sources = ["runtime/src/advapi_adapters.c", "runtime/src/kernel32_files_adapters.c", "runtime/src/winshim.c", "runtime/src/misc_adapters.c"]
+requires = "NewSavePath reads HKCU only; exact missing-value code2 enables Save Path migration. Preferred known-folder helper can fail into CSIDL_PERSONAL/Diablo II/Save; create persistent directory."
+exists_today = "Save-path code statically verified; imports exist. Empty per-run sandbox and menu frame alone do not validate persistence."
+predicted_blocker = "Wrong missing-value errors skip migration; save path outside mapped sandbox or per-run deletion loses created characters."
+acceptance = "Create/select a character then restart against same save root and verify enumeration/persistence."
+evidence = ["E08", "E10", "E13"]
+status = "unproven"
+unbound_at_snapshot = []
+
+[[step]]
+id = "BF-24"
+order = 24
+name = "Conditional MPQ signature/resource path"
+anchors = [4270960]
+owners = ["adapters"]
+imports = ["KERNEL32!CreateFileMappingA", "KERNEL32!MapViewOfFile", "KERNEL32!FindResourceA", "KERNEL32!LoadResource", "KERNEL32!LockResource", "KERNEL32!SizeofResource", "KERNEL32!UnmapViewOfFile"]
+adapter_sources = ["runtime/src/kernel32_files_adapters.c", "runtime/src/kernel32_memory_adapters.c"]
+requires = "Optional signature/crypto flow needs mapping and PE-resource APIs if its guarded path is selected; preserve verification semantics."
+exists_today = "These APIs unbound in frozen probe, but ordinary menu succeeds without them; current static menu_path marks candidate reach via comint."
+predicted_blocker = "Do not promote guarded mapping/resource calls to unconditional MPQ-open prerequisites; other paths may genuinely need them."
+acceptance = "Implement and test if a real probe reaches them; do not fabricate signature success."
+evidence = ["E02", "E10"]
+status = "conditional"
+unbound_at_snapshot = ["KERNEL32!CreateFileMappingA", "KERNEL32!MapViewOfFile", "KERNEL32!FindResourceA", "KERNEL32!LoadResource", "KERNEL32!LockResource", "KERNEL32!SizeofResource", "KERNEL32!UnmapViewOfFile"]
+
+[[registry]]
+name = "InstallPath"
+subkey = "Software\\Blizzard Entertainment\\Diablo II"
+read_hives = "HKCU then HKLM"
+type = "REG_SZ"
+default = "Missing/invalid attributes: executable directory, written back; helper ensures trailing backslash."
+anchor = 4203776
+evidence = "E03"
+
+[[registry]]
+name = "UseCmdLine"
+subkey = "Software\\Blizzard Entertainment\\Diablo II"
+read_hives = "HKCU then HKLM"
+type = "REG_DWORD or numeric REG_SZ"
+default = "0; read only when no current arguments; reset to 0 after processing."
+anchor = 4200688
+evidence = "E03"
+
+[[registry]]
+name = "CmdLine"
+subkey = "Software\\Blizzard Entertainment\\Diablo II"
+read_hives = "HKCU then HKLM"
+type = "REG_SZ"
+default = "Not used for nonempty explicit arguments. Stored as current line plus -skiptobnet for a future run."
+anchor = 4200688
+evidence = "E03"
+
+[[registry]]
+name = "SvcCmdLine"
+subkey = "Software\\Blizzard Entertainment\\Diablo II"
+read_hives = "HKCU then HKLM"
+type = "REG_SZ"
+default = "Service-only override; no requirement on non-service path."
+anchor = 4200688
+evidence = "E03"
+
+[[registry]]
+name = "TraceUnfreedMemory"
+subkey = "Software\\Blizzard Entertainment\\Diablo II"
+read_hives = "HKCU then HKLM"
+type = "REG_DWORD or numeric REG_SZ"
+default = "0"
+anchor = 4211984
+evidence = "E05"
+
+[[registry]]
+name = "Fixed Aspect Ratio"
+subkey = "Software\\Blizzard Entertainment\\Diablo II"
+read_hives = "HKCU then HKLM"
+type = "REG_DWORD or numeric REG_SZ"
+default = "1; -nofixaspect or value !=1 disables."
+anchor = 4199984
+evidence = "E04"
+
+[[registry]]
+name = "Gamma"
+subkey = "Software\\Blizzard Entertainment\\Diablo II"
+read_hives = "HKCU then HKLM"
+type = "REG_DWORD or numeric REG_SZ"
+default = "155 (0x9b); distinct from INI GAMMA default0."
+anchor = 5203248
+evidence = "E08"
+
+[[registry]]
+name = "Contrast"
+subkey = "Software\\Blizzard Entertainment\\Diablo II"
+read_hives = "HKCU then HKLM"
+type = "REG_DWORD or numeric REG_SZ"
+default = "100 for mode1 GDI; 0 for mode4 Glide."
+anchor = 5203248
+evidence = "E08"
+
+[[registry]]
+name = "CompressedData"
+subkey = "Software\\Blizzard Entertainment\\Diablo II"
+read_hives = "HKCU only (flags=1)"
+type = "REG_DWORD or numeric REG_SZ"
+default = "1 in initial image; caller can force0. UI loads with extension-selector argument0 use .dc6."
+anchor = 6280432
+evidence = "E08"
+
+[[registry]]
+name = "Persistent Ignore"
+subkey = "Software\\Blizzard Entertainment\\Diablo II"
+read_hives = "HKCU then HKLM"
+type = "REG_DWORD or numeric REG_SZ"
+default = "1"
+anchor = 6358224
+evidence = "E06"
+
+[[registry]]
+name = "Debug Memory"
+subkey = "Software\\Blizzard Entertainment\\Internal"
+read_hives = "HKCU then HKLM"
+type = "REG_DWORD or numeric REG_SZ"
+default = "0 (initial global; missing read leaves unchanged)"
+anchor = 4249296
+evidence = "E08"
+
+[[registry]]
+name = "Protect Memory"
+subkey = "Software\\Blizzard Entertainment\\Internal"
+read_hives = "HKCU then HKLM"
+type = "REG_DWORD or numeric REG_SZ"
+default = "0 (initial global; missing read leaves unchanged)"
+anchor = 4249296
+evidence = "E08"
+
+[[registry]]
+name = "NoStackDump"
+subkey = "Software\\Blizzard Entertainment\\Diablo II"
+read_hives = "HKCU then HKLM"
+type = "REG_DWORD or numeric REG_SZ"
+default = "0; diagnostic failure path only, additionally gated by imagehlp availability."
+anchor = 4222880
+evidence = "E08"
+
+[[registry]]
+name = "Resolution"
+subkey = "Software\\Blizzard Entertainment\\Diablo II"
+read_hives = "No read at this startup site; writes HKCU"
+type = "REG_DWORD or numeric REG_SZ"
+default = "Classic startup writes0; initial LoD window uses computed res2. No startup registry-read default asserted."
+anchor = 4199984
+evidence = "E04"
+
+[[registry]]
+name = "Skip To Open"
+subkey = "Software\\Blizzard Entertainment\\Diablo II"
+read_hives = "HKCU then HKLM"
+type = "REG_DWORD or numeric REG_SZ"
+default = "0, read only when -skiptobnet branch selected."
+anchor = 4395424
+evidence = "E09"
+
+[[registry]]
+name = "NewSavePath"
+subkey = "Software\\Blizzard Entertainment\\Diablo II"
+read_hives = "HKCU only (flags=1)"
+type = "REG_SZ"
+default = "Missing/invalid: preferred known folder or CSIDL_PERSONAL + Diablo II\\Save; trailing backslash; writes HKCU."
+anchor = 4204656
+evidence = "E08"
+
+[[registry]]
+name = "Save Path"
+subkey = "Software\\Blizzard Entertainment\\Diablo II"
+read_hives = "HKCU then HKLM"
+type = "REG_SZ"
+default = "Optional migration source only after NewSavePath read returns error2; require existing directory."
+anchor = 4204656
+evidence = "E08"
+
+[[registry]]
+name = "Aux Battle.net"
+subkey = "Software\\Blizzard Entertainment\\Diablo II"
+read_hives = "HKCU then HKLM"
+type = "REG_SZ"
+default = "If missing, writes 216.148.246.34 on the cinematic helper path; not needed on ordinary mode1 startup."
+anchor = 4370816
+evidence = "E08"
+
+[[registry]]
+name = "Sound Mixer"
+subkey = "Software\\Blizzard Entertainment\\Diablo II"
+read_hives = "HKCU then HKLM"
+type = "REG_DWORD or numeric REG_SZ"
+default = "0; accepted range0..2"
+anchor = 5319936
+evidence = "E08"
+
+[[registry]]
+name = "Master Volume"
+subkey = "Software\\Blizzard Entertainment\\Diablo II"
+read_hives = "HKCU then HKLM"
+type = "REG_DWORD or numeric REG_SZ"
+default = "100; accepted range0..100"
+anchor = 5319936
+evidence = "E08"
+
+[[registry]]
+name = "Music Volume"
+subkey = "Software\\Blizzard Entertainment\\Diablo II"
+read_hives = "HKCU then HKLM"
+type = "REG_DWORD or numeric REG_SZ"
+default = "50; accepted range0..100"
+anchor = 5319936
+evidence = "E08"
+
+[[registry]]
+name = "Positional Bias"
+subkey = "Software\\Blizzard Entertainment\\Diablo II"
+read_hives = "HKCU then HKLM"
+type = "REG_DWORD or numeric REG_SZ"
+default = "50; accepted range0..100"
+anchor = 5319936
+evidence = "E08"
+
+[[registry]]
+name = "NPC Speech"
+subkey = "Software\\Blizzard Entertainment\\Diablo II"
+read_hives = "HKCU then HKLM"
+type = "REG_DWORD or numeric REG_SZ"
+default = "2; accepted range0..2"
+anchor = 5319936
+evidence = "E08"
+
+[[registry]]
+name = "Options Music"
+subkey = "Software\\Blizzard Entertainment\\Diablo II"
+read_hives = "HKCU then HKLM"
+type = "REG_DWORD or numeric REG_SZ"
+default = "1; accepted range0..1"
+anchor = 5319936
+evidence = "E08"
+
+[[archive]]
+order = 0
+name = "d2data.mpq"
+priority = 1000
+condition = "required_base"
+handle_global = 8181412
+evidence = "E03"
+search = "Bare filename/current directory; executable directory; fallback repeats executable directory then enumerated CD-ROM roots. Not a direct InstallPath archive search."
+
+[[archive]]
+order = 1
+name = "d2sfx.mpq"
+priority = 1000
+condition = "required_base_even_with_ns"
+handle_global = 8181392
+evidence = "E03"
+search = "Bare filename/current directory; executable directory; fallback repeats executable directory then enumerated CD-ROM roots. Not a direct InstallPath archive search."
+
+[[archive]]
+order = 2
+name = "d2speech.mpq"
+priority = 1000
+condition = "required_base_even_with_ns"
+handle_global = 8181420
+evidence = "E03"
+search = "Bare filename/current directory; executable directory; fallback repeats executable directory then enumerated CD-ROM roots. Not a direct InstallPath archive search."
+
+[[archive]]
+order = 3
+name = "d2delta.mpq"
+priority = 1000
+condition = "optional_initial_gate"
+handle_global = 8181396
+evidence = "E03"
+search = "Bare filename/current directory; executable directory; fallback repeats executable directory then enumerated CD-ROM roots. Not a direct InstallPath archive search."
+
+[[archive]]
+order = 4
+name = "d2kfixup.mpq"
+priority = 1000
+condition = "optional_initial_gate"
+handle_global = 8181416
+evidence = "E03"
+search = "Bare filename/current directory; executable directory; fallback repeats executable directory then enumerated CD-ROM roots. Not a direct InstallPath archive search."
+
+[[archive]]
+order = 5
+name = "patch_d2.mpq"
+priority = 5000
+condition = "optional_initial_gate_but_patchstring_member_required"
+handle_global = 8181432
+evidence = "E03"
+search = "Bare filename/current directory; executable directory; fallback repeats executable directory then enumerated CD-ROM roots. Not a direct InstallPath archive search."
+
+[[archive]]
+order = 6
+name = "d2exp.mpq"
+priority = 3000
+condition = "required_when_expansion_detected"
+handle_global = 8181436
+evidence = "E03"
+search = "Bare filename/current directory; executable directory; fallback repeats executable directory then enumerated CD-ROM roots. Not a direct InstallPath archive search."
+
+[[archive]]
+order = 7
+name = "d2char.mpq"
+priority = 1000
+condition = "required_secondary"
+handle_global = 8181400
+evidence = "E03"
+search = "Bare filename/current directory; executable directory; fallback repeats executable directory then enumerated CD-ROM roots. Not a direct InstallPath archive search."
+
+[[archive]]
+order = 8
+name = "d2music.mpq"
+priority = 1000
+condition = "required_secondary_even_with_ns"
+handle_global = 8181424
+evidence = "E03"
+search = "Bare filename/current directory; executable directory; fallback repeats executable directory then enumerated CD-ROM roots. Not a direct InstallPath archive search."
+
+[[archive]]
+order = 9
+name = "d2Xmusic.mpq"
+priority = 3000
+condition = "required_lod_secondary"
+handle_global = 8181388
+evidence = "E03"
+search = "Bare filename/current directory; executable directory; fallback repeats executable directory then enumerated CD-ROM roots. Not a direct InstallPath archive search."
+
+[[archive]]
+order = 10
+name = "d2Xtalk.mpq"
+priority = 3000
+condition = "required_lod_secondary"
+handle_global = 8181408
+evidence = "E03"
+search = "Bare filename/current directory; executable directory; fallback repeats executable directory then enumerated CD-ROM roots. Not a direct InstallPath archive search."
+
+[[archive]]
+order = 11
+name = "d2Xvideo.mpq"
+priority = 3000
+condition = "required_lod_secondary_even_in_gdi"
+handle_global = 8181428
+evidence = "E03"
+search = "Bare filename/current directory; executable directory; fallback repeats executable directory then enumerated CD-ROM roots. Not a direct InstallPath archive search."
+
+[[archive]]
+order = 12
+name = "d2video.mpq"
+priority = 100
+condition = "cinematics_branch_only_skipped_in_mode1"
+handle_global = 0
+evidence = "E10"
+search = "Bare d2video.mpq via Storm, only in non-GDI cinematic branch."
+
+[[asset_group]]
+id = "locale"
+condition = "always; english case shown"
+paths = ["data\\local\\use", "DATA\\LOCAL\\Font\\Latin\\Font16.dc6", "DATA\\LOCAL\\Font\\Latin\\Font16.tbl", "DATA\\GLOBAL\\UI\\Font\\MonsterIndicators.dc6", "DATA\\GLOBAL\\UI\\CURSOR\\Pentspin.dc6"]
+evidence = ["E07", "E16"]
+note = "Additional fonts can load on demand from the 14-name table; their complete first-menu use order is not established."
+
+[[asset_group]]
+id = "item_palettes"
+condition = "always"
+paths = ["Data\\Global\\Items\\Palette\\grey.dat", "Data\\Global\\Items\\Palette\\grey2.dat", "Data\\Global\\Items\\Palette\\gold.dat", "Data\\Global\\Items\\Palette\\brown.dat", "Data\\Global\\Items\\Palette\\greybrown.dat", "Data\\Global\\Items\\Palette\\invgrey.dat", "Data\\Global\\Items\\Palette\\invgrey2.dat", "Data\\Global\\Items\\Palette\\invgreybrown.dat"]
+evidence = ["E07", "E16"]
+note = "Eight table loads; open failure fatal."
+
+[[asset_group]]
+id = "palettes"
+condition = "act1 during UI initialization; sky during title setup"
+paths = ["DATA\\GLOBAL\\palette\\act1\\pal.dat", "DATA\\GLOBAL\\palette\\act1\\pal.pl2", "DATA\\GLOBAL\\palette\\sky\\pal.dat", "DATA\\GLOBAL\\palette\\sky\\pal.pl2"]
+evidence = ["E07", "E10", "E13", "E16"]
+note = "Title call-chain proves sky loads; no independent final-frame palette-byte equivalence claim."
+
+[[asset_group]]
+id = "strings"
+condition = "english locale; last member only for expansion"
+paths = ["data\\local\\font\\LATIN\\default.map", "data\\local\\lng\\ENG\\string.tbl", "data\\local\\lng\\ENG\\patchstring.tbl", "data\\local\\lng\\ENG\\expansionstring.tbl"]
+evidence = ["E06"]
+note = "Actual loader order; patchstring and LoD expansionstring absence fatal."
+
+[[asset_group]]
+id = "frontend_common"
+condition = "all frontend starts"
+paths = ["DATA\\GLOBAL\\UI\\FrontEnd\\blizno.dc6", "DATA\\GLOBAL\\UI\\CURSOR\\ohand.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\Diablo2.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\D2logoBlackLeft.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\D2logoFireLeft.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\D2logoBlackRight.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\D2logoFireRight.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\WideButtonBlank.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\WideButtonBlank02.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\NarrowButtonBlank.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\GWListBox.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\MediumButtonBlank.dc6", "DATA\\GLOBAL\\ui\\CharSelect\\ShortButtonBlank.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\textbox2.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\3WideButtonBlank.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\TermsofUseBckg.dc6", "DATA\\GLOBAL\\ui\\CharSelect\\charselectbckg.dc6", "DATA\\GLOBAL\\ui\\CharSelect\\DifficultyLevels.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\CinematicsSelection.dc6", "DATA\\GLOBAL\\ui\\CharSelect\\charselectbox.dc6", "DATA\\GLOBAL\\ui\\CharSelect\\charselectboxgrey.dc6", "DATA\\GLOBAL\\ui\\CharSelect\\CreateNewCharImage.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\PopUpOK.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\PopUp_340x224.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\PopUpWide.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\PopUpLargest.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\TileableDialog.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\PopUpOK2.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\PopUpOKCancel.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\PopUpOKCancel2.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\OkCancelButtonBlank.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\CancelButtonBlank.dc6", "DATA\\GLOBAL\\ui\\CharSelect\\selectchararrows.dc6", "DATA\\GLOBAL\\ui\\CharSelect\\password.dc6", "DATA\\GLOBAL\\UI\\FrontEnd\\realmbckg.dc6", "DATA\\GLOBAL\\UI\\FRONTEND\\joingamescrollbars.dc6", "DATA\\GLOBAL\\UI\\FrontEnd\\IPAddressBox.dc6", "DATA\\GLOBAL\\UI\\FrontEnd\\downloadpatchbckg.dc6", "DATA\\GLOBAL\\UI\\FrontEnd\\downloadpatchball2.dc6", "DATA\\GLOBAL\\UI\\FrontEnd\\EditTextBoxWide.dc6"]
+evidence = ["E06", "E07"]
+note = "Preloaded by 0x429ec0 before first frame, including assets for later screens."
+
+[[asset_group]]
+id = "frontend_expansion"
+condition = "expansion detected"
+paths = ["DATA\\GLOBAL\\UI\\FrontEnd\\trademarkscreenEXP.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\gameselectscreenEXP.dc6", "DATA\\GLOBAL\\ui\\CharSelect\\creditsbckgexpand.dc6", "DATA\\GLOBAL\\ui\\CharSelect\\Realmselectbutton.dc6", "DATA\\GLOBAL\\ui\\CharSelect\\TallButtonBlank.dc6", "DATA\\GLOBAL\\ui\\CharSelect\\characterselectscreenEXP.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\CinematicsSelectionEXP.dc6", "DATA\\GLOBAL\\ui\\CharSelect\\Realmselect.dc6", "DATA\\GLOBAL\\ui\\CharSelect\\RealmSelectbuttonthin.dc6", "DATA\\GLOBAL\\UI\\FrontEnd\\tcpipscreen.dc6"]
+evidence = ["E06", "E07"]
+note = "Conditional substitutes/additions at 0x429ec0; full member-open trace not captured."
+
+[[asset_group]]
+id = "frontend_classic"
+condition = "no expansion detected"
+paths = ["DATA\\GLOBAL\\UI\\FrontEnd\\trademark.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\TitleScreen.dc6", "DATA\\GLOBAL\\ui\\CharSelect\\creditsbckg.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\CurRealm.dc6", "DATA\\GLOBAL\\ui\\FrontEnd\\NarrowButtonBlank02.dc6", "DATA\\GLOBAL\\UI\\FrontEnd\\tcpipbckg.dc6"]
+evidence = ["E06", "E07"]
+note = "Recorded to diagnose accidental classic selection."
+
+[[ini_option]]
+address = 7364608
+section = "VIDEO"
+key = "WINDOW"
+switch = "w"
+type = 0
+offset = 4
+default = 0
+
+[[ini_option]]
+address = 7364700
+section = "VIDEO"
+key = "WINDOW"
+switch = "window"
+type = 0
+offset = 4
+default = 0
+
+[[ini_option]]
+address = 7364792
+section = "VIDEO"
+key = "WINDOW"
+switch = "windowed"
+type = 0
+offset = 4
+default = 0
+
+[[ini_option]]
+address = 7364884
+section = "VIDEO"
+key = "ASPECT"
+switch = "nofixaspect"
+type = 0
+offset = 5
+default = 0
+
+[[ini_option]]
+address = 7364976
+section = "VIDEO"
+key = "3DFX"
+switch = "3dfx"
+type = 0
+offset = 6
+default = 0
+
+[[ini_option]]
+address = 7365068
+section = "VIDEO"
+key = "OPENGL"
+switch = "opengl"
+type = 0
+offset = 7
+default = 0
+
+[[ini_option]]
+address = 7365160
+section = "VIDEO"
+key = "D3D"
+switch = "d3d"
+type = 0
+offset = 9
+default = 0
+
+[[ini_option]]
+address = 7365252
+section = "VIDEO"
+key = "RAVE"
+switch = "rave"
+type = 0
+offset = 8
+default = 0
+
+[[ini_option]]
+address = 7365344
+section = "VIDEO"
+key = "PERSPECTIVE"
+switch = "per"
+type = 0
+offset = 10
+default = 0
+
+[[ini_option]]
+address = 7365436
+section = "VIDEO"
+key = "QUALITY"
+switch = "lq"
+type = 0
+offset = 11
+default = 0
+
+[[ini_option]]
+address = 7365528
+section = "VIDEO"
+key = "GAMMA"
+switch = "gamma"
+type = 1
+offset = 12
+default = 0
+
+[[ini_option]]
+address = 7365620
+section = "VIDEO"
+key = "VSYNC"
+switch = "vsync"
+type = 0
+offset = 16
+default = 0
+
+[[ini_option]]
+address = 7365712
+section = "VIDEO"
+key = "FRAMERATE"
+switch = "fr"
+type = 1
+offset = 17
+default = 0
+
+[[ini_option]]
+address = 7365804
+section = "NETWORK"
+key = "SERVERIP"
+switch = "s"
+type = 2
+offset = 51
+default = 0
+
+[[ini_option]]
+address = 7365896
+section = "NETWORK"
+key = "GAMETYPE"
+switch = "gametype"
+type = 1
+offset = 21
+default = 0
+
+[[ini_option]]
+address = 7365988
+section = "NETWORK"
+key = "ARENA"
+switch = "arena"
+type = 1
+offset = 515
+default = 0
+
+[[ini_option]]
+address = 7366080
+section = "NETWORK"
+key = "JOINID"
+switch = "joinid"
+type = 1
+offset = 25
+default = 0
+
+[[ini_option]]
+address = 7366172
+section = "NETWORK"
+key = "GAMENAME"
+switch = "gamename"
+type = 2
+offset = 27
+default = 0
+
+[[ini_option]]
+address = 7366264
+section = "NETWORK"
+key = "BATTLENETIP"
+switch = "bn"
+type = 2
+offset = 75
+default = 0
+
+[[ini_option]]
+address = 7366356
+section = "NETWORK"
+key = "MCPIP"
+switch = "mcpip"
+type = 2
+offset = 99
+default = 0
+
+[[ini_option]]
+address = 7366448
+section = "CHARACTER"
+key = "AMAZON"
+switch = "ama"
+type = 0
+offset = 129
+default = 1
+
+[[ini_option]]
+address = 7366540
+section = "CHARACTER"
+key = "PALADIN"
+switch = "pal"
+type = 0
+offset = 130
+default = 0
+
+[[ini_option]]
+address = 7366632
+section = "CHARACTER"
+key = "SORCERESS"
+switch = "sor"
+type = 0
+offset = 131
+default = 0
+
+[[ini_option]]
+address = 7366724
+section = "CHARACTER"
+key = "NECROMANCER"
+switch = "nec"
+type = 0
+offset = 132
+default = 0
+
+[[ini_option]]
+address = 7366816
+section = "CHARACTER"
+key = "BARBARIAN"
+switch = "bar"
+type = 0
+offset = 133
+default = 0
+
+[[ini_option]]
+address = 7366908
+section = "CHARACTER"
+key = "INVINCIBLE"
+switch = "i"
+type = 0
+offset = 136
+default = 0
+
+[[ini_option]]
+address = 7367000
+section = "CHARACTER"
+key = "NAME"
+switch = "name"
+type = 2
+offset = 185
+default = 0
+
+[[ini_option]]
+address = 7367092
+section = "CHARACTER"
+key = "REALM"
+switch = "realm"
+type = 2
+offset = 209
+default = 0
+
+[[ini_option]]
+address = 7367184
+section = "CHARACTER"
+key = "CTEMP"
+switch = "ctemp"
+type = 1
+offset = 489
+default = 0
+
+[[ini_option]]
+address = 7367276
+section = "MONSTER"
+key = "NOMONSTERS"
+switch = "nm"
+type = 0
+offset = 493
+default = 0
+
+[[ini_option]]
+address = 7367368
+section = "MONSTER"
+key = "MONSTERCLASS"
+switch = "m"
+type = 1
+offset = 494
+default = 0
+
+[[ini_option]]
+address = 7367460
+section = "MONSTER"
+key = "MONSTERINFO"
+switch = "minfo"
+type = 0
+offset = 498
+default = 0
+
+[[ini_option]]
+address = 7367552
+section = "MONSTER"
+key = "MONSTERDEBUG"
+switch = "md"
+type = 1
+offset = 499
+default = 0
+
+[[ini_option]]
+address = 7367644
+section = "ITEM"
+key = "RARE"
+switch = "rare"
+type = 0
+offset = 503
+default = 0
+
+[[ini_option]]
+address = 7367736
+section = "ITEM"
+key = "UNIQUE"
+switch = "unique"
+type = 0
+offset = 504
+default = 0
+
+[[ini_option]]
+address = 7367828
+section = "INTERFACE"
+key = "ACT"
+switch = "act"
+type = 1
+offset = 507
+default = 1
+
+[[ini_option]]
+address = 7367920
+section = "DEBUG"
+key = "LOG"
+switch = "log"
+type = 0
+offset = 530
+default = 0
+
+[[ini_option]]
+address = 7368012
+section = "DEBUG"
+key = "MSGLOG"
+switch = "msglog"
+type = 0
+offset = 531
+default = 0
+
+[[ini_option]]
+address = 7368104
+section = "DEBUG"
+key = "SAFEMODE"
+switch = "safe"
+type = 0
+offset = 532
+default = 0
+
+[[ini_option]]
+address = 7368196
+section = "DEBUG"
+key = "NOSAVE"
+switch = "nosave"
+type = 0
+offset = 533
+default = 0
+
+[[ini_option]]
+address = 7368288
+section = "DEBUG"
+key = "SEED"
+switch = "seed"
+type = 1
+offset = 534
+default = 0
+
+[[ini_option]]
+address = 7368380
+section = "NETWORK"
+key = "NOPK"
+switch = "nopk"
+type = 0
+offset = 127
+default = 0
+
+[[ini_option]]
+address = 7368472
+section = "DEBUG"
+key = "CHEATS"
+switch = "cheats"
+type = 0
+offset = 538
+default = 0
+
+[[ini_option]]
+address = 7368564
+section = "DEBUG"
+key = "TEEN"
+switch = "teen"
+type = 0
+offset = 539
+default = 0
+
+[[ini_option]]
+address = 7368656
+section = "DEBUG"
+key = "NOSOUND"
+switch = "ns"
+type = 0
+offset = 540
+default = 0
+
+[[ini_option]]
+address = 7368748
+section = "FILEIO"
+key = "NOPREDLOAD"
+switch = "npl"
+type = 0
+offset = 511
+default = 0
+
+[[ini_option]]
+address = 7368840
+section = "FILEIO"
+key = "DIRECT"
+switch = "direct"
+type = 0
+offset = 512
+default = 0
+
+[[ini_option]]
+address = 7368932
+section = "FILEIO"
+key = "LOWEND"
+switch = "lem"
+type = 0
+offset = 513
+default = 0
+
+[[ini_option]]
+address = 7369024
+section = "DEBUG"
+key = "QuEsTs"
+switch = "questall"
+type = 0
+offset = 541
+default = 0
+
+[[ini_option]]
+address = 7369116
+section = "NETWORK"
+key = "COMINT"
+switch = "comint"
+type = 1
+offset = 545
+default = 0
+
+[[ini_option]]
+address = 7369208
+section = "NETWORK"
+key = "SKIPTOBNET"
+switch = "skiptobnet"
+type = 0
+offset = 857
+default = 0
+
+[[ini_option]]
+address = 7369300
+section = "NETWORK"
+key = "OPENC"
+switch = "openc"
+type = 0
+offset = 128
+default = 0
+
+[[ini_option]]
+address = 7369392
+section = "FILEIO"
+key = "NOCOMPRESS"
+switch = "nocompress"
+type = 0
+offset = 514
+default = 0
+
+[[ini_option]]
+address = 7369484
+section = "TXT"
+key = "TXT"
+switch = "txt"
+type = 0
+offset = 529
+default = 0
+
+[[ini_option]]
+address = 7369576
+section = "BUILD"
+key = "BUILD"
+switch = "build"
+type = 0
+offset = 543
+default = 0
+
+[[ini_option]]
+address = 7369668
+section = "DEBUG"
+key = "NOSOUND"
+switch = "nosound"
+type = 0
+offset = 540
+default = 0
+
+[[ini_option]]
+address = 7369760
+section = "DEBUG"
+key = "SOUNDBKG"
+switch = "sndbkg"
+type = 0
+offset = 544
+default = 0
+
+[[word_fact]]
+address = 7520468
+value = 7634432
+meaning = "mode1 original GDI table"
+
+[[word_fact]]
+address = 7634484
+value = 7115024
+meaning = "GDI slot13 cutscene support"
+
+[[word_fact]]
+address = 7596640
+value = 1
+meaning = "CompressedData initial global"
+
+[[word_fact]]
+address = 7369884
+value = 4365696
+meaning = "launcher getter"
+
+[[word_fact]]
+address = 7369888
+value = 4365712
+meaning = "launcher release"
+
+[[word_fact]]
+address = 7375336
+value = 4394944
+meaning = "launcher run"
+
+[[word_fact]]
+address = 7377008
+value = 4395696
+meaning = "LoD Single Player callback field"
+
+[[word_fact]]
+address = 7377152
+value = 4375376
+meaning = "LoD Other Multiplayer callback field"
+
+[[string_fact]]
+address = 7133832
+value = "\\"
+
+[[string_fact]]
+address = 7199264
+value = "Font"
+
+[[string_fact]]
+address = 7228200
+value = ".dcc"
+
+[[string_fact]]
+address = 7228192
+value = ".dc6"
+
+[[string_fact]]
+address = 7164284
+value = "ENG"
+
+[[string_fact]]
+address = 7200216
+value = "grey"
+
+[[string_fact]]
+address = 7200208
+value = "grey2"
+
+[[string_fact]]
+address = 7200200
+value = "gold"
+
+[[string_fact]]
+address = 7200192
+value = "brown"
+
+[[string_fact]]
+address = 7200180
+value = "greybrown"
+
+[[string_fact]]
+address = 7200172
+value = "invgrey"
+
+[[string_fact]]
+address = 7200160
+value = "invgrey2"
+
+[[string_fact]]
+address = 7200144
+value = "invgreybrown"
+
+[[string_fact]]
+address = 7167228
+value = "Skip To Open"
+
+[[string_fact]]
+address = 7199144
+value = "Font16"

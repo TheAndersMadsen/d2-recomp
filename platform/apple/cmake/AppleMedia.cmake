@@ -1,0 +1,48 @@
+# AbyssEngine's root MIT CMake recipe supplies the component/framework inventory.
+# Fresh discovery code; does NOT copy its separately BSD FindFFMPEG.cmake.
+option(D2R_APPLE_FFMPEG "Build existing native cinematic decoder with FFmpeg" OFF)
+set(D2R_FFMPEG_ROOT "" CACHE PATH "SDK-specific FFmpeg prefix (headers + dynamic libraries/frameworks)")
+if(NOT D2R_APPLE_FFMPEG)
+    return()
+endif()
+set(components avformat avcodec avutil swscale swresample)
+if(D2R_FFMPEG_ROOT)
+    foreach(component IN LISTS components)
+        find_path(D2R_${component}_INCLUDE "lib${component}/${component}.h"
+            PATHS "${D2R_FFMPEG_ROOT}/include" NO_DEFAULT_PATH REQUIRED)
+        find_library(D2R_${component}_LIBRARY NAMES ${component}
+            PATHS "${D2R_FFMPEG_ROOT}/lib" "${D2R_FFMPEG_ROOT}/Frameworks" NO_DEFAULT_PATH REQUIRED)
+        if(D2R_${component}_LIBRARY MATCHES "\\.a$")
+            message(FATAL_ERROR "FFmpeg package must provide dynamic linkage; static relink distribution is not configured")
+        endif()
+        add_library(d2r_ffmpeg_${component} SHARED IMPORTED)
+        set_target_properties(d2r_ffmpeg_${component} PROPERTIES
+            IMPORTED_LOCATION "${D2R_${component}_LIBRARY}"
+            INTERFACE_INCLUDE_DIRECTORIES "${D2R_${component}_INCLUDE}")
+        list(APPEND D2R_MEDIA_LIBRARIES d2r_ffmpeg_${component})
+    endforeach()
+elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    message(FATAL_ERROR "iOS FFmpeg requires an SDK-specific D2R_FFMPEG_ROOT; host Homebrew libraries cannot link")
+else()
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(D2R_FFMPEG REQUIRED IMPORTED_TARGET libavformat libavcodec libavutil libswscale libswresample)
+    set(D2R_MEDIA_LIBRARIES PkgConfig::D2R_FFMPEG)
+endif()
+add_library(d2rapple_cine STATIC "${D2R_ROOT}/platform/host/cine_ffmpeg.c")
+d2r_c11(d2rapple_cine)
+target_include_directories(d2rapple_cine PUBLIC "${D2R_ROOT}/platform/host")
+target_link_libraries(d2rapple_cine PUBLIC ${D2R_MEDIA_LIBRARIES})
+if(APPLE)
+    foreach(framework VideoToolbox CoreMedia Security)
+        find_library(D2R_${framework}_FRAMEWORK ${framework} REQUIRED)
+        target_link_libraries(d2rapple_cine PUBLIC "${D2R_${framework}_FRAMEWORK}")
+    endforeach()
+endif()
+if(D2R_APPLE_BUILD_CHECKS AND NOT CMAKE_CROSSCOMPILING)
+    add_executable(d2r-apple-cine-check "${D2R_ROOT}/platform/host/cine_test.c")
+    d2r_c11(d2r-apple-cine-check)
+    target_link_libraries(d2r-apple-cine-check PRIVATE d2rapple_cine)
+    add_test(NAME apple-cinematic-core COMMAND d2r-apple-cine-check)
+endif()
+# Final app embedding/signing requires install-name/rpath and license/source
+# review of the selected SDK binaries. This target alone does not package them.

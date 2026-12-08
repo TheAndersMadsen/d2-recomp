@@ -1,0 +1,1269 @@
+# Community prior art for Diablo II 1.14x, and names ported onto OUR LoD Game.exe 1.14b.
+# Owner: research agent prior-art/d2-114-corpus. Narrative: docs/research/prior-art/d2-114-corpus.md
+# Facts only (names/addresses) with attribution; no third-party code or header text.
+# Target binary: LoD Game.exe 1.14b, FileVersion 1.14.1.68, TimeDateStamp 0x56FC78A8,
+#   entry RVA 0x2854F2, ImageBase 0x400000. All va_* fields are VAs (RVA + 0x400000).
+# confidence: verified = two independent checks agree (see method);
+#             probable  = region rule only, count outside tolerance;
+#             candidate = single heuristic, needs Ghidra Version Tracking confirmation.
+
+schema = 1
+binary_114b_timestamp = 0x56FC78A8
+binary_114d_sha256 = "631066c1649c4ea9ffe48bf97e24c00bca1f7a6759c21150f1a79982589adaaf"
+
+# 1.14C -> 1.14b piecewise deltas (verified on 62 entries; boundaries approximate)
+[[delta_114c_to_114b]]
+kind = "code"
+from_va = 0x401000
+to_va = 0x510000
+delta = 0x0
+[[delta_114c_to_114b]]
+kind = "code"
+from_va = 0x514000
+to_va = 0x6CC000
+delta = 0x410
+[[delta_114c_to_114b]]
+kind = "data"
+from_va = 0x70F000
+to_va = 0x7CD000
+delta = 0x1000
+[[delta_114c_to_114b]]
+kind = "data"
+from_va = 0x878000
+to_va = 0x983000
+delta = 0x10B8
+
+[[source]]
+id = "d2moo"
+url = "https://github.com/ThePhrozenKeep/D2MOO"
+license = "MIT"
+versions = ["1.10f", "some 1.14d/1.14c/1.13c/1.00 notes"]
+content = "C++ reimpl of D2Common/D2Game (+partial D2Win/D2Gfx/D2CMP/D2Lang/D2Net/Fog); ~10.9k 1.10f address-annotated functions; 1.10f .def ordinal->name for 11 DLLs; struct layouts + static asserts; D2GraphicsInterfaceStrc (54 driver slots)"
+needs = ["names", "d2gfx", "structs", "logic"]
+priority = 1
+[[source]]
+id = "mir-address-table"
+url = "https://github.com/mir-diablo-ii-tools/Diablo-II-Address-Table"
+license = "Unlicense"
+versions = ["1.00", "1.03", "1.05B", "1.09D", "1.10", "1.12A", "1.13C", "1.13D", "LoD 1.14C", "LoD 1.14D"]
+content = "66 addresses/version: D2GFX mode globals, driver display bounds, client UI globals, Fog/Storm/D2Win/D2Lang functions"
+needs = ["names", "d2gfx"]
+priority = 1
+[[source]]
+id = "plugy"
+url = "https://github.com/ChaosMarc/PlugY"
+license = "GPL-3.0"
+versions = ["1.09b-1.13d", "1.14d"]
+content = "Commons/D2Funcs.h: per-version ordinals + 1.14d RVA (121 code rows); D2UnitStruct.h, d2Struct.h"
+needs = ["names", "structs"]
+priority = 1
+[[source]]
+id = "jarcho-d2-rs"
+url = "https://github.com/Jarcho/d2-rs"
+license = "GPL-3.0 (d2fps, d2interface); Apache-2.0 OR MIT (bin_patch)"
+versions = ["1.00-1.14d", "1.14a", "1.14b"]
+content = "d2interface/src/v114b.rs: 1.14b-native globals/functions; d2fps hooks with byte signatures; Entity/Room structs"
+needs = ["names", "structs"]
+priority = 1
+[[source]]
+id = "sgd2freeres"
+url = "https://github.com/mir-diablo-ii-tools/SlashGaming-Diablo-II-Free-Resolution"
+license = "AGPL-3.0-or-later with exceptions"
+versions = ["1.09D-1.14D", "1.14B cases in source"]
+content = "Per-driver resolution/bit-block/cel-display patch sites incl. 1.14B; D2GFX perspective flag"
+needs = ["d2gfx"]
+priority = 2
+[[source]]
+id = "sgd2mapi"
+url = "https://github.com/mir-diablo-ii-tools/SlashGaming-Diablo-II-API"
+license = "AGPL-3.0-or-later with exceptions"
+versions = ["1.14C", "1.14D", "1.14B detection only"]
+content = "Version signatures (FileVersion/TimeDateStamp/entry RVA); address tables (1.14B empty)"
+needs = ["names"]
+priority = 2
+[[source]]
+id = "d2gl"
+url = "https://github.com/bayaraa/d2gl"
+license = "GPL-3.0"
+versions = ["1.09d-1.13d", "1.14d"]
+content = "d2/common.cpp: ~110 getProc rows (D2Gfx draw fns by ordinal per version + 1.14d RVA, D2Win text, D2Client units, D2Common stat/state)"
+needs = ["names", "d2gfx"]
+priority = 2
+[[source]]
+id = "d2dx"
+url = "https://github.com/bolrog/d2dx"
+license = "GPL-3.0"
+versions = ["1.09d", "1.10f", "1.12", "1.13c", "1.13d", "1.14d"]
+content = "D2Gfx/D2Win/D2Client hook RVAs for 1.14d; Glide API emulation; refuses 1.14b"
+needs = ["d2gfx"]
+priority = 3
+[[source]]
+id = "d2-detours"
+url = "https://github.com/Lectem/D2.Detours"
+license = "MIT"
+versions = ["any"]
+content = "Detours launcher + per-module ordinal/RVA patch DLLs (used by D2MOO, incl. 1.14d Game.exe)"
+needs = ["logic"]
+priority = 3
+[[source]]
+id = "d2info"
+url = "https://github.com/squeek502/d2info"
+license = "Unlicense"
+versions = ["1.14b and others"]
+content = "offsets.lua; 1.14b player 0x39DEFC = unit table 0x39DEF8 + 4 (0 direct xrefs in 1.14b and 1.14d; same values as DiabloInterface)"
+needs = ["names"]
+priority = 3
+[[source]]
+id = "diablo-2-access"
+url = "https://github.com/mojsior/diablo-2-access"
+license = "none stated"
+versions = ["claims 1.14.1.68"]
+content = "~55 IDA-named front-end functions/globals; does NOT match our LoD 1.14b (1/25 fn starts, IAT +8)"
+needs = []
+priority = 9
+[[source]]
+id = "d2versionchanger-index"
+url = "https://github.com/bethington/D2VersionChanger"
+license = "MIT code; repo redistributes Blizzard binaries"
+versions = ["1.00-1.14d"]
+content = "Ghidra function index for 1.14b (14,184 fns, 2,633 AI-guessed names) - low quality, avoid"
+needs = []
+priority = 9
+
+[[source]]
+id = "diablointerface"
+url = "https://github.com/DiabloRun/DiabloInterface"
+license = "MIT"
+versions = ["1.13c", "1.13d", "1.14b", "1.14c", "1.14d"]
+content = "src/D2Reader/GameMemoryTableFactory.cs: 25 data globals per version (world, game id, unit table, area, item/affix tables, string tables, load/ingame flags)"
+needs = ["names"]
+priority = 2
+[[source]]
+id = "pk-114b-ptrs-thread"
+url = "https://d2mods.info/forum/viewtopic.php?f=8&t=62845"
+license = "forum ToS (cite only)"
+versions = ["1.14b (also 1.13d/1.14a asm comparisons)"]
+content = "2016 thread: Grimz automap fns (RevealAutomapRoom 0x545D0, AutomapLayer 0x39D1EC, GetLayer 0x21E4A0...), thaison list incl. GetUnitStat 0x2256E0 (matches our independent 0x6256E0 VA)"
+needs = ["names"]
+priority = 2
+[[source]]
+id = "d2bs-family"
+url = "https://github.com/noah-/d2bs"
+license = "none stated (copies: jaenster/d2inject MIT, ejt1/d2bs-qjs, jagarop/d2.re IDA script)"
+versions = ["1.14d"]
+content = "D2Ptrs.h 111 fns + 70 vars + 30 asm thunks; some stale 1.13 leftovers (Interact_I, ShopAction_I, GetItemDesc_I, D2MULTI channel fns)"
+needs = ["names", "structs"]
+priority = 2
+[[source]]
+id = "charon"
+url = "https://github.com/blizzhackers/Charon"
+license = "none stated"
+versions = ["1.14d"]
+content = "68 fns/24 refs/6 ptrs in features/*.cpp; headers/ghidra/main.h = D2MOO-style types exported from a 1.14d Ghidra project (via jaenster/ghidra-tooling, MIT)"
+needs = ["names", "structs"]
+priority = 2
+[[source]]
+id = "d2bsng"
+url = "https://github.com/ResurrectedTrader/d2bsng"
+license = "MIT"
+versions = ["1.14d"]
+content = "Game.exe-relative imports grouped by old DLL, typed with D2MOO structs; 19 corrected 1.14d structs (imports/extras)"
+needs = ["names", "structs"]
+priority = 2
+
+[[source]]
+id = "d2-dedicated-server"
+url = "https://github.com/jaenster/d2-dedicated-server"
+license = "MIT"
+versions = ["1.14d Windows", "1.14d macOS i386", "1.06b-1.13c DLL era"]
+content = "docs/mac-tu-map.md (Mac TU layout, 1,146 assert-anchored fns), docs/mac-address-map.md (320 named Windows-1.14d addresses; 33% confirmed on Mac), tools/re/rosetta*.py (fingerprint + monotone + arity matcher), docs/fog-abi-1.10f.md"
+needs = ["names", "logic"]
+priority = 1
+[[source]]
+id = "mac-114b-local"
+url = "local: LoD 1.14b Installer Tome.mpq -> MAC\\Diablo II.app\\Contents\\MacOS\\Diablo II (user-owned)"
+license = "Blizzard (user-owned; never commit)"
+versions = ["1.14.1.68 macOS i386 Mach-O"]
+content = "stripped (1 defined symbol); 272 full __FILE__ paths (255 basenames, 244 module-unique); __eh_frame 8,982 FDEs; no __func__. Value: module attribution for Windows TUs, exact fn bounds, GCC view of same source. Not a name source."
+needs = ["names"]
+priority = 1
+[[source]]
+id = "mac-pef-local"
+url = "local: LoD 1.14b Installer Tome.mpq -> MAC-100\\DF.Diablo II (user-owned)"
+license = "Blizzard (user-owned; never commit)"
+versions = ["legacy classic-Mac PowerPC PEF"]
+content = "0 exports, 707 imports, no CodeWarrior traceback names, 212 .cpp basenames - low value"
+needs = []
+priority = 9
+
+[[anchor_set]]
+id = "fileline-114d-114b"
+path = "build/prior-art/fl_pairs_d_b.tsv"
+columns = ["va_114d", "va_114b", "agreeing_keys", "total_keys"]
+method = "unique (source basename, __LINE__) keys at push-line/push-file call sites; 1:1 vote"
+pairs = 545
+validation = "545/545 monotone link order; 507/545 caller counts within 10%"
+consumer = "build/version_map/ (1.14b<->1.14d version map agent)"
+
+[[ported]]
+name = "BNClient.GatewayDomainName"
+kind = "data"
+va_114b = 0x879A28
+va_114d = 0x8818E8
+va_114c = 0x878970
+source = "mir-address-table"
+method = "1.14C+delta, count_d=4 == count_b=4 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "BNClient.GatewayIpV4Address"
+kind = "data"
+va_114b = 0x879B28
+va_114d = 0x8819E8
+va_114c = 0x878A70
+source = "mir-address-table"
+method = "1.14C+delta, count_d=4 == count_b=4 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2CMP.GetCelFromCelContext"
+kind = "func"
+va_114b = 0x600A30
+va_114d = 0x601840
+va_114c = 0x600620
+source = "mir-address-table"
+method = "1.14C+delta, count_d=16 == count_b=16 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Client.DifficultyLevel"
+kind = "data"
+va_114b = 0x798694
+va_114d = 0x7A060C
+va_114c = 0x797694
+source = "mir-address-table"
+method = "1.14C+delta, count_d=6 == count_b=6 vs 1.14d"
+confidence = "verified"
+note = "nDifficultyLevel"
+
+[[ported]]
+name = "D2Client.DrawCenteredUnicodeText"
+kind = "func"
+va_114b = 0x4A3750
+va_114d = 0x4A7080
+va_114c = 0x4A3750
+source = "mir-address-table"
+method = "1.14C+delta, count_d=45 == count_b=45 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Client.GameType"
+kind = "data"
+va_114b = 0x798698
+va_114d = 0x7A0610
+va_114c = 0x797698
+source = "mir-address-table"
+method = "1.14C+delta, count_d=35 == count_b=35 vs 1.14d"
+confidence = "verified"
+note = "gnGameType"
+
+[[ported]]
+name = "D2Client.GeneralDisplayHeight"
+kind = "data"
+va_114b = 0x710F4C
+va_114d = 0x711470
+va_114c = 0x70FF4C
+source = "mir-address-table"
+method = "1.14C+delta, count_d=388 == count_b=382 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Client.GeneralDisplayWidth"
+kind = "data"
+va_114b = 0x710F48
+va_114d = 0x71146C
+va_114c = 0x70FF48
+source = "mir-address-table"
+method = "1.14C+delta, count_d=343 == count_b=342 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Client.GeneralPlayAreaCameraShiftX"
+kind = "data"
+va_114b = 0x79D29C
+va_114d = 0x7A5214
+va_114c = 0x79C29C
+source = "mir-address-table"
+method = "1.14C+delta, count_d=6 == count_b=6 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Client.IngameMousePositionX"
+kind = "data"
+va_114b = 0x79EB38
+va_114d = 0x7A6AB0
+va_114c = 0x79DB38
+source = "mir-address-table"
+method = "1.14C+delta, count_d=16 == count_b=16 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Client.IngameMousePositionY"
+kind = "data"
+va_114b = 0x79EB34
+va_114d = 0x7A6AAC
+va_114c = 0x79DB34
+source = "mir-address-table"
+method = "1.14C+delta, count_d=16 == count_b=16 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Client.InventoryArrangeMode"
+kind = "data"
+va_114b = 0x79D2A0
+va_114d = 0x7A5218
+va_114c = 0x79C2A0
+source = "mir-address-table"
+method = "1.14C+delta, count_d=54 == count_b=54 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Client.IsAutomapOpen"
+kind = "data"
+va_114b = 0x79A870
+va_114d = 0x7A27E8
+va_114c = 0x799870
+source = "mir-address-table"
+method = "1.14C+delta, count_d=6 == count_b=6 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Client.IsHelpScreenOpen"
+kind = "data"
+va_114b = 0x79A8CC
+va_114d = 0x7A2844
+va_114c = 0x7998CC
+source = "mir-address-table"
+method = "1.14C+delta, count_d=8 == count_b=8 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Client.IsNewSkillButtonPressed"
+kind = "data"
+va_114b = 0x7B8370
+va_114d = 0x7C02E8
+va_114c = 0x7B7370
+source = "mir-address-table"
+method = "1.14C+delta, count_d=9 == count_b=9 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Client.IsNewStatsButtonPressed"
+kind = "data"
+va_114b = 0x7B836C
+va_114d = 0x7C02E4
+va_114c = 0x7B736C
+source = "mir-address-table"
+method = "1.14C+delta, count_d=9 == count_b=9 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Client.ScreenOpenMode"
+kind = "data"
+va_114b = 0x79D298
+va_114d = 0x7A5210
+va_114c = 0x79C298
+source = "mir-address-table"
+method = "1.14C+delta, count_d=3 == count_b=3 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Client.ScreenShiftX"
+kind = "data"
+va_114b = 0x79A8E0
+va_114d = 0x7A2858
+va_114c = 0x7998E0
+source = "mir-address-table"
+method = "1.14C+delta, count_d=315 == count_b=317 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Client.ScreenShiftY"
+kind = "data"
+va_114b = 0x79A8E4
+va_114d = 0x7A285C
+va_114c = 0x7998E4
+source = "mir-address-table"
+method = "1.14C+delta, count_d=313 == count_b=315 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Common.GetGlobalBeltRecord"
+kind = "func"
+va_114b = 0x663380
+va_114d = 0x660CB0
+va_114c = 0x662F70
+source = "mir-address-table"
+method = "1.14C+delta, count_d=7 == count_b=7 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Common.GetGlobalBeltSlotPosition"
+kind = "func"
+va_114b = 0x6633E0
+va_114d = 0x660D10
+va_114c = 0x662FD0
+source = "mir-address-table"
+method = "1.14C+delta, count_d=6 == count_b=6 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Common.GetGlobalEquipmentSlotLayout"
+kind = "func"
+va_114b = 0x65E780
+va_114d = 0x65C270
+va_114c = 0x65E370
+source = "mir-address-table"
+method = "1.14C+delta, count_d=20 == count_b=20 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Common.GetGlobalInventoryGridLayout"
+kind = "func"
+va_114b = 0x65E700
+va_114d = 0x65C1F0
+va_114c = 0x65E2F0
+source = "mir-address-table"
+method = "1.14C+delta, count_d=21 == count_b=21 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Common.GetGlobalInventoryPosition"
+kind = "func"
+va_114b = 0x65E690
+va_114d = 0x65C180
+va_114c = 0x65E280
+source = "mir-address-table"
+method = "1.14C+delta, count_d=10 == count_b=10 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Common.GlobalBeltsTxt"
+kind = "data"
+va_114b = 0x965538
+va_114d = 0x96D4F8
+va_114c = 0x964480
+source = "mir-address-table"
+method = "1.14C+delta, count_d=5 == count_b=5 vs 1.14d"
+confidence = "verified"
+note = "sgptBeltInitStats"
+
+[[ported]]
+name = "D2Common.GlobalInventoryTxt"
+kind = "data"
+va_114b = 0x965534
+va_114d = 0x96D4F4
+va_114c = 0x96447C
+source = "mir-address-table"
+method = "1.14C+delta, count_d=6 == count_b=6 vs 1.14d"
+confidence = "verified"
+note = "sgptInventoryInitStats"
+
+[[ported]]
+name = "D2Common.GlobalInventoryTxtRecordsCount"
+kind = "data"
+va_114b = 0x965530
+va_114d = 0x96D4F0
+va_114c = 0x964478
+source = "mir-address-table"
+method = "1.14C+delta, count_d=6 == count_b=6 vs 1.14d"
+confidence = "verified"
+note = "sgnInventoryInitStats"
+
+[[ported]]
+name = "D2DDraw.BitBlockHeight"
+kind = "data"
+va_114b = 0x7C11C4
+va_114d = 0x7C913C
+va_114c = 0x7C01C4
+source = "mir-address-table"
+method = "1.14C+delta, count_d=117 == count_b=121 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2DDraw.BitBlockWidth"
+kind = "data"
+va_114b = 0x7C11C0
+va_114d = 0x7C9138
+va_114c = 0x7C01C0
+source = "mir-address-table"
+method = "1.14C+delta, count_d=146 == count_b=150 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2DDraw.CelDisplayLeft"
+kind = "data"
+va_114b = 0x8793DC
+va_114d = 0x88129C
+va_114c = 0x878324
+source = "mir-address-table"
+method = "1.14C+delta, count_d=5 == count_b=5 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2DDraw.CelDisplayRight"
+kind = "data"
+va_114b = 0x8793E0
+va_114d = 0x8812A0
+va_114c = 0x878328
+source = "mir-address-table"
+method = "1.14C+delta, count_d=6 == count_b=6 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2DDraw.DisplayHeight"
+kind = "data"
+va_114b = 0x879394
+va_114d = 0x881254
+va_114c = 0x8782DC
+source = "mir-address-table"
+method = "1.14C+delta, count_d=3 == count_b=3 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2DDraw.DisplayWidth"
+kind = "data"
+va_114b = 0x879398
+va_114d = 0x881258
+va_114c = 0x8782E0
+source = "mir-address-table"
+method = "1.14C+delta, count_d=3 == count_b=3 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Direct3D.DisplayHeight"
+kind = "data"
+va_114b = 0x7C11C4
+va_114d = 0x7C913C
+va_114c = 0x7C01C4
+source = "mir-address-table"
+method = "1.14C+delta, count_d=117 == count_b=121 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Direct3D.DisplayWidth"
+kind = "data"
+va_114b = 0x7C11C0
+va_114d = 0x7C9138
+va_114c = 0x7C01C0
+source = "mir-address-table"
+method = "1.14C+delta, count_d=146 == count_b=150 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2GDI.BitBlockHeight"
+kind = "data"
+va_114b = 0x7C11C4
+va_114d = 0x7C913C
+va_114c = 0x7C01C4
+source = "mir-address-table"
+method = "1.14C+delta, count_d=117 == count_b=121 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2GDI.BitBlockWidth"
+kind = "data"
+va_114b = 0x7C11C0
+va_114d = 0x7C9138
+va_114c = 0x7C01C0
+source = "mir-address-table"
+method = "1.14C+delta, count_d=146 == count_b=150 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2GDI.CelDisplayLeft"
+kind = "data"
+va_114b = 0x9821A8
+va_114d = 0x98A168
+va_114c = 0x9810F0
+source = "mir-address-table"
+method = "1.14C+delta, count_d=5 == count_b=5 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2GDI.CelDisplayRight"
+kind = "data"
+va_114b = 0x9821AC
+va_114d = 0x98A16C
+va_114c = 0x9810F4
+source = "mir-address-table"
+method = "1.14C+delta, count_d=7 == count_b=7 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2GFX.DrawCelContext"
+kind = "func"
+va_114b = 0x4F3AA0
+va_114d = 0x4F6480
+va_114c = 0x4F3AA0
+source = "mir-address-table"
+method = "1.14C+delta, count_d=321 == count_b=321 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2GFX.IsWindowedMode"
+kind = "data"
+va_114b = 0x7C0D3C
+va_114d = 0x7C8CB4
+va_114c = 0x7BFD3C
+source = "mir-address-table"
+method = "1.14C+delta, count_d=12 == count_b=12 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2GFX.ResolutionMode"
+kind = "data"
+va_114b = 0x7C0D40
+va_114d = 0x7C8CB8
+va_114c = 0x7BFD40
+source = "mir-address-table"
+method = "1.14C+delta, count_d=8 == count_b=8 vs 1.14d"
+confidence = "verified"
+note = "0 = 640x480, 1 = Main Menu, 2 = 800x600, 3 = 1344x700"
+
+[[ported]]
+name = "D2GFX.VideoMode"
+kind = "data"
+va_114b = 0x7C0D38
+va_114d = 0x7C8CB0
+va_114c = 0x7BFD38
+source = "mir-address-table"
+method = "1.14C+delta, count_d=16 == count_b=16 vs 1.14d"
+confidence = "verified"
+note = "1 = GDI, 2 = Software, 3 = DirectDraw, 4 = Glide, 5 = OpenGL, 6 = Direct3D, 7 = Rave"
+
+[[ported]]
+name = "D2GFX.WindowHandle"
+kind = "data"
+va_114b = 0x7C0D44
+va_114d = 0x7C8CBC
+va_114c = 0x7BFD44
+source = "mir-address-table"
+method = "1.14C+delta, count_d=20 == count_b=20 vs 1.14d"
+confidence = "verified"
+note = "gtGfxSystem.hWnd"
+
+[[ported]]
+name = "D2Glide.DisplayHeight"
+kind = "data"
+va_114b = 0x7C11C4
+va_114d = 0x7C913C
+va_114c = 0x7C01C4
+source = "mir-address-table"
+method = "1.14C+delta, count_d=117 == count_b=121 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Glide.DisplayWidth"
+kind = "data"
+va_114b = 0x7C11C0
+va_114d = 0x7C9138
+va_114c = 0x7C01C0
+source = "mir-address-table"
+method = "1.14C+delta, count_d=146 == count_b=150 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Lang.GetStringByIndex"
+kind = "func"
+va_114b = 0x5222F0
+va_114d = 0x524A30
+va_114c = 0x521EE0
+source = "mir-address-table"
+method = "1.14C+delta, count_d=1325 == count_b=1335 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Win.DrawUnicodeText"
+kind = "func"
+va_114b = 0x4FFB70
+va_114d = 0x502320
+va_114c = 0x4FFB70
+source = "mir-address-table"
+method = "1.14C+delta, count_d=203 == count_b=200 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Win.GetPopupUnicodeTextWidthAndHeight"
+kind = "func"
+va_114b = 0x4FFD80
+va_114d = 0x502520
+va_114c = 0x4FFD80
+source = "mir-address-table"
+method = "1.14C+delta, count_d=21 == count_b=21 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Win.GetUnicodeTextNDrawWidth"
+kind = "func"
+va_114b = 0x4FEFD0
+va_114d = 0x5017D0
+va_114c = 0x4FEFD0
+source = "mir-address-table"
+method = "1.14C+delta, count_d=21 == count_b=21 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Win.LoadCelFile"
+kind = "func"
+va_114b = 0x4F7F80
+va_114d = 0x4FA9B0
+va_114c = 0x4F7F80
+source = "mir-address-table"
+method = "1.14C+delta, count_d=157 == count_b=157 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Win.LoadMpq"
+kind = "func"
+va_114b = 0x515407
+va_114d = 0x517332
+va_114c = 0x514FF7
+source = "mir-address-table"
+method = "1.14C+delta, count_d=19 == count_b=19 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Win.MainMenuMousePositionX"
+kind = "data"
+va_114b = 0x7CD62C
+va_114d = 0x7D55A4
+va_114c = 0x7CC62C
+source = "mir-address-table"
+method = "1.14C+delta, count_d=17 == count_b=17 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Win.MainMenuMousePositionY"
+kind = "data"
+va_114b = 0x7CD630
+va_114d = 0x7D55A8
+va_114c = 0x7CC630
+source = "mir-address-table"
+method = "1.14C+delta, count_d=18 == count_b=18 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Win.SetPopUpUnicodeText"
+kind = "func"
+va_114b = 0x4FFAD0
+va_114d = 0x502280
+va_114c = 0x4FFAD0
+source = "mir-address-table"
+method = "1.14C+delta, count_d=55 == count_b=55 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Win.SetUnicodeTextFont"
+kind = "func"
+va_114b = 0x500750
+va_114d = 0x502EF0
+va_114c = 0x500750
+source = "mir-address-table"
+method = "1.14C+delta, count_d=165 == count_b=162 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Win.UnloadCelFile"
+kind = "func"
+va_114b = 0x4F80B0
+va_114d = 0x4FAAE0
+va_114c = 0x4F80B0
+source = "mir-address-table"
+method = "1.14C+delta, count_d=126 == count_b=126 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Win.UnloadMpq"
+kind = "func"
+va_114b = 0x515481
+va_114d = 0x5173AC
+va_114c = 0x515071
+source = "mir-address-table"
+method = "1.14C+delta, count_d=20 == count_b=20 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "Fog.AllocClientMemory"
+kind = "func"
+va_114b = 0x406B90
+va_114d = 0x40B380
+va_114c = 0x406B90
+source = "mir-address-table"
+method = "1.14C+delta, count_d=258 == count_b=257 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "Fog.FreeClientMemory"
+kind = "func"
+va_114b = 0x406BD0
+va_114d = 0x40B3C0
+va_114c = 0x406BD0
+source = "mir-address-table"
+method = "1.14C+delta, count_d=325 == count_b=323 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "Storm.SFileCloseArchive"
+kind = "func"
+va_114b = 0x415210
+va_114d = 0x419A80
+va_114c = 0x415210
+source = "mir-address-table"
+method = "1.14C+delta, count_d=7 == count_b=7 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "Storm.SFileOpenArchive"
+kind = "func"
+va_114b = 0x417200
+va_114d = 0x41BA60
+va_114c = 0x417200
+source = "mir-address-table"
+method = "1.14C+delta, count_d=9 == count_b=9 vs 1.14d"
+confidence = "verified"
+
+[[ported]]
+name = "D2Common.GetUnitStat"
+kind = "func"
+va_114b = 0x6256E0
+va_114d = 0x625480
+source = "d2gl+plugy (1.14d 0x625480)"
+method = "unique caller count 972 == 972 in D2Common range"
+confidence = "verified"
+
+[[ported]]
+name = "D2Common.GetUnitState"
+kind = "func"
+va_114b = 0x63AF30
+va_114d = 0x639DF0
+source = "d2gl (1.14d 0x639DF0)"
+method = "unique caller count 253 == 253 in D2Common range"
+confidence = "verified"
+
+[[ported]]
+name = "D2GFX.DrawRectangle"
+kind = "func"
+va_114b = 0x4F3910
+va_114d = 0x4F6300
+va_114c = 0x4F3910
+source = "mir-address-table"
+method = "1.14C+0 region rule; callers 27 vs 25 (outside 5% tol)"
+confidence = "probable"
+
+[[ported]]
+name = "D2Win.GetUnicodeTextDrawWidth"
+kind = "func"
+va_114b = 0x4FF010
+va_114d = 0x501820
+va_114c = 0x4FF010
+source = "mir-address-table"
+method = "1.14C+0 region rule; callers 194 vs 177"
+confidence = "probable"
+
+[[ported]]
+name = "d2rs.player"
+kind = "data"
+va_114b = 0x79EAF8
+va_114d = 0x7A6A70
+source = "jarcho-d2-rs v114b.rs (1.14b-native)"
+method = "xrefs 14 == 14 vs v114d.rs"
+confidence = "verified"
+
+[[ported]]
+name = "d2rs.env_effects"
+kind = "data"
+va_114b = 0x7A0A84
+va_114d = 0x7A89FC
+source = "jarcho-d2-rs v114b.rs (1.14b-native)"
+method = "xrefs 9 == 9 vs v114d.rs"
+confidence = "verified"
+
+[[ported]]
+name = "d2rs.client_loop_globals"
+kind = "data"
+va_114b = 0x798508
+va_114d = 0x7A0480
+source = "jarcho-d2-rs v114b.rs (1.14b-native)"
+method = "xrefs 3 == 3 vs v114d.rs"
+confidence = "verified"
+
+[[ported]]
+name = "d2rs.server_update_time"
+kind = "data"
+va_114b = 0x87BD98
+va_114d = 0x883D58
+source = "jarcho-d2-rs v114b.rs (1.14b-native)"
+method = "xrefs 3 == 3 vs v114d.rs"
+confidence = "verified"
+
+[[ported]]
+name = "d2rs.max_weather_particles"
+kind = "data"
+va_114b = 0x7A0A68
+va_114d = 0x7A89E0
+source = "jarcho-d2-rs v114b.rs (1.14b-native)"
+method = "xrefs 12 == 12 vs v114d.rs"
+confidence = "verified"
+
+[[ported]]
+name = "d2rs.weather_angle"
+kind = "data"
+va_114b = 0x7A0A4C
+va_114d = 0x7A89C4
+source = "jarcho-d2-rs v114b.rs (1.14b-native)"
+method = "xrefs 13 == 13 vs v114d.rs"
+confidence = "verified"
+
+[[ported]]
+name = "d2rs.rain_speed"
+kind = "data"
+va_114b = 0x7A0A28
+va_114d = 0x7A89A0
+source = "jarcho-d2-rs v114b.rs (1.14b-native)"
+method = "xrefs 5 == 5 vs v114d.rs"
+confidence = "verified"
+
+[[ported]]
+name = "d2rs.is_snowing"
+kind = "data"
+va_114b = 0x7A0A9C
+va_114d = 0x7A8A14
+source = "jarcho-d2-rs v114b.rs (1.14b-native)"
+method = "xrefs 13 == 13 vs v114d.rs"
+confidence = "verified"
+
+[[ported]]
+name = "d2rs.sine_table"
+kind = "data"
+va_114b = 0x7078B8
+va_114d = 0x707800
+source = "jarcho-d2-rs v114b.rs (1.14b-native)"
+method = "xrefs 2 == 2 vs v114d.rs"
+confidence = "verified"
+
+[[ported]]
+name = "d2rs.D2Gfx_in_perspective"
+kind = "func"
+va_114b = 0x4F2770
+va_114d = 0x4F51D0
+source = "jarcho-d2-rs v114b.rs (1.14b-native)"
+method = "callers 32 == 32 vs v114d.rs"
+confidence = "verified"
+
+[[ported]]
+name = "d2rs.D2Gfx_get_hwnd"
+kind = "func"
+va_114b = 0x4F2F50
+va_114d = 0x4F59A0
+source = "jarcho-d2-rs v114b.rs (1.14b-native)"
+method = "callers 172 vs 183 (1.14d) vs v114d.rs"
+confidence = "verified"
+
+[[ported]]
+name = "d2rs.draw_menu"
+kind = "func"
+va_114b = 0x4F6F30
+va_114d = 0x4F98E0
+source = "jarcho-d2-rs v114b.rs (1.14b-native)"
+method = "callers 5 == 5 vs v114d.rs"
+confidence = "verified"
+
+[[ported]]
+name = "d2rs.gen_weather_particle"
+kind = "func"
+va_114b = 0x46ECB0
+va_114d = 0x473090
+source = "jarcho-d2-rs v114b.rs (1.14b-native)"
+method = "callers 2 == 2 vs v114d.rs"
+confidence = "verified"
+
+[[ported]]
+name = "d2rs.env_array_remove"
+kind = "func"
+va_114b = 0x6BE340
+va_114d = 0x6BCCD0
+source = "jarcho-d2-rs v114b.rs (1.14b-native)"
+method = "callers 4 == 4 vs v114d.rs"
+confidence = "verified"
+
+[[ported]]
+name = "D2GFX.IsPerspectiveModeEnabled"
+kind = "data"
+va_114b = 0x72C098
+va_114d = 0x72DA48
+source = "sgd2freeres (1.14b-native)"
+method = "xrefs 11 == 11 vs 1.14d 0x72DA48"
+confidence = "verified"
+
+[[ported]]
+name = "D2GFX.DrawShiftedImage"
+kind = "func"
+va_114b = 0x4F3AD0
+va_114d = 0x4F64B0
+source = "d2gl 1.14d"
+method = "anchored-window caller count (single method) ~12"
+confidence = "candidate"
+
+[[ported]]
+name = "D2GFX.DrawLine"
+kind = "func"
+va_114b = 0x4F3990
+va_114d = 0x4F6380
+source = "d2gl 1.14d"
+method = "anchored-window caller count (single method) ~64"
+confidence = "candidate"
+
+[[ported]]
+name = "D2GFX.DrawVerticalCropImage"
+kind = "func"
+va_114b = 0x4F3B00
+va_114d = 0x4F64E0
+source = "d2gl 1.14d"
+method = "anchored-window caller count (single method) ~6"
+confidence = "candidate"
+
+[[ported]]
+name = "D2Win.GetFontHeight"
+kind = "func"
+va_114b = 0x4FF230
+va_114d = 0x501A40
+source = "d2gl 1.14d"
+method = "anchored-window caller count (single method) ~29"
+confidence = "candidate"
+
+[[ported]]
+name = "D2Client.GetSelectedUnit"
+kind = "func"
+va_114b = 0x463250
+va_114d = 0x467A10
+source = "d2gl 1.14d"
+method = "anchored-window caller count (single method) ~15"
+confidence = "candidate"
+
+[[ported]]
+name = "D2Client.FindClientSideUnit"
+kind = "func"
+va_114b = 0x45F190
+va_114d = 0x463990
+source = "d2gl 1.14d"
+method = "anchored-window caller count (single method) ~210"
+confidence = "candidate"
+
+[[ported]]
+name = "D2Client.FindServerSideUnit"
+kind = "func"
+va_114b = 0x460BF0
+va_114d = 0x4639B0
+source = "d2gl 1.14d"
+method = "anchored-window caller count (single method) ~8"
+confidence = "candidate"
+
+[[ported]]
+name = "D2Client.DrawMissile"
+kind = "func"
+va_114b = 0x46E310
+va_114d = 0x471EC0
+source = "d2gl 1.14d"
+method = "anchored-window caller count (single method) ~5"
+confidence = "candidate"
+
+[[ported]]
+name = "Fog.MpqCloseFile"
+kind = "func"
+va_114b = 0x402260
+va_114d = 0x4068F0
+source = "d2gl 1.14d"
+method = "anchored-window caller count (single method) ~10"
+confidence = "candidate"
+
+[[ported]]
+name = "diablointerface.Loading"
+kind = "data"
+va_114b = 0x70EF7C
+va_114d = 0x70F2C0
+source = "diablointerface (1.14b-native, MIT)"
+method = "xrefs 4 vs 4 (1.14d table)"
+confidence = "verified"
+
+[[ported]]
+name = "diablointerface.InGame"
+kind = "data"
+va_114b = 0x70EBC4
+va_114d = 0x70EE8C
+source = "diablointerface (1.14b-native, MIT)"
+method = "xrefs 4 vs 4 (1.14d table)"
+confidence = "verified"
+
+[[ported]]
+name = "diablointerface.GlobalData"
+kind = "data"
+va_114b = 0x740D78
+va_114d = 0x744304
+source = "diablointerface (1.14b-native, MIT)"
+method = "xrefs 1714 vs 1712 (1.14d table)"
+confidence = "verified"
+
+[[ported]]
+name = "diablointerface.World"
+kind = "data"
+va_114b = 0x87BD78
+va_114d = 0x883D38
+source = "diablointerface (1.14b-native, MIT)"
+method = "xrefs 26 vs 26 (1.14d table)"
+confidence = "verified"
+
+[[ported]]
+name = "diablointerface.PlayersX"
+kind = "data"
+va_114b = 0x87BDB0
+va_114d = 0x883D70
+source = "diablointerface (1.14b-native, MIT)"
+method = "xrefs 2 vs 2 (1.14d table)"
+confidence = "verified"
+
+[[ported]]
+name = "diablointerface.GameId"
+kind = "data"
+va_114b = 0x87AD4C
+va_114d = 0x882D0C
+source = "diablointerface (1.14b-native, MIT)"
+method = "xrefs 2 vs 2 (1.14d table)"
+confidence = "verified"
+
+[[ported]]
+name = "diablointerface.LowQualityItems"
+kind = "data"
+va_114b = 0x964C98
+va_114d = 0x96CC58
+source = "diablointerface (1.14b-native, MIT)"
+method = "xrefs 5 vs 5 (1.14d table)"
+confidence = "verified"
+
+[[ported]]
+name = "diablointerface.ItemDescriptions"
+kind = "data"
+va_114b = 0x964A98
+va_114d = 0x96CA58
+source = "diablointerface (1.14b-native, MIT)"
+method = "xrefs 10 vs 10 (1.14d table)"
+confidence = "verified"
+
+[[ported]]
+name = "diablointerface.MagicModifierTable"
+kind = "data"
+va_114b = 0x964ABC
+va_114d = 0x96CA7C
+source = "diablointerface (1.14b-native, MIT)"
+method = "xrefs 5 vs 5 (1.14d table)"
+confidence = "verified"
+
+[[ported]]
+name = "diablointerface.RareModifierTable"
+kind = "data"
+va_114b = 0x964AE0
+va_114d = 0x96CAA0
+source = "diablointerface (1.14b-native, MIT)"
+method = "xrefs 5 vs 5 (1.14d table)"
+confidence = "verified"
+
+[[ported]]
+name = "diablointerface.Area"
+kind = "data"
+va_114b = 0x79B1C8
+va_114d = 0x7A3140
+source = "diablointerface (1.14b-native, MIT)"
+method = "xrefs 3 vs 3 (1.14d table)"
+confidence = "verified"
+
+[[ported]]
+name = "diablointerface.Pets"
+kind = "data"
+va_114b = 0x7B3644
+va_114d = 0x7BB5BC
+source = "diablointerface (1.14b-native, MIT)"
+method = "xrefs 29 vs 29 (1.14d table)"
+confidence = "verified"
+
+[[ported]]
+name = "diablointerface.InventoryTab"
+kind = "data"
+va_114b = 0x7B4CD4
+va_114d = 0x7BCC4C
+source = "diablointerface (1.14b-native, MIT)"
+method = "xrefs 7 vs 7 (1.14d table)"
+confidence = "verified"
+
+[[ported]]
+name = "diablointerface.StringIndexerTable"
+kind = "data"
+va_114b = 0x87AAF4
+va_114d = 0x8829B4
+source = "diablointerface (1.14b-native, MIT)"
+method = "xrefs 15 vs 15 (1.14d table)"
+confidence = "verified"
+
+[[ported]]
+name = "diablointerface.StringAddressTable"
+kind = "data"
+va_114b = 0x87AAF8
+va_114d = 0x8829B8
+source = "diablointerface (1.14b-native, MIT)"
+method = "xrefs 12 vs 12 (1.14d table)"
+confidence = "verified"
+
+[[ported]]
+name = "diablointerface.PatchStringIndexerTable"
+kind = "data"
+va_114b = 0x87AB10
+va_114d = 0x8829D0
+source = "diablointerface (1.14b-native, MIT)"
+method = "xrefs 8 vs 8 (1.14d table)"
+confidence = "verified"
+
+[[ported]]
+name = "diablointerface.PatchStringAddressTable"
+kind = "data"
+va_114b = 0x87AAFC
+va_114d = 0x8829BC
+source = "diablointerface (1.14b-native, MIT)"
+method = "xrefs 7 vs 7 (1.14d table)"
+confidence = "verified"
+
+[[ported]]
+name = "diablointerface.ExpansionStringIndexerTable"
+kind = "data"
+va_114b = 0x87AB14
+va_114d = 0x8829D4
+source = "diablointerface (1.14b-native, MIT)"
+method = "xrefs 8 vs 8 (1.14d table)"
+confidence = "verified"
+
+[[ported]]
+name = "diablointerface.ExpansionStringAddressTable"
+kind = "data"
+va_114b = 0x87AB00
+va_114d = 0x8829C0
+source = "diablointerface (1.14b-native, MIT)"
+method = "xrefs 7 vs 7 (1.14d table)"
+confidence = "verified"
+
+[[ported]]
+name = "diablointerface.Units114"
+kind = "data"
+va_114b = 0x79DEF8
+va_114d = 0x7A5E70
+source = "diablointerface (1.14b-native, MIT)"
+method = "xrefs 15 vs 20 (outside 5% tol)"
+confidence = "probable"
+note = "PlayerUnit (0x79DEFC, also d2info) = this +4; 0 direct xrefs in both builds; distinct from d2rs.player 0x79EAF8"

@@ -1,0 +1,138 @@
+# single-player-actexit2.txt -- the act-exit probe, corrected tail
+# (impl-actexit, wave-44; second iteration).
+# Owner: impl-actexit. Data-only input script; no runtime, probe, runner or
+# build code touched; no Blizzard bytes.
+#
+# RUN-1 CORRECTION (build/impl-actexit/run, exploratory): the create prefix
+# plus the walk-hold + two SE legs + four eastward legs landed the hero at
+# the camp's east gate mouth (shot actexit-03/07: the stockade towers and
+# the gate break in frame; the zoomed automap shot: the hero dot ON the
+# road at the palisade/water corner), but the four eastward clicks aimed
+# down-right INTO the moat corner -- the hero hugged the palisade and never
+# stepped onto the bridge deck; no transition (automap label still "Rogue
+# Encampment", presents pacing a flat 130/leg -- no loading hitch). The
+# missing step is the w32-bridge-exit lane's DECK-ALIGN: their sealed route
+# from the same gate framing (hero at ~(400,250), shot 09-entrance) was
+# click (300,380) onto the deck, click (620,300) into the clear aperture,
+# then (700,450) along-deck legs -- the crossing measured level 1 -> 2 at
+# tile (5019,4245) under their sealed observer.
+#
+# Structure: lines 58-74 are metadata/boot/single-player-create.txt lines
+# 3-18 VERBATIM (the 39-step boot baseline). The walk phase replays run-1
+# verbatim through SE-LEG-2 + the automap check + EAST-LEG-1..3 (the hero
+# ends at the gate mouth), then the corrected w32 tail: DECK-ALIGN (300,
+# 380), APERTURE (620,300), three along-deck CROSS legs (700,450), the
+# automap re-check, and the proven SAVE AND EXIT tail (ESCAPE -> click
+# 400 260) which -- if the transition fired -- rewrites sandbox
+# FleetHero.d2s from the Blood Moor.
+#
+# Grammar: platform/host/boot_probe.c input_load() (--input schema):
+# wait/move/ldown|lup|rdown|rup/click|rclick/key|keydown|keyup/text/shot/log;
+# 800x600 client pixels; a `click` expands to 6 parser steps, a `key` to 3.
+# Honesty: waits only let frames settle; they are not success proof. The
+# measured result (whether the transition fired, and what the frames show)
+# lives in build/impl-actexit/run{2,3} shots/logs -- not in this file.
+# Presents budget: the create prefix lands at presents=888; this script's
+# waits total ~1450 more, so the tail lands ~presents=2330 -- beyond the
+# 65 s watchdog's ~1300-present ceiling, hence run_boot --timeout 160 (the
+# w32-bridge-exit lane's 180 s long-leash precedent); the run still ends
+# watchdog-killed on the idle title screen.
+
+# ==== REPLAY: metadata/boot/single-player-create.txt lines 3-18 verbatim ====
+wait presents 300
+shot menu
+click 400 307
+wait presents 200
+shot hero-before
+click 400 300
+wait presents 80
+shot selected-form
+text FleetHero
+wait presents 30
+shot named-form
+click 690 555
+wait presents 60
+shot after-create
+wait presents 200
+shot world-or-blocker
+# ==== IN-WORLD: the guest is alive in the Rogue Camp; the exit walk follows ====
+wait presents 8
+shot actexit-00-idle
+log WALK-HOLD-SE
+ldown 500 340
+wait presents 20
+lup 500 340
+wait presents 25
+shot actexit-01-walk-hold
+# The two deterministic SE framing legs (impl-parity2 proven pacing).
+log SE-LEG-1
+click 560 330
+wait presents 130
+shot actexit-02-se1
+log SE-LEG-2
+click 620 280
+wait presents 130
+shot actexit-03-se2
+# Automap check: the area label + the blue-lit exit road around the hero.
+log AUTOMAP-CHECK
+key TAB
+wait presents 10
+shot actexit-04-automap
+key TAB
+wait presents 6
+# Eastward road legs (run-1 verbatim through EAST-LEG-3: the hero ends at
+# the gate mouth, the stockade towers in frame above).
+log EAST-LEG-1
+click 730 320
+wait presents 130
+shot actexit-05-east1
+log EAST-LEG-2
+click 755 335
+wait presents 130
+shot actexit-06-east2
+log EAST-LEG-3
+click 765 320
+wait presents 130
+shot actexit-07-east3
+# ==== CORRECTED TAIL: the w32-bridge-exit deck-align + crossing legs ====
+log DECK-ALIGN
+click 300 380
+wait presents 130
+shot actexit-08-deck
+log APERTURE
+click 620 300
+wait presents 130
+shot actexit-09-aperture
+log CROSS-1
+click 700 450
+wait presents 130
+shot actexit-10-cross1
+log CROSS-2
+click 700 450
+wait presents 130
+shot actexit-11-cross2
+log CROSS-3
+click 700 450
+wait presents 130
+shot actexit-12-cross3
+# Automap re-check: the label over the new terrain (label text is not
+# asserted -- the frames are the evidence).
+log AUTOMAP-AFTER
+key TAB
+wait presents 10
+shot actexit-13-automap-after
+key TAB
+wait presents 6
+shot actexit-14-after-map
+# SAVE AND EXIT tail (impl-ingame2 probe1 proven grammar): one ESCAPE opens
+# the in-game menu, (400,260) is the measured SAVE AND EXIT GAME row. If the
+# transition fired, this rewrites FleetHero.d2s from the Blood Moor.
+log SAVE-AND-EXIT
+key ESCAPE
+wait presents 12
+shot actexit-15-menu
+click 400 260
+wait presents 60
+shot actexit-16-after-save
+wait presents 15
+shot actexit-17-final

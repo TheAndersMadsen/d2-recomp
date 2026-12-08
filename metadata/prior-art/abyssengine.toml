@@ -1,0 +1,1166 @@
+schema_version = 1
+agent = "abyss-harvest"
+wave = 10
+date = "2026-10-07"
+status = "complete_with_explicit_corpus_limit"
+report = "docs/research/prior-art/abyssengine.md"
+source_copy_policy = "MIT oracle linked from ignored clone; no GPL code copied; no Blizzard bytes tracked"
+verdict = "Prefer recomp client/server gameplay plus native host layers; use prior art as bounded oracles and targeted ports"
+
+[build]
+source_changed = false
+native_architecture = "aarch64-linux"
+cmake_result = "built executable; upstream warnings retained"
+ctest_pass = 1
+ctest_total = 1
+cmake = "build/abyss-harvest/venv/bin/cmake"
+sdl2 = "2.32.72"
+avcodec = "63.1.102"
+avformat = "63.1.102"
+avutil = "61.1.102"
+swresample = "7.1.102"
+swscale = "10.1.102"
+macos_ios_runtime_verified = false
+
+[verification]
+owned_c_flags = "-std=c11 -Wall -Wextra -Werror"
+compilers = ["gcc", "clang"]
+synthetic_tests = 12
+synthetic_gcc = "pass"
+synthetic_clang = "pass"
+fleet_make = "make -C build/abyss-harvest/verify-snapshot -j3 poc test runtime"
+fleet_make_result = "passed in isolated snapshot"
+repo_guard_violations = 0
+
+[corpus]
+requested = "priv/game/1.14b"
+requested_mpq_count = 0
+actual = "priv/game/1.14d"
+archive_count = 11
+sampling = "sorted unique names, evenly spaced up to 40 per format per archive"
+archive_stack_precedence_tested = false
+font_test = "independent Woo-v1 layout check; no native font-TBL decoder"
+wav_test = "Abyss/native MPQ byte comparison; SDL2/native RIFF and PCM comparison"
+
+[differential]
+attempted = 552
+passing = 457
+nonpassing = 95
+expected_exit_code = 1
+log = "build/abyss-harvest/real-final/summary.json"
+bytes = 1390233776
+frames = 2532
+glyphs = 3584
+samples = 343096242
+stored = 170007
+zlib = 0
+bzip2 = 0
+pkware = 2223
+huffman = 167421
+adpcm_mono = 6528
+adpcm_stereo = 160893
+
+[differential.outcomes]
+raw_pass = 148
+dc6_pass = 79
+dc6_fail = 41
+pal_pass = 19
+font_fail = 2
+font_pass = 14
+wav_pass = 197
+wav_fail = 12
+raw_fail = 40
+
+[stages]
+method = "first/middle/last compressed sectors of same sampled members; Huffman intermediate compared separately"
+log = "build/abyss-harvest/stages-souhek1f/summary.json"
+failures = 0
+huffman = 327
+adpcm = 333
+pkware = 414
+bytes = 2362204
+sectors = 747
+
+[stages.masks]
+"0x8" = 414
+"0x41" = 259
+"0x81" = 68
+"0x80" = 5
+"0x40" = 1
+
+[[finding]]
+id = "embedded_header_unsupported"
+count = 86
+owner = "storm-harness"
+repro = "patch_d2.mpq; header offset 512; upstream reads offset 0"
+native_fix_required = false
+
+[[finding]]
+id = "standalone_adpcm_stereo_dispatch_gap"
+count = 5
+owner = "storm-harness"
+repro = "d2music.mpq:data/global/music/Act2/sewer.wav; mask 0x80"
+native_fix_required = false
+
+[[finding]]
+id = "standalone_adpcm_mono_dispatch_gap"
+count = 1
+owner = "storm-harness"
+repro = "d2xtalk.mpq:data/local/sfx/Act5/Necromancer/nec_act5_entry_nihlathaksland.wav; mask 0x40"
+native_fix_required = false
+
+[[finding]]
+id = "dc6_flip_ignored_upstream"
+count = 1
+owner = "gfx-harness"
+repro = "d2data.mpq:data/global/items/inv1x1.DC6; frame 0 flipped 1"
+native_fix_required = false
+
+[[finding]]
+id = "font_layout_excluded_not_mismatch"
+count = 2
+owner = "asset-finisher"
+repro = "d2data.mpq:data/local/font/latin/{DEFAULT,FONTER}.TBL; not Woo-v1"
+native_fix_required = false
+
+[[license_exception]]
+file = "AbyssEngine/cmake/FindFFMPEG.cmake"
+license = "BSD notice; exact terms unresolved"
+note = "Kretz 2006, Neundorf 2008, Jansen 2011; referenced COPYING-CMAKE-SCRIPTS absent"
+
+[[license_exception]]
+file = "AbyssEngine/extra/CMakeDMGSetup.scp"
+license = "MIT root but inherited GPL-era provenance unresolved"
+note = "Identical SHA256 1dbc66d614e5f999f96831fc5c8093e4a6f06c34a851db7b2792416241d5ffd8 in Old; no copy recommended"
+
+[[license_exception]]
+file = "AbyssEngine/src/util/Implode.h"
+license = "MIT root plus separate attribution"
+note = "Ladislav Zezula 2003; audit original imported source before production port"
+
+[[license_exception]]
+file = "OpenDiablo2/common/json.lua"
+license = "MIT"
+note = "Copyright (c) 2020 rxi; separate from GPL application"
+
+[[port]]
+owner = "apple-shell"
+upstream = "AbyssEngine"
+files = ["CMakeLists.txt", "extra/macos/MacOSXBundleInfo.plist.in"]
+decision = "Adapt macOS bundle settings; implement own iOS lifecycle and independent DMG/discovery code"
+attribution = "Full MIT license, Copyright (c) 2024 Timothy Sarbin, source commit/files/adaptations"
+implemented_here = false
+
+[[port]]
+owner = "asset-finisher"
+upstream = "AbyssEngine"
+files = ["src/managers/VideoManager.c", "src/audio/AudioStream.c"]
+decision = "Reference custom AVIO, YUV timing, resampling; retain native safety and SDL3 interfaces"
+attribution = "Full MIT license, Copyright (c) 2024 Timothy Sarbin, source commit/files/adaptations"
+implemented_here = false
+
+[[port]]
+owner = "win-ui"
+upstream = "AbyssEngine"
+files = ["src/types/Font.c", "src/drawing/Label.c", "src/drawing/Sprite.c", "src/drawing/Cursor.c", "src/managers/InputManager.c"]
+decision = "Optional bounded font/debug UI; repair texture lifetime, flip and encoding semantics"
+attribution = "Full MIT license, Copyright (c) 2024 Timothy Sarbin, source commit/files/adaptations"
+implemented_here = false
+
+[[port]]
+owner = "audio-adapters"
+upstream = "AbyssEngine"
+files = ["src/audio/AudioStream.c", "src/managers/AudioManager.c", "src/common/RingBuffer.c", "src/util/Mutex.c"]
+decision = "Reference streaming; replace abort-on-underflow and blocking behavior for real-time callbacks"
+attribution = "Full MIT license, Copyright (c) 2024 Timothy Sarbin, source commit/files/adaptations"
+implemented_here = false
+
+[[repository]]
+name = "AbyssEngine"
+url = "https://github.com/AbyssEngine/AbyssEngine"
+commit = "885eea067f0d41a4fb75de2e88b3704215859a58"
+root_license = "MIT"
+physical_source_lines = 5582
+source_files = 65
+count_method = "splitlines over c/h/cpp/hpp/lua; comments and blanks included; build/data excluded"
+
+[[repository.module]]
+directory = "src"
+lines = 140
+stems = ["AbyssEngine"]
+
+[[repository.module]]
+directory = "src/audio"
+lines = 293
+stems = ["AudioStream"]
+
+[[repository.module]]
+directory = "src/common"
+lines = 1656
+stems = ["AbyssConfiguration", "FileManager", "Globals", "Logging", "MemoryStream", "MpqStream", "ResourcePaths", "RingBuffer"]
+
+[[repository.module]]
+directory = "src/drawing"
+lines = 461
+stems = ["Cursor", "Label", "Sprite"]
+
+[[repository.module]]
+directory = "src/managers"
+lines = 756
+stems = ["AudioManager", "InputManager", "VideoManager"]
+
+[[repository.module]]
+directory = "src/scenes"
+lines = 261
+stems = ["Scene", "SceneIntroVideos", "SceneMainMenu"]
+
+[[repository.module]]
+directory = "src/types"
+lines = 690
+stems = ["DC6", "DC6Frame", "Font", "MPQ", "MPQBlock", "MPQHash", "MPQHeader", "Palette"]
+
+[[repository.module]]
+directory = "src/util"
+lines = 1287
+stems = ["BitReader", "Crypto", "Huffman", "Implode", "Mutex", "WavDecompress"]
+
+[[repository.module]]
+directory = "tests"
+lines = 38
+stems = ["RingBufferTest"]
+
+[[repository.file]]
+path = "src/AbyssEngine.c"
+lines = 140
+license = "MIT"
+
+[[repository.file]]
+path = "src/audio/AudioStream.c"
+lines = 271
+license = "MIT"
+
+[[repository.file]]
+path = "src/audio/AudioStream.h"
+lines = 22
+license = "MIT"
+
+[[repository.file]]
+path = "src/common/AbyssConfiguration.c"
+lines = 363
+license = "MIT"
+
+[[repository.file]]
+path = "src/common/AbyssConfiguration.h"
+lines = 23
+license = "MIT"
+
+[[repository.file]]
+path = "src/common/FileManager.c"
+lines = 124
+license = "MIT"
+
+[[repository.file]]
+path = "src/common/FileManager.h"
+lines = 12
+license = "MIT"
+
+[[repository.file]]
+path = "src/common/Globals.c"
+lines = 5
+license = "MIT"
+
+[[repository.file]]
+path = "src/common/Globals.h"
+lines = 16
+license = "MIT"
+
+[[repository.file]]
+path = "src/common/Logging.c"
+lines = 54
+license = "MIT"
+
+[[repository.file]]
+path = "src/common/Logging.h"
+lines = 33
+license = "MIT"
+
+[[repository.file]]
+path = "src/common/MemoryStream.c"
+lines = 297
+license = "MIT"
+
+[[repository.file]]
+path = "src/common/MemoryStream.h"
+lines = 36
+license = "MIT"
+
+[[repository.file]]
+path = "src/common/MpqStream.c"
+lines = 439
+license = "MIT"
+
+[[repository.file]]
+path = "src/common/MpqStream.h"
+lines = 17
+license = "MIT"
+
+[[repository.file]]
+path = "src/common/ResourcePaths.h"
+lines = 105
+license = "MIT"
+
+[[repository.file]]
+path = "src/common/RingBuffer.c"
+lines = 116
+license = "MIT"
+
+[[repository.file]]
+path = "src/common/RingBuffer.h"
+lines = 16
+license = "MIT"
+
+[[repository.file]]
+path = "src/drawing/Cursor.c"
+lines = 38
+license = "MIT"
+
+[[repository.file]]
+path = "src/drawing/Cursor.h"
+lines = 14
+license = "MIT"
+
+[[repository.file]]
+path = "src/drawing/Label.c"
+lines = 201
+license = "MIT"
+
+[[repository.file]]
+path = "src/drawing/Label.h"
+lines = 26
+license = "MIT"
+
+[[repository.file]]
+path = "src/drawing/Sprite.c"
+lines = 164
+license = "MIT"
+
+[[repository.file]]
+path = "src/drawing/Sprite.h"
+lines = 18
+license = "MIT"
+
+[[repository.file]]
+path = "src/managers/AudioManager.c"
+lines = 161
+license = "MIT"
+
+[[repository.file]]
+path = "src/managers/AudioManager.h"
+lines = 26
+license = "MIT"
+
+[[repository.file]]
+path = "src/managers/InputManager.c"
+lines = 109
+license = "MIT"
+
+[[repository.file]]
+path = "src/managers/InputManager.h"
+lines = 18
+license = "MIT"
+
+[[repository.file]]
+path = "src/managers/VideoManager.c"
+lines = 426
+license = "MIT"
+
+[[repository.file]]
+path = "src/managers/VideoManager.h"
+lines = 16
+license = "MIT"
+
+[[repository.file]]
+path = "src/scenes/Scene.c"
+lines = 60
+license = "MIT"
+
+[[repository.file]]
+path = "src/scenes/Scene.h"
+lines = 24
+license = "MIT"
+
+[[repository.file]]
+path = "src/scenes/SceneIntroVideos.c"
+lines = 60
+license = "MIT"
+
+[[repository.file]]
+path = "src/scenes/SceneIntroVideos.h"
+lines = 13
+license = "MIT"
+
+[[repository.file]]
+path = "src/scenes/SceneMainMenu.c"
+lines = 89
+license = "MIT"
+
+[[repository.file]]
+path = "src/scenes/SceneMainMenu.h"
+lines = 15
+license = "MIT"
+
+[[repository.file]]
+path = "src/types/DC6.c"
+lines = 87
+license = "MIT"
+
+[[repository.file]]
+path = "src/types/DC6.h"
+lines = 15
+license = "MIT"
+
+[[repository.file]]
+path = "src/types/DC6Frame.c"
+lines = 116
+license = "MIT"
+
+[[repository.file]]
+path = "src/types/DC6Frame.h"
+lines = 15
+license = "MIT"
+
+[[repository.file]]
+path = "src/types/Font.c"
+lines = 105
+license = "MIT"
+
+[[repository.file]]
+path = "src/types/Font.h"
+lines = 12
+license = "MIT"
+
+[[repository.file]]
+path = "src/types/MPQ.c"
+lines = 116
+license = "MIT"
+
+[[repository.file]]
+path = "src/types/MPQ.h"
+lines = 21
+license = "MIT"
+
+[[repository.file]]
+path = "src/types/MPQBlock.c"
+lines = 11
+license = "MIT"
+
+[[repository.file]]
+path = "src/types/MPQBlock.h"
+lines = 28
+license = "MIT"
+
+[[repository.file]]
+path = "src/types/MPQHash.c"
+lines = 28
+license = "MIT"
+
+[[repository.file]]
+path = "src/types/MPQHash.h"
+lines = 22
+license = "MIT"
+
+[[repository.file]]
+path = "src/types/MPQHeader.c"
+lines = 16
+license = "MIT"
+
+[[repository.file]]
+path = "src/types/MPQHeader.h"
+lines = 21
+license = "MIT"
+
+[[repository.file]]
+path = "src/types/Palette.c"
+lines = 62
+license = "MIT"
+
+[[repository.file]]
+path = "src/types/Palette.h"
+lines = 15
+license = "MIT"
+
+[[repository.file]]
+path = "src/util/BitReader.c"
+lines = 47
+license = "MIT"
+
+[[repository.file]]
+path = "src/util/BitReader.h"
+lines = 14
+license = "MIT"
+
+[[repository.file]]
+path = "src/util/Crypto.c"
+lines = 95
+license = "MIT"
+
+[[repository.file]]
+path = "src/util/Crypto.h"
+lines = 15
+license = "MIT"
+
+[[repository.file]]
+path = "src/util/Huffman.c"
+lines = 366
+license = "MIT"
+
+[[repository.file]]
+path = "src/util/Huffman.h"
+lines = 25
+license = "MIT"
+
+[[repository.file]]
+path = "src/util/Implode.c"
+lines = 457
+license = "MIT"
+
+[[repository.file]]
+path = "src/util/Implode.h"
+lines = 51
+license = "MIT"
+
+[[repository.file]]
+path = "src/util/Mutex.c"
+lines = 55
+license = "MIT"
+
+[[repository.file]]
+path = "src/util/Mutex.h"
+lines = 11
+license = "MIT"
+
+[[repository.file]]
+path = "src/util/WavDecompress.c"
+lines = 143
+license = "MIT"
+
+[[repository.file]]
+path = "src/util/WavDecompress.h"
+lines = 8
+license = "MIT"
+
+[[repository.file]]
+path = "tests/RingBufferTest.c"
+lines = 38
+license = "MIT"
+
+[[repository]]
+name = "AbyssEngineOld"
+url = "https://github.com/AbyssEngine/AbyssEngineOld"
+commit = "b0adec178eda170b8d9b2fc02c3b66b3978e2319"
+root_license = "GPL-3.0"
+physical_source_lines = 5948
+source_files = 74
+count_method = "splitlines over c/h/cpp/hpp/lua; comments and blanks included; build/data excluded"
+
+[[repository.module]]
+directory = "src/Abyss"
+lines = 584
+stems = ["AbyssEngine", "Singletons"]
+
+[[repository.module]]
+directory = "src/Abyss/Common"
+lines = 447
+stems = ["Animation", "CommandLineOpts", "Configuration", "Logging", "MouseProvider", "MouseState", "RendererProvider", "RingBuffer", "Scene", "SoundEffectProvider"]
+
+[[repository.module]]
+directory = "src/Abyss/Concepts"
+lines = 38
+stems = ["Drawable", "FontRenderer"]
+
+[[repository.module]]
+directory = "src/Abyss/DataTypes"
+lines = 1069
+stems = ["DC6", "DC6Frame", "DS1", "DT1", "Palette"]
+
+[[repository.module]]
+directory = "src/Abyss/Enums"
+lines = 20
+stems = ["BlendMode", "MouseButton"]
+
+[[repository.module]]
+directory = "src/Abyss/FileSystem"
+lines = 550
+stems = ["CASC", "Direct", "FileLoader", "InputStream", "MPQ", "Provider"]
+
+[[repository.module]]
+directory = "src/Abyss/MapEngine"
+lines = 222
+stems = ["MapEngine"]
+
+[[repository.module]]
+directory = "src/Abyss/Streams"
+lines = 883
+stems = ["AudioStream", "SoundEffect", "StreamReader", "VideoStream"]
+
+[[repository.module]]
+directory = "src/Abyss/UI"
+lines = 353
+stems = ["Button", "ButtonDef", "Label", "SpriteFont"]
+
+[[repository.module]]
+directory = "src/OD2/Common"
+lines = 878
+stems = ["ButtonDefManager", "DataTableManager", "FontManager", "PaletteManager", "ResourcePaths", "SoundManager"]
+
+[[repository.module]]
+directory = "src/OD2/Scenes/Credits"
+lines = 181
+stems = ["Credits"]
+
+[[repository.module]]
+directory = "src/OD2/Scenes/MainMenu"
+lines = 204
+stems = ["Logo", "MainMenu"]
+
+[[repository.module]]
+directory = "src/OD2/Scenes/MapTest"
+lines = 301
+stems = ["MapTest"]
+
+[[repository.module]]
+directory = "src/OD2"
+lines = 218
+stems = ["main"]
+
+[[repository.file]]
+path = "src/Abyss/AbyssEngine.cpp"
+lines = 412
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/AbyssEngine.h"
+lines = 100
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Common/Animation.h"
+lines = 37
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Common/CommandLineOpts.cpp"
+lines = 86
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Common/CommandLineOpts.h"
+lines = 9
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Common/Configuration.cpp"
+lines = 42
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Common/Configuration.h"
+lines = 25
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Common/Logging.h"
+lines = 26
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Common/MouseProvider.h"
+lines = 18
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Common/MouseState.cpp"
+lines = 29
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Common/MouseState.h"
+lines = 23
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Common/RendererProvider.h"
+lines = 13
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Common/RingBuffer.h"
+lines = 93
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Common/Scene.h"
+lines = 17
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Common/SoundEffectProvider.h"
+lines = 29
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Concepts/Drawable.h"
+lines = 23
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Concepts/FontRenderer.h"
+lines = 15
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/DataTypes/DC6.cpp"
+lines = 185
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/DataTypes/DC6.h"
+lines = 48
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/DataTypes/DC6Frame.cpp"
+lines = 44
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/DataTypes/DC6Frame.h"
+lines = 41
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/DataTypes/DS1.cpp"
+lines = 245
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/DataTypes/DS1.h"
+lines = 87
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/DataTypes/DT1.cpp"
+lines = 196
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/DataTypes/DT1.h"
+lines = 119
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/DataTypes/Palette.cpp"
+lines = 61
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/DataTypes/Palette.h"
+lines = 43
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Enums/BlendMode.h"
+lines = 7
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Enums/MouseButton.h"
+lines = 13
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/FileSystem/CASC.cpp"
+lines = 137
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/FileSystem/CASC.h"
+lines = 23
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/FileSystem/Direct.cpp"
+lines = 37
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/FileSystem/Direct.h"
+lines = 25
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/FileSystem/FileLoader.cpp"
+lines = 76
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/FileSystem/FileLoader.h"
+lines = 36
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/FileSystem/InputStream.cpp"
+lines = 20
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/FileSystem/InputStream.h"
+lines = 22
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/FileSystem/MPQ.cpp"
+lines = 133
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/FileSystem/MPQ.h"
+lines = 26
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/FileSystem/Provider.h"
+lines = 15
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/MapEngine/MapEngine.cpp"
+lines = 188
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/MapEngine/MapEngine.h"
+lines = 34
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Singletons.cpp"
+lines = 47
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Singletons.h"
+lines = 25
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Streams/AudioStream.cpp"
+lines = 239
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Streams/AudioStream.h"
+lines = 58
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Streams/SoundEffect.cpp"
+lines = 73
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Streams/SoundEffect.h"
+lines = 32
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Streams/StreamReader.cpp"
+lines = 72
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Streams/StreamReader.h"
+lines = 48
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Streams/VideoStream.cpp"
+lines = 282
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/Streams/VideoStream.h"
+lines = 79
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/UI/Button.h"
+lines = 110
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/UI/ButtonDef.h"
+lines = 28
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/UI/Label.cpp"
+lines = 76
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/UI/Label.h"
+lines = 35
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/Abyss/UI/SpriteFont.h"
+lines = 104
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/OD2/Common/ButtonDefManager.h"
+lines = 61
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/OD2/Common/DataTableManager.cpp"
+lines = 79
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/OD2/Common/DataTableManager.h"
+lines = 33
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/OD2/Common/FontManager.h"
+lines = 50
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/OD2/Common/PaletteManager.h"
+lines = 49
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/OD2/Common/ResourcePaths.h"
+lines = 516
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/OD2/Common/SoundManager.cpp"
+lines = 67
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/OD2/Common/SoundManager.h"
+lines = 23
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/OD2/Scenes/Credits/Credits.cpp"
+lines = 138
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/OD2/Scenes/Credits/Credits.h"
+lines = 43
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/OD2/Scenes/MainMenu/Logo.cpp"
+lines = 40
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/OD2/Scenes/MainMenu/Logo.h"
+lines = 21
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/OD2/Scenes/MainMenu/MainMenu.cpp"
+lines = 85
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/OD2/Scenes/MainMenu/MainMenu.h"
+lines = 58
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/OD2/Scenes/MapTest/MapTest.cpp"
+lines = 264
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/OD2/Scenes/MapTest/MapTest.h"
+lines = 37
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "src/OD2/main.cpp"
+lines = 218
+license = "GPL-3.0"
+
+[[repository]]
+name = "OpenDiablo2"
+url = "https://github.com/AbyssEngine/OpenDiablo2"
+commit = "60455f9f81d1aa3ec5b1208032d7a7dcabebee24"
+root_license = "GPL-3.0"
+physical_source_lines = 3573
+source_files = 20
+count_method = "splitlines over c/h/cpp/hpp/lua; comments and blanks included; build/data excluded"
+
+[[repository.module]]
+directory = "."
+lines = 184
+stems = ["bootstrap"]
+
+[[repository.module]]
+directory = "common/enum"
+lines = 654
+stems = ["language", "music", "region", "resource"]
+
+[[repository.module]]
+directory = "common"
+lines = 1889
+stems = ["globals", "json", "language", "layout", "ui", "util"]
+
+[[repository.module]]
+directory = "common/interface"
+lines = 45
+stems = ["label", "node"]
+
+[[repository.module]]
+directory = "screens"
+lines = 801
+stems = ["character-creation", "character-selection", "credits", "internal-error", "main-menu", "map-engine-test", "screens"]
+
+[[repository.file]]
+path = "bootstrap.lua"
+lines = 184
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "common/enum/language.lua"
+lines = 50
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "common/enum/music.lua"
+lines = 53
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "common/enum/region.lua"
+lines = 48
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "common/enum/resource.lua"
+lines = 503
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "common/globals.lua"
+lines = 193
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "common/interface/label.lua"
+lines = 27
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "common/interface/node.lua"
+lines = 18
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "common/json.lua"
+lines = 390
+license = "MIT"
+
+[[repository.file]]
+path = "common/language.lua"
+lines = 139
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "common/layout.lua"
+lines = 872
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "common/ui.lua"
+lines = 136
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "common/util.lua"
+lines = 159
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "screens/character-creation.lua"
+lines = 17
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "screens/character-selection.lua"
+lines = 132
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "screens/credits.lua"
+lines = 32
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "screens/internal-error.lua"
+lines = 55
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "screens/main-menu.lua"
+lines = 278
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "screens/map-engine-test.lua"
+lines = 256
+license = "GPL-3.0"
+
+[[repository.file]]
+path = "screens/screens.lua"
+lines = 31
+license = "GPL-3.0"
+
+[[fallback_reference]]
+name = "D2MOO"
+commit = "5596f5cb6c5251a0a07c6637d26458b06099d516"
+license = "MIT"
+path = "reference/D2MOO"
+verification = "source inspection; not built or played in this assignment"
+
+[[fallback_reference]]
+name = "libd2"
+commit = "54340748a14327ea5e0b6326add2d0ad179fa3d1"
+license = "MIT"
+path = "reference/libd2"
+verification = "source inspection; not built or played in this assignment"
+
+[[fallback_reference]]
+name = "Riiablo"
+commit = "59aa8d5021c457e8d2891bb23c9e3a0ef724c6b3"
+license = "Apache-2.0"
+path = "reference/riiablo"
+verification = "source inspection; not built or played in this assignment"
+
+[[fallback_reference]]
+name = "OpenD2"
+commit = "057824439ca145aa8411f9b024bc3fe6aa8fa450"
+license = "GPL-3.0"
+path = "reference/OpenD2"
+verification = "source inspection; not built or played in this assignment"

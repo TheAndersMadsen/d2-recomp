@@ -1,0 +1,264 @@
+# CI: build & test, plus repo hygiene guardrails.
+#
+# The macOS runners validate the Apple-target compile path early — this
+# project targets native macOS/iOS, so platform breakage is caught on every
+# push rather than discovered late.
+#
+# The guard job enforces docs/LEGAL.md policy: NO Blizzard binaries/assets
+# may ever be committed (priv/ and reference/ stay untracked).
+
+name: ci
+
+on:
+  push:
+  pull_request:
+
+# Explicit bash enables pipefail, so tee never hides a failed make command.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build & test
+        run: |
+          mkdir -p build/ci
+          nice -n 10 make -k -j3 poc test runtime CFLAGS="-std=c11 -O0 -g -Wall -Wextra -Werror" 2>&1 | tee build/ci/core.log
+      - name: Owned adapters & integration driver
+        if: always()
+        run: |
+          mkdir -p build/ci
+          nice -n 10 make -k -j3 test-owned-adapters test-integration-driver 2>&1 | tee build/ci/adapters.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: core-logs-${{ matrix.os }}
+          path: build/ci/*.log
+
+  runtime-matrix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        compiler: [gcc, clang]
+        optimization: ["-O0", "-O2"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Apple's /usr/bin/gcc is Clang; select Homebrew's GNU compiler.
+      - name: Select compiler
+        shell: bash
+        run: |
+          compiler="${{ matrix.compiler }}"
+          if [[ "${{ runner.os }}" == "macOS" && "$compiler" == "gcc" ]]; then
+            brew install gcc
+            for candidate in "$(brew --prefix gcc)"/bin/gcc-[0-9]*; do
+              if [[ -x "$candidate" ]]; then
+                compiler="$candidate"
+                break
+              fi
+            done
+            [[ "$compiler" != "gcc" ]]
+          fi
+          "$compiler" --version
+          echo "CC=$compiler" >> "$GITHUB_ENV"
+      - name: Runtime tests with warnings as errors
+        run: |
+          mkdir -p build/ci
+          nice -n 10 make -k -j3 runtime CC="$CC" CFLAGS="-std=c11 ${{ matrix.optimization }} -g -Wall -Wextra -Werror" 2>&1 | tee build/ci/runtime.log
+      - name: Runtime ASan and UBSan
+        if: always() && runner.os == 'Linux' && matrix.optimization == '-O0'
+        run: |
+          mkdir -p build/ci
+          nice -n 10 make -k -j3 runtime-sanitize CC="$CC" 2>&1 | tee build/ci/sanitize.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: runtime-${{ matrix.os }}-${{ matrix.compiler }}-${{ matrix.optimization }}
+          path: build/ci/*.log
+
+  synthetic:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Keeps the fleet runner's target discovery honest on every push:
+      # a Makefile target rename must not silently drop it from the suite.
+      - name: Fleet runner self-check
+        run: tools/check_all.sh --list
+      # The four peer-requested standalone Python suites (w16-test-registration
+      # audit, registered by w18-build) are aggregate lanes only: they are in
+      # neither `test:` nor RUNTIME_EXTRA_TARGETS, so this job is their only CI
+      # coverage. All are stdlib-only synthetic suites (no game assets, no
+      # compiler) with unique per-run output dirs under gitignored build/.
+      # test-file-access is deliberately absent: make runtime already runs it.
+      # test-apple-identity (w23-apple-identity's suite, registered by
+      # w25-build-lanes) is likewise synthetic-only: it builds throwaway
+      # synthetic PE images in per-run temp dirs — no real game image, no
+      # private tree access, nothing written outside tmpdir.
+      # Wave-24/26 save-lane registrations wired by w35-ci-media-preflight
+      # after running each lane on the authoring tree: test-d2s-bundle is
+      # stdlib-only and its two real-bundle cases structurally SKIP without
+      # the private tree (skips preserved, never converted to PASS);
+      # test-save-itemdb freezes only tracked runtime/src + runtime/include
+      # sources into its own per-run build dir and fails on any drift.
+      # test-cooperative-exit (w38-exit-propagation's cooperative-exit gate,
+      # registered by w40-focused-registration as an aggregate-only target and
+      # wired here by w41-exit-ci) is self-matrixing: it freezes its tracked
+      # source closure, then internally compiles and runs its probe plus both
+      # legacy lanes under gcc AND clang in unique per-run dirs under
+      # gitignored build/w38-exit-propagation/. It is stdlib-only synthetic
+      # (no game assets, no private-tree access), so exactly one invocation per
+      # runner in this job is its whole CI contract: it must never join a
+      # per-compiler lane or a per-CC pass — the runtime-matrix job stays
+      # untouched, and tools/check_all.sh already single-passes the target
+      # for the same reason.
+      - name: Synthetic Python suites
+        run: |
+          mkdir -p build/ci
+          nice -n 10 make -k -j3 test-net test-portability test-menu-native test-save-header test-drlg-harness test-doc-links test-mapview test-apple-identity test-d2s-bundle test-save-itemdb test-cooperative-exit 2>&1 | tee build/ci/synthetic.log
+          # tests/astra_wave32/test_cine_metadata_callers.py (w32-cine-callers,
+          # wired by w39-caller-ci) gates tools/check_cine_metadata_callers.py:
+          # census manifest, initializer/memset policies, strict unknown-
+          # consumer and 20-byte layout checks, plus a real gcc/clang probe
+          # into unique per-run dirs under gitignored build/w32-cine-callers/.
+          # It is stdlib-only synthetic (no game assets), but has no make lane
+          # (Makefile owned by the active w38-runtime-build), so it is invoked
+          # directly here; the registration census classifies a ci.yml-invoked
+          # test path REGISTERED (ci-direct). The other three wave-37 curated
+          # manual suites stay manual-only gaps — no coverage claim for them.
+          nice -n 10 python3 tests/astra_wave32/test_cine_metadata_callers.py 2>&1 | tee build/ci/cine-metadata-callers.log
+          # tests/glm_wave2/apple_shell_test.py (w44-glm2-apple-shell, wired by
+          # root at worker request): stdlib-only plist/CMake/shader/compile-
+          # check suite for the Apple shell lane, unique dirs under build/ —
+          # host-side correctness only, no bundle/signing/device claims.
+          nice -n 10 python3 tests/glm_wave2/apple_shell_test.py 2>&1 | tee build/ci/apple-shell.log
+      # The wave-19/20 and wave-22/23 standalone C fixtures (registered by
+      # w21-aggregate and w25-build-lanes with the owners' exact published
+      # link sets) are also aggregate lanes only: in neither `test:` nor
+      # RUNTIME_EXTRA_TARGETS, so this job is their only CI coverage.
+      # Synthetic C11 (no game assets); binaries land under gitignored
+      # build/. The -sanitize twins stay aggregate-only: the runtime-matrix
+      # job already sanitizes the linked cores on Linux.
+      # Wave-24/25 dispatch/save fixture lanes wired by w35-ci-media-
+      # preflight after running both on the authoring tree: test-d2s-initial
+      # (authored fixtures only) and test-dispatch-integration (synthetic
+      # host-session teardown). Their -sanitize twins stay aggregate-only
+      # with the others.
+      # Wave-36 cine-frame registrations wired by w38-frame-ci after running
+      # all four targets on the authoring tree: test-cine-frame-copy and
+      # test-cine-frame-session are the exact frozen link sets of
+      # docs/fleet/CINE_FRAME_COPY.md (w28) / CINE_FRAME_SESSION.md (w29),
+      # synthetic C11 on authored pixels with no FFmpeg, SDL or pkg-config
+      # dependency — so they belong in this job (both runners), not in the
+      # macOS-only media job whose brew/preflight legs exist for the
+      # pkg-config lanes. Their -sanitize twins stay aggregate-only with
+      # the others: the runtime-matrix job already sanitizes linked cores
+      # on Linux.
+      # Wave-43 surface-owner registration wired by w43-surface-ci after the
+      # lane ran green on the authoring tree: test-cine-surface-owner is the
+      # exact w40-registered dependency-free closure (authored test +
+      # cine_surface_owner + cine_frame_copy + address_space, one GNU ld
+      # wrap, timeout 30), synthetic C11 on authored pixels — no FFmpeg,
+      # SDL, pkg-config or game input — so it belongs in this job, appended
+      # to the same lane step exactly once per runner and never in the
+      # per-compiler runtime-matrix or the macOS-only media job. The
+      # published recipe links with -Wl,--wrap=d2r_mem_unmap, which GNU ld
+      # implements and Apple's macOS ld64 does not, so the invocation is
+      # guarded to the Linux runner — honest placement, not a macOS
+      # portability claim. Its sanitizer twin stays aggregate-only with the
+      # others (the runtime-matrix job already sanitizes linked cores on
+      # Linux): no sanitizer matrix duplication is added here.
+      - name: Synthetic C lanes
+        run: |
+          mkdir -p build/ci
+          nice -n 10 make -k -j3 test-async-preflight test-seh-activation test-async-source test-seh-recovery test-d2s-initial test-dispatch-integration test-cine-frame-copy test-cine-frame-session 2>&1 | tee build/ci/synthetic-c.log
+          # test-cine-surface-owner (w38-surface-lease suite, registered by
+          # w40-focused-registration, wired here by w43-surface-ci): the
+          # Linux guard tracks the published GNU ld wrap requirement.
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            nice -n 10 make -k -j3 test-cine-surface-owner 2>&1 | tee build/ci/cine-surface-owner.log
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-logs-${{ matrix.os }}
+          path: build/ci/*.log
+
+  # Wave-31 media lanes (registered by w34-build-media-lanes; wired by
+  # w35-ci-media-preflight after running every lane on the authoring tree).
+  # test-cine-rate, test-audio-async and test-game-input-path link FFmpeg /
+  # SDL3 dev libraries through pkg-config — the published environment
+  # contract (Makefile CINE_RATE_PKGS, host.mk HOST_CFLAGS). Ubuntu runner
+  # images ship no libsdl3-dev archive yet, so the first media leg is
+  # macOS only, where Homebrew packages both dependencies; Linux
+  # enablement stays a tracked proposal (docs/fleet/CI_MEDIA_LANES.md).
+  # test-cine-rate without arguments is synthetic by design: the real-media
+  # decode variant stays the external opt-in test-cine-real-sanitize.
+  # test-audio-async's skip-close negative control is expected to exit 1;
+  # the lane recipe itself proves the published assertion text.
+  # The -sanitize twins of every lane here stay aggregate-only (enforced
+  # by the fleet runner suite).
+  media:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install media SDK dependencies
+        run: brew install pkg-config ffmpeg sdl3
+      # Name the exact pkg-config contract the lanes compile against; a
+      # missing library fails here, before any lane, with its name.
+      - name: Media dependency preflight
+        run: |
+          pkg-config --exists libavformat libavcodec libswscale libswresample libavutil || {
+            echo "missing FFmpeg dev libraries (Makefile CINE_RATE_PKGS)" >&2
+            exit 1
+          }
+          pkg-config --exists sdl3 || {
+            echo "missing SDL3 dev library (host.mk HOST_CFLAGS, needs sdl3 >= 3.2)" >&2
+            exit 1
+          }
+      - name: Media lanes (cine-rate, audio-async, game-input-path)
+        run: |
+          mkdir -p build/ci
+          nice -n 10 make -k -j3 test-cine-rate test-audio-async test-game-input-path 2>&1 | tee build/ci/media.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: media-logs-macos
+          path: build/ci/*.log
+
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Repo guard (no Blizzard binaries/assets tracked)
+        run: |
+          python3 tools/repo_guard.py tree
+          python3 tools/repo_guard.py staged
+      - name: Guard self-test
+        run: python3 tools/repo_guard_test.py

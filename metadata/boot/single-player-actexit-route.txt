@@ -1,0 +1,153 @@
+# single-player-actexit-route.txt -- stage 2 of the act-exit probe: the
+# sealed w32 route from the exact sealed tile (impl-actexit, wave-44).
+# Owner: impl-actexit. Data-only input script; no runtime, probe, runner or
+# build code touched; no Blizzard bytes.
+#
+# PRE-SEED (not a script step): the stage-1 spawn-position save
+# (build/impl-actexit/stage1/sandbox/entry/Diablo II/Save/ -- FleetHero
+# .d2s/.key/.ma0/.map, written with ZERO walk steps) is copied into the
+# run's --state-dir files/Diablo II/Save/ before the boot, so the loaded
+# hero stands on the SAME TILE the w32-bridge-exit sealed route started
+# from (their 980-byte SaveHero was likewise saved from an unwalked
+# session; their 02-loaded-world frame is pixel-identical to the create
+# world-entry frame, but the underlying tile differs by 1-2 tiles -- the
+# iterations 1-6 root cause).
+#
+# Flow (all coordinates evidence-backed):
+#   1. Lines 44-57 = metadata/boot/single-player-load.txt lines 43-56
+#      VERBATIM (the proven reload prefix: title -> SINGLE PLAYER ->
+#      hero list -> FleetHero entry -> OK -> world entry).
+#   2. THE SEALED WINNING ROUTE exit-route-f1rfnj5v/input.txt steps 9-47
+#      (settles leveled from their 100/110 to the fleet's proven 120):
+#      six APPROACH legs click (700,450); ENTRANCE click (230,260);
+#      SKIRT-POST click (200,330); DECK-ENTRY click (620,300); four CROSS
+#      legs click (700,450). Their sealed observer measured the level 1
+#      -> 2 transition between CROSS-2 and CROSS-3.
+#   3. Measurement tail: TAB automap + shot (the area label + the explored
+#      route), TAB off, then the proven SAVE AND EXIT (ESCAPE -> click
+#      400 260) -- if the transition fired, the post-run sandbox
+#      FleetHero.d2s holds the Blood Moor position; the stage-1 vs stage-2
+#      save diff is the byte-level transition evidence.
+#
+# Grammar: platform/host/boot_probe.c input_load() (--input schema):
+# wait/move/ldown|lup|rdown|rup/click|rclick/key|keydown|keyup/text/shot/log;
+# 800x600 client pixels; a `click` expands to 6 parser steps, a `key` to 3.
+# Honesty: waits let frames settle; they are not success proof. The
+# measured result lives in build/impl-actexit/run{8,9} shots/logs and the
+# sandbox save bytes -- not in this file.
+# Presents budget: the load prefix lands ~presents=890; the route adds
+# 14 x 126, the tail ~110 -- the final shot lands ~presents=2790, beyond
+# the 65 s watchdog's ~1300-present ceiling, hence run_boot --timeout 180
+# (the w32-bridge-exit lane's own long-leash precedent); the run still
+# ends watchdog-killed on the idle title screen.
+
+# ==== REPLAY: metadata/boot/single-player-load.txt lines 43-56 verbatim ====
+wait presents 300
+shot menu
+click 400 307
+wait presents 200
+shot hero-list
+click 170 130
+wait presents 30
+shot hero-selected
+click 690 555
+wait presents 60
+shot after-ok
+wait presents 200
+shot world-or-blocker
+wait presents 100
+shot world-later
+# ==== THE SEALED WINNING ROUTE (f1rfnj5v steps 9-47) ====
+log APPROACH-1
+click 700 450
+wait presents 120
+shot route-01-approach1
+log APPROACH-2
+click 700 450
+wait presents 120
+shot route-02-approach2
+log APPROACH-3
+click 700 450
+wait presents 120
+shot route-03-approach3
+log APPROACH-4
+click 700 450
+wait presents 120
+shot route-04-approach4
+log APPROACH-5
+click 700 450
+wait presents 120
+shot route-05-approach5
+log APPROACH-6
+click 700 450
+wait presents 120
+shot route-06-approach6
+log ENTRANCE
+click 230 260
+wait presents 120
+shot route-07-entrance
+log SKIRT-POST
+click 200 330
+wait presents 120
+shot route-08-skirt
+log DECK-ENTRY
+click 620 300
+wait presents 120
+shot route-09-deck
+log SOUTH-STEP
+click 400 330
+wait presents 120
+shot route-10-south
+log ROAD-1
+click 520 250
+wait presents 120
+shot route-11-road1
+log ROAD-2
+click 580 235
+wait presents 120
+shot route-12-road2
+log ROAD-3
+click 640 225
+wait presents 120
+shot route-13-road3
+log ROAD-4
+click 700 215
+wait presents 120
+shot route-14-road4
+log ROAD-5
+click 700 250
+wait presents 120
+shot route-15-road5
+log CROSS-1
+click 700 450
+wait presents 120
+shot route-10-cross1
+log CROSS-2
+click 700 450
+wait presents 120
+shot route-11-cross2
+log CROSS-3
+click 700 450
+wait presents 120
+shot route-12-cross3
+log CROSS-4
+click 700 450
+wait presents 120
+shot route-20-cross4
+# ==== MEASUREMENT TAIL ====
+log AUTOMAP-AFTER
+key TAB
+wait presents 10
+shot route-18-automap-after
+key TAB
+wait presents 6
+shot route-19-after-map
+log SAVE-AND-EXIT
+key ESCAPE
+wait presents 12
+shot route-20-menu
+click 400 260
+wait presents 60
+shot route-21-after-save
+wait presents 15
+shot route-22-final

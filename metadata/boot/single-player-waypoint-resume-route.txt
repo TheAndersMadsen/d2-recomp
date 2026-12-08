@@ -1,0 +1,55 @@
+# waypoint-resume-route: approach south of the tent before going east.
+# Coordinates after clearance are predictions, not confirmed pad locations.
+# Baseline prefix is the retained parity2 load/SE approach.
+wait presents 300
+shot menu
+click 400 307
+wait presents 200
+shot hero-list
+click 170 130
+wait presents 30
+shot hero-selected
+click 690 555
+wait presents 60
+shot after-ok
+wait presents 200
+shot world-or-blocker
+wait presents 100
+shot world-later
+log RELOADED-ALIVE-WALK
+ldown 500 340
+wait presents 20
+lup 500 340
+wait presents 25
+shot reloaded-walk
+log WP-WALK-SE-1
+click 560 330
+wait presents 130
+shot wp-walk-1
+log WP-WALK-SE-2
+click 620 280
+wait presents 130
+shot wp-framing
+log WP-SOUTH-CLEARANCE
+click 400 450
+wait presents 150
+shot wp-south-clearance
+log WP-EAST-CLEARANCE
+click 600 278
+wait presents 150
+shot wp-east-clearance
+move 570 163
+wait presents 30
+shot wp-approach-hover
+ldown 570 163
+wait presents 90
+lup 570 163
+wait presents 130
+shot wp-approach-click
+move 440 275
+wait presents 30
+shot wp-near-hover
+click 440 275
+wait presents 100
+shot wp-near-click
+log WAYPOINT-RESUME-DONE

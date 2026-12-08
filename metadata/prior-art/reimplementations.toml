@@ -1,0 +1,1411 @@
+# Prior-art catalogue for d2-recomp: open Diablo II reimplementations and reference corpora.
+# Companion to docs/research/prior-art/reimplementations.md. Facts only (URLs, licenses, names, addresses);
+# no code or Blizzard bytes. Generated 2026-10-07 by research agent prior-art/reimplementations.
+# license_class: permissive (may port with attribution) | copyleft (read only) | restrictive | unlicensed | mixed | unspecified
+
+[meta]
+schema = 1
+generated = "2026-10-07"
+target = "Diablo II LoD 1.14b Game.exe (x86-32); 1.14d also in priv/game"
+note = "named_address entries are 1.14d (Game.exe) addresses taken from MIT-licensed sources; b_candidate is OUR unverified prologue-signature match in priv/game/1.14b/PC/Game.exe"
+
+[[project]]
+id = "libd2"
+name = "libd2 (jaenster)"
+url = "https://github.com/jaenster/libd2"
+license = "MIT"
+license_class = "permissive"
+language = "Zig"
+d2_version = "1.14d"
+last_push = "2026-10-06"
+status = "active"
+rating = 5
+may_copy = true
+clone = "reference/libd2"
+summary = "Clean-room Zig reimplementation of the 1.14d engine core: DRLG map generator (cell-exact vs retail), item/TC drops, rules engine, D2GS wire protocol, save files, formats. Every ported function cites its 1.14d Game.exe address."
+gives_naming = "~334 distinct 1.14d Game.exe addresses in comments, ~170 with function names (e.g. SUnit::CreateUnit 0x555230, Drop 0x556f60, SetSeed 0x552df0, D2GS Huffman 0x40adb0/0x40b1b0/0x40b260). RNG algorithm documented bit-exact."
+gives_oracle = "packages/drlg/src/golden: per-cell collision dumps (seeds 1,2,17,18,777 + 2 blind holdouts, Nightmare), 200-seed x 3-difficulty per-level CRC corpus (26,200 level records each), deep_seed_*.jsonl room dumps, obj_/monpop_ presets. 7.5 MB. Also item/TC roll tests and byte-exact d2s round trips."
+gives_native_replacement = "net (D2GS Huffman codec + packet size tables), formats (mpq incl. protected, pkware, huffman, adpcm), save (d2s r/w) are independent of the original code: usable as cross-checks or replacements. Not needed if Game.exe net/MPQ code is recompiled."
+gives_formats = "cof, dcc (+encoder), dc6, dt1, ds1, pl2, font .tbl, string .tbl, palette, d2s, PrePatch/installer records (D2Patch_*.exe), ADPCM, hdpack/MMPX."
+
+[[project]]
+id = "d2-dedicated-server"
+name = "d2-dedicated-server (jaenster)"
+url = "https://github.com/jaenster/d2-dedicated-server"
+license = "MIT"
+license_class = "permissive"
+language = "Zig"
+d2_version = "1.14d (+1.06b..1.13c engines)"
+last_push = "2026-10-05"
+status = "active"
+rating = 5
+may_copy = true
+clone = "reference/d2-dedicated-server"
+summary = "Runs the REAL game server engine headless: 1.14d Game.exe under wine, pre-1.14 D2Game/D2Common DLLs hosted against Zig Fog/D2Net replacements, and the 1.14d macOS i386 Mach-O mapped natively on i386 Linux (no wine). Contains realm (BNCS/MCP/D2CS) server."
+gives_naming = "docs/mac-address-map.md names ~260 Windows 1.14d addresses with Blizzard TU-style namespaces (D2Game::Game::Server::*, D2Common::Drlg::*, Fog::Memory::*). docs/mac-tu-map.md: 235 original source-file names in link order from the Mac build's assert strings. apps/d2gs/engine/d2/*.zig: typed 1.14d function/global/struct tables. docs/fog-abi-1.10f.md + dll-host.md: exact Fog/Storm/D2Net/D2Lang/D2CMP ABI D2Game+D2Common need."
+gives_oracle = "Proves the engine runs deterministically headless; tools/e2e-engines.sh multi-version join tests; tools/char-forge. A live 1.14d engine is the strongest possible oracle for map/drop/combat (what libd2 goldens were captured with)."
+gives_native_replacement = "packages/d2fog (2,236 LOC Zig Fog), d2net (554 LOC), macho + darwin (Mach-O loader + libc/Carbon shims) show which Fog/D2Net/Storm surfaces the server engine needs and that a statically-linked 1.14 image runs without Windows."
+gives_formats = "D2GS wire details via d2engine/cs_packets; BNCS/MCP/BNFTP in realmd; CheckRevision (tools/ver-ix86)."
+
+[[project]]
+id = "d2moo"
+name = "D2MOO (Phrozen Keep)"
+url = "https://github.com/ThePhrozenKeep/D2MOO"
+license = "MIT"
+license_class = "permissive"
+language = "C++"
+d2_version = "1.10f (53 1.14d addr annotations; ~170 1.11/1.13c)"
+last_push = "2026-09-15"
+status = "active"
+rating = 5
+may_copy = true
+clone = "reference/D2MOO"
+summary = "Largest public reconstruction of D2Common (70K LOC) and D2Game (147K LOC) plus Fog, D2Win, D2Lang, D2Net, D2Gfx, D2CMP headers; buildable as DLL replacements via D2.Detours. No D2Client/D2Launch/D2Multi. Version-aware macros (D2_VERSION_*, D2_IS_MONOLITHIC)."
+gives_naming = "~11,055 per-function address comments (D2Common 3,662, D2Game 6,405, D2Win 526, D2Gfx 209, D2Net 109) keyed to 1.10f; 1308 named D2Common ordinals (.def), 141 named Fog ordinals, 361 typed Storm prototypes with calling conventions (Storm.h); D2PacketDef.h = every D2GS packet struct (2,200 lines); D2Constants.h (614); static_assert size tests."
+gives_oracle = "D2Common/tests is empty; D2Lang has 19 doctest cases (str table, unicode). Best use: read its C++ as the *specification of intent* when a recompiled 1.14b routine looks odd; do not expect byte-exact 1.14 behaviour (1.10f logic, later patches changed drops/skills)."
+gives_native_replacement = "Storm/Fog/D2Net/D2Lang/D2Win reimplementations are partial but typed; D2StrTable.cpp (string .tbl hash + CRC16) and D2Crc16.cpp are directly useful."
+gives_formats = "D2CMP headers (CelCmp/TileLib/Palette/SpriteCache), AnimTbls (animdata/COF tables), D2Composit, hash tables, TXT->BIN record structs (DataTbls/*Tbls.cpp = per-table column schema)."
+
+[[project]]
+id = "riiablo"
+name = "Riiablo (collinsmith)"
+url = "https://github.com/collinsmith/riiablo"
+license = "Apache-2.0"
+license_class = "permissive"
+language = "Java (libGDX)"
+d2_version = "1.13c+ saves, LoD assets"
+last_push = "2025-01-13"
+status = "dormant"
+rating = 3
+may_copy = true
+clone = "reference/riiablo"
+summary = "From-scratch D2 client/server in Java; walk around and view characters; not playable. Own FlatBuffers/Netty protocol (NOT original D2GS). Apache-2.0 so code may be ported with attribution."
+gives_naming = "Little: struct/field names in save/item/attributes packages."
+gives_oracle = "Test sources only (no vectors files); ItemWriterTest/StatListReaderTest/StatFormatterTest show round-trip expectations. Gameplay logic is approximate, not an oracle."
+gives_native_replacement = "BIK.java/BinkAudio.java (Java Bink demux+audio), VideoPlayer; MPQ readers (mpq, mpq_bytebuf) with async decode."
+gives_formats = "D2.java = animdata.d2 reader (hash = sum(upper(name)) & 0xFF), COF.java/Cof.java, DC6/DCC (+decoders with tests), DS1 (map, map2, map5 triple implementations), DT1, PL2, TBL string+font, D2S reader/writer v96, item bit reader/writer, StatFormatter (itemstatcost descfunc/descval text), 60 excel/*.java row schemas."
+
+[[project]]
+id = "abyssengine"
+name = "AbyssEngine"
+url = "https://github.com/AbyssEngine/AbyssEngine"
+license = "MIT"
+license_class = "permissive"
+language = "C"
+d2_version = "n/a (clean-room, LoD assets)"
+last_push = "2024-04-21"
+status = "dormant"
+rating = 1
+may_copy = true
+clone = "reference/AbyssEngine"
+summary = "Successor to OpenDiablo2 (Go -> C). Tiny: SDL2 + FFmpeg shell, MPQ reader, DC6, palette, font, main-menu scene. Not compatible with D2 saves/net by design."
+gives_naming = "none"
+gives_oracle = "none"
+gives_native_replacement = "Small C MPQ reader incl. PKWARE Implode + Huffman + crypto (MIT) -- redundant with our native MPQ. Shows SDL2+FFmpeg video/audio managers for Bink playback."
+gives_formats = "DC6, palette, font .tbl only."
+
+[[project]]
+id = "opendiablo2-abyss"
+name = "AbyssEngine/OpenDiablo2 (Lua game)"
+url = "https://github.com/AbyssEngine/OpenDiablo2"
+license = "GPL-3.0"
+license_class = "copyleft"
+language = "Lua"
+d2_version = "n/a"
+last_push = "2023-06-29"
+status = "archived"
+rating = 0
+may_copy = false
+clone = ""
+summary = "OpenDiablo2 game logic rewritten as Lua scripts on AbyssEngine. Archived."
+gives_naming = "none"
+gives_oracle = "none"
+gives_native_replacement = "none"
+gives_formats = "none"
+
+[[project]]
+id = "opendiablo2-go"
+name = "OpenDiablo2 (Go)"
+url = "https://github.com/OpenDiablo2/OpenDiablo2"
+license = "GPL-3.0"
+license_class = "copyleft"
+language = "Go"
+d2_version = "1.14-era assets"
+last_push = "2021-10-21"
+status = "archived"
+rating = 3
+may_copy = false
+clone = "reference/opendiablo2-go"
+summary = "Already studied (docs/research/opendiablo2-go.md). Archived 2021-12-20; successor is AbyssEngine. Read for facts only."
+gives_naming = "none"
+gives_oracle = "none"
+gives_native_replacement = "none"
+gives_formats = "DC6/DCC/DT1/DS1/COF/animdata decoders, d2records schema dictionary."
+
+[[project]]
+id = "opend2"
+name = "OpenD2 (eezstreet)"
+url = "https://github.com/eezstreet/OpenD2"
+license = "GPL-3.0"
+license_class = "copyleft"
+language = "C++"
+d2_version = "1.14-era assets"
+last_push = "2021-05-31"
+status = "dormant"
+rating = 2
+may_copy = false
+clone = "reference/OpenD2"
+summary = "Already studied (docs/research/opend2.md). Quake-style engine/module split mirroring D2 DLLs."
+gives_naming = "module layout"
+gives_oracle = "none"
+gives_native_replacement = "none"
+gives_formats = "TBL header layout, DC6/DCC/DT1/DS1."
+
+[[project]]
+id = "worldstone"
+name = "Worldstone (Lectem)"
+url = "https://github.com/Lectem/Worldstone"
+license = "GPL-3.0"
+license_class = "copyleft"
+language = "C++"
+d2_version = "LoD data"
+last_push = "2022-02-09"
+status = "dormant"
+rating = 2
+may_copy = false
+clone = "reference/Worldstone"
+summary = "Formats-first C++ toolkit by a D2MOO co-author: DC6/DCC decode+render, PL2 generation, COF info viewer, MPQ via StormLib. README claims PL2 regeneration matches the game output."
+gives_naming = "none"
+gives_oracle = "PL2 palshift regeneration reproduces the game's PL2 (README claim; verify with our own differ before relying)."
+gives_native_replacement = "none"
+gives_formats = "PL2 generation maths, COF, DCC; Lectem's notes at lectem.github.io/Worldstone."
+
+[[project]]
+id = "diablerie"
+name = "Diablerie (mofr)"
+url = "https://github.com/mofr/Diablerie"
+license = "MIT"
+license_class = "permissive"
+language = "C# (Unity)"
+d2_version = "1.14 data"
+last_push = "2022-12-05"
+status = "dormant"
+rating = 2
+may_copy = true
+clone = "reference/Diablerie"
+summary = "Unity playable-ish recreation (~21K LOC C#): walking, combat, items, TC loot, inventory, from observation of data tables, not RE of the binary."
+gives_naming = "none"
+gives_oracle = "Loot/TC and experience implementations from txt data; approximate, no goldens."
+gives_native_replacement = "AudioManager (Unity)."
+gives_formats = "Datasheet loader generators for ~50 txt tables (column->field maps); DCC/DT1/DS1/COF loaders."
+
+[[project]]
+id = "stormlib"
+name = "StormLib (Ladislav Zezula)"
+url = "https://github.com/ladislav-zezula/StormLib"
+license = "MIT"
+license_class = "permissive"
+language = "C/C++"
+d2_version = "all MPQ v1-v4"
+last_push = "2026-10-03"
+status = "active"
+rating = 3
+may_copy = true
+clone = "reference/StormLib"
+summary = "Canonical MPQ library (SFile* family only; not SMem/SStr/SReg/SNet). Handles protected, patched, sparse archives; compressors: zlib, bzip2, PKWARE, Huffman, ADPCM, LZMA, sparse."
+gives_naming = "TMPQArchive/TMPQHeader/TMPQHash/TMPQBlock field names match Storm's own."
+gives_oracle = "Oracle for our native MPQ reader (extract the same member list with both, compare CRCs). StormLib test/ has StormTest.cpp."
+gives_native_replacement = "Drop-in fallback if native MPQ ever mismatches; our docs/reversing/MPQ_NATIVE.md reader already covers all compression types."
+gives_formats = "MPQ internals only."
+
+[[project]]
+id = "d2itemreader"
+name = "d2itemreader (squeek502)"
+url = "https://github.com/squeek502/d2itemreader"
+license = "Unlicense"
+license_class = "permissive"
+language = "C"
+d2_version = "1.07-1.14d, plugy/atma"
+last_push = "2021-09-25"
+status = "dormant"
+rating = 4
+may_copy = true
+clone = "reference/d2itemreader"
+summary = "Public-domain C library parsing .d2s/.d2x/.sss items; docs/formats/{d2s,d2,atma,plugy}.md are the best written bitfield references; bundles 1.14d txt-derived item/stat tables."
+gives_naming = "Item/stat bit-layout names."
+gives_oracle = "tests/data: d2s files from v1.07, 1.08, 1.09b/d, 1.10f, 1.11b, 1.12a, 1.13c, classic, ear, golem, no-merc, plus error cases + fuzz corpus -> ready-made d2s test vectors."
+gives_native_replacement = "none"
+gives_formats = "d2s item bitstream, huffman item-code, d2x stash, plugy."
+
+[[project]]
+id = "d2s-parsers"
+name = "d2s parsers: nokka/d2s (Go, MIT), dschu012/D2SLib (C#, MIT), dschu012/d2s (TS, no license), krisives/d2s-format (doc, no license), diablo_edit (MIT, C++), D2CE (GPL-3.0)"
+url = "https://github.com/krisives/d2s-format"
+license = "mixed"
+license_class = "mixed"
+language = "various"
+d2_version = "1.10+ (0x60)"
+last_push = "2022-2024"
+status = "dormant"
+rating = 2
+may_copy = false
+clone = "reference/d2s-format,reference/D2SLib (+nokka/d2s via reference/d2s)"
+summary = "Redundant given libd2/save + d2itemreader; cited by docs/research/formats.md §8."
+gives_naming = "none"
+gives_oracle = "Cross-check checksum + header offsets only."
+gives_native_replacement = "none"
+gives_formats = "d2s header/stat/item layout."
+
+[[project]]
+id = "blacha-diablo2"
+name = "blacha/diablo2"
+url = "https://github.com/blacha/diablo2"
+license = "MIT"
+license_class = "permissive"
+language = "TypeScript"
+d2_version = "Classic 1.13c-1.14 + D2R"
+last_push = "2023-03-06"
+status = "dormant"
+rating = 3
+may_copy = true
+clone = "reference/diablo2"
+summary = "Toolbox: packets (D2GS/Huffman), bintools (.bin parsers), mpq, map (Docker wrapper around REAL Windows D2 -> map JSON per seed), sniffer."
+gives_naming = "none"
+gives_oracle = "packages/map = recipe for dumping map data from the real engine (Wine) -> alternative oracle source."
+gives_native_replacement = "none"
+gives_formats = ".bin record layouts (bintools), D2GS packet schemas."
+
+[[project]]
+id = "d2mapapi"
+name = "d2mapapi (jcageman; soarqin MIT mod)"
+url = "https://github.com/jcageman/d2mapapi"
+license = "none (soarqin mod: MIT)"
+license_class = "mixed"
+language = "C#/C++"
+d2_version = "1.11-1.13d (map gen stable across versions)"
+last_push = "2026-09-12"
+status = "active"
+rating = 3
+may_copy = false
+clone = ""
+summary = "HTTP/pipe server that loads the real D2 1.13c DLLs and asks D2Common/D2Game for the level layout of {seed, difficulty, level}."
+gives_naming = "none"
+gives_oracle = "Ground-truth map oracle recipe (needs a real install + Wine). libd2's goldens already capture the same data for 1.14d."
+gives_native_replacement = "none"
+gives_formats = "none"
+
+[[project]]
+id = "mephistools-protocol"
+name = "MephisTools/diablo2-protocol"
+url = "https://github.com/MephisTools/diablo2-protocol"
+license = "MIT"
+license_class = "permissive"
+language = "JavaScript"
+d2_version = "1.13 and 1.14"
+last_push = "2020-07-30"
+status = "dormant"
+rating = 3
+may_copy = true
+clone = "reference/diablo2-protocol"
+summary = "Declarative JSON (protodef) descriptions of D2GS/MCP/BNCS packets for 1.13 and 1.14 (data/1.13, data/1.14)."
+gives_naming = "Packet field naming."
+gives_oracle = "Packet round-trip tests against sniffed captures."
+gives_native_replacement = "Input spec for a native D2Net/loopback shim or a network adapter."
+gives_formats = "D2GS packet layouts."
+
+[[project]]
+id = "bnetdocs"
+name = "BNETDocs (bnetdocs.org)"
+url = "https://bnetdocs.org/"
+license = "unspecified (community docs)"
+license_class = "unspecified"
+language = "web"
+d2_version = "1.0x-1.14"
+last_push = "n/a"
+status = "stale-but-useful"
+rating = 2
+may_copy = false
+clone = ""
+summary = "Community packet docs: D2GS (C>S/S>C by opcode, e.g. 0x01 WALKTOLOCATION), D2CS, MCP, BNCS, BNLS. Per-packet pages; cite, do not copy."
+gives_naming = "none"
+gives_oracle = "none"
+gives_native_replacement = "Packet semantics for D2Net."
+gives_formats = "D2GS/MCP packet fields."
+
+[[project]]
+id = "diablo2packetsdata"
+name = "blizzhackers/Diablo2PacketsData"
+url = "https://github.com/blizzhackers/Diablo2PacketsData"
+license = "unspecified"
+license_class = "unspecified"
+language = "Vue"
+d2_version = "classic"
+last_push = "2026-01-03"
+status = "light"
+rating = 1
+may_copy = false
+clone = "reference/Diablo2PacketsData"
+summary = "Browsable D2GS packet table (web UI)."
+gives_naming = "none"
+gives_oracle = "none"
+gives_native_replacement = "Cross-ref only; D2MOO D2PacketDef.h + libd2 net are stronger."
+gives_formats = "D2GS packet list."
+
+[[project]]
+id = "d2gs109"
+name = "pvpgn/d2gs109"
+url = "https://github.com/pvpgn/d2gs109"
+license = "GPL (see License.txt)"
+license_class = "copyleft"
+language = "C"
+d2_version = "1.09d"
+last_push = "2018-05-27"
+status = "archived"
+rating = 2
+may_copy = false
+clone = "reference/d2gs109"
+summary = "Complete D2GS 1.09d wrapper: drives the original game-server DLLs as a closed-Battle.net game server (D2CS/D2DBS protocols). Not a game reimplementation."
+gives_naming = "Hosting/callback patterns for D2Game."
+gives_oracle = "none"
+gives_native_replacement = "D2CS<->D2GS<->D2DBS framing (Battle.net only; not our goal)."
+gives_formats = "none"
+
+[[project]]
+id = "tristramd"
+name = "tristramd (rookmoot)"
+url = "https://github.com/rookmoot/tristramd"
+license = "MIT"
+license_class = "permissive"
+language = "C"
+d2_version = "1.1x"
+last_push = "2017-10-30"
+status = "dormant"
+rating = 1
+may_copy = true
+clone = ""
+summary = "bnetd/realm/d2gs standalone private server in C. Not cloned."
+gives_naming = "none"
+gives_oracle = "none"
+gives_native_replacement = "none"
+gives_formats = "none"
+
+[[project]]
+id = "ce-database"
+name = "CE_Database (Phrozen Keep)"
+url = "https://github.com/ThePhrozenKeep/CE_Database"
+license = "none stated (treat as all-rights-reserved; facts only)"
+license_class = "unlicensed"
+language = "C headers"
+d2_version = "1.10f"
+last_push = "2023-06-18"
+status = "dormant"
+rating = 3
+may_copy = false
+clone = "reference/CE_Database"
+summary = "Ordinal-name/struct exports for every 1.10f DLL incl. Game.exe, Storm.dll, Stormd.dll (debug), D2CMPd (1.07 debug); D2Common 7,034 lines, Fog 1,615."
+gives_naming = "Ordinal->name for Storm/Fog/D2Common/D2Win/D2Client (1.10f)."
+gives_oracle = "none"
+gives_native_replacement = "Storm ordinal names."
+gives_formats = "none"
+
+[[project]]
+id = "mir-address-table"
+name = "mir-diablo-ii-tools/Diablo-II-Address-Table"
+url = "https://github.com/mir-diablo-ii-tools/Diablo-II-Address-Table"
+license = "Unlicense"
+license_class = "permissive"
+language = "TSV"
+d2_version = "1.00-1.14D"
+last_push = "2024-03-11"
+status = "dormant"
+rating = 1
+may_copy = true
+clone = "reference/Diablo-II-Address-Table"
+summary = "Only ~66 entries per version (incl. LoD 1.14C/1.14D); mostly UI/CMP globals as DLL-RVA offsets."
+gives_naming = "Small."
+gives_oracle = "none"
+gives_native_replacement = "none"
+gives_formats = "none"
+
+[[project]]
+id = "d2dx"
+name = "D2DX (bolrog)"
+url = "https://github.com/bolrog/d2dx"
+license = "GPL-3.0"
+license_class = "copyleft"
+language = "C++"
+d2_version = "1.09d,1.13c/d,1.14d"
+last_push = "2023-04-07"
+status = "dormant"
+rating = 3
+may_copy = false
+clone = "reference/d2dx"
+summary = "Glide3x wrapper for D3D11 (~90 gr*/gu* entry points), motion-predicted high FPS, resolution hook. Read for which Glide calls the game issues and how its quad/palette-texture stream looks."
+gives_naming = "Hard-coded Game.exe/D2Client offsets in GameHelper.cpp (1.14d)."
+gives_oracle = "none"
+gives_native_replacement = "Shows a hardware path: implement the Glide3x subset instead of software blit if desired (docs/reversing/VIDEO_ABI.md)."
+gives_formats = "Wall/floor tile draw IDs."
+
+[[project]]
+id = "d2-rs"
+name = "Jarcho/d2-rs"
+url = "https://github.com/Jarcho/d2-rs"
+license = "Apache-2.0/MIT (bin_patch) ; GPL-3.0 (d2fps, d2interface)"
+license_class = "mixed"
+language = "Rust"
+d2_version = "multi-version incl. Mac"
+last_push = "2024-02-19"
+status = "dormant"
+rating = 1
+may_copy = false
+clone = "reference/d2-rs"
+summary = "Frame-rate unlocker and in-memory patch lib (also macOS). Multi-version offset tables."
+gives_naming = "Per-version offset tables for frame loop."
+gives_oracle = "none"
+gives_native_replacement = "none"
+gives_formats = "none"
+
+[[project]]
+id = "game-exe"
+name = "bethington/game-exe"
+url = "https://github.com/bethington/game-exe"
+license = "GPL-3.0"
+license_class = "copyleft"
+language = "C++"
+d2_version = "claims 1.14d"
+last_push = "2025-11-11"
+status = "unvetted"
+rating = 0
+may_copy = false
+clone = ""
+summary = "Claims a complete Game.exe reimplementation from Ghidra analysis; 0 stars, 490 KB; no evidence of verification. Treat as unreliable."
+gives_naming = "unverified"
+gives_oracle = "none"
+gives_native_replacement = "none"
+gives_formats = "none"
+
+[[project]]
+id = "d2src"
+name = "galaxyhaxz/d2src"
+url = "https://github.com/galaxyhaxz/d2src"
+license = "none"
+license_class = "unlicensed"
+language = "C++"
+d2_version = "1.00"
+last_push = "2021-02-16"
+status = "dormant"
+rating = 0
+may_copy = false
+clone = ""
+summary = "1.00 launcher RE; tiny, not relevant to 1.14b."
+gives_naming = "none"
+gives_oracle = "none"
+gives_native_replacement = "none"
+gives_formats = "none"
+
+[[project]]
+id = "d2gridratools"
+name = "dzik87/D2GridraTools"
+url = "https://github.com/dzik87/D2GridraTools"
+license = "none stated"
+license_class = "unlicensed"
+language = "Python (Ghidra scripts)"
+d2_version = "1.14d"
+last_push = "2022-01-26"
+status = "dormant"
+rating = 2
+may_copy = false
+clone = "reference/D2GridraTools"
+summary = "Ghidra scripts used to rename/unify args/this-call/namespaces/export function json for 1.14d Game.exe by a D2MOO contributor. Idea source for our naming pipeline."
+gives_naming = "Workflow patterns (FunctionExporter, ThisCallReplacer, namespacer)."
+gives_oracle = "none"
+gives_native_replacement = "none"
+gives_formats = "none"
+
+[[project]]
+id = "devilutionx"
+name = "DevilutionX / devilution (Diablo 1)"
+url = "https://github.com/diasurgical/devilutionX"
+license = "Sustainable Use License 1.0 (non-commercial) -- changed from permissive"
+license_class = "restrictive"
+language = "C++"
+d2_version = "Diablo 1"
+last_push = "2026-10-03"
+status = "active"
+rating = 1
+may_copy = false
+clone = "reference/devilutionX"
+summary = "Diablo 1 RE. Relevant only because D1 and D2 share Storm: devilution/3rdParty/Storm/Source/storm.h (1,353 lines) lists the Storm API surface (SMem*, SStr*, SReg*, SErr*, SFile*, SDraw, SVid, SNet). The tree is now Sustainable-Use-licensed: read-only, cannot be bundled in a distributed app."
+gives_naming = "Storm API names/signatures (facts)."
+gives_oracle = "none"
+gives_native_replacement = "Only SNet/SVid shims exist in DevilutionX -- no usable SMem/SStr replacement."
+gives_formats = "none"
+
+[[project]]
+id = "d2r-data"
+name = "blizzhackers/d2data (+official D2R Data Text File Guide)"
+url = "https://github.com/blizzhackers/d2data"
+license = "MIT (JSON data); guide is Blizzard docs"
+license_class = "mixed"
+language = "JSON"
+d2_version = "D2R 3.0"
+last_push = "2026-09-03"
+status = "active"
+rating = 1
+may_copy = false
+clone = ""
+summary = "D2R tables as JSON; official Blizzard 'Data Text File Guide' mirrored at d2runewizard.com/game-files/guide.html (~80 txt files). Column semantics only; values differ from 1.14."
+gives_naming = "none"
+gives_oracle = "none"
+gives_native_replacement = "none"
+gives_formats = "Column documentation."
+
+[[resource]]
+id = "pk-kb-file-guides"
+name = "Phrozen Keep Knowledge Base - File Guides (1.10-1.14)"
+url = "https://d2mods.info/forum/kb/index?c=4"
+license = "forum ToS; no open license (cite, do not copy)"
+kind = "txt-column-docs"
+articles = "Armor=2, CubeMain=284, CharStats=389, Levels=301, LvlMaze=302, LvlPrest=367, LvlSub=362, ItemStatCost=448, ItemTypes=369, MagicPrefix/Suffix=445, Misc=317, Missiles=364, MonStats=360, MonStats2=359, MonEquip=365, MonLvl=354, MonSeq=395, MonUMod=161, Objects=393, Overlay=465, Runes=388, SetItems=348, Sets=349, Skills=440, SkillDesc=370, Sounds=475, States=452, SuperUniques=162, TreasureClassEx=368 (and 356 older), UniqueItems=386, Weapons=346, Properties=345, Gems=391, Hireling=285, Inventory=444, ItemRatio=320, DifficultyLevels=160, AutoMagic=436, AutoMap=419, NPC=387, ObjGroup=394, PetType=355, QualityItems=437, MonProp=453, MonSounds=418, MonType=420"
+use = "Authoritative column semantics for every .txt; combine with D2MOO *Tbls.cpp (binary record layout) to generate our table structs and the txt->bin compiler tests."
+
+[[resource]]
+id = "pk-kb-mechanics"
+name = "Phrozen Keep KB - Game Mechanics / References / DLL editing"
+url = "https://d2mods.info/forum/kb/index?c=19"
+license = "forum ToS"
+kind = "formulas"
+articles = "Explaining TreasureClasses (Jarulf)=58; Magical Modifiers=56; Formulae Guide (Xeno/Kingpin)=371 [skill calc syntax]; Event Functions=170; Skill Numbers=51; Magic Code Master List=43; Overview of Walkable Flags=443; Calculating Missile Distance=463; Diablo II Code Editing Tutorial=438; DLL Offsets Data Sheet (1.09x)=60"
+use = "Prose descriptions of TC picking, calc-column grammar, collision flags: use as acceptance criteria for differential tests."
+
+[[resource]]
+id = "amazon-basin-wiki"
+name = "The Amazon Basin wiki (Item Drop Procedure, Attack Rating, Attack...)"
+url = "https://www.theamazonbasin.com/wiki/index.php/Diablo_II_Item_Drop_Procedure"
+license = "not verified (community wiki)"
+kind = "formulas"
+articles = "Item Drop Procedure; Attack Rating; Attack (chance to hit = 100*AR/(AR+DR)*2*alvl/(alvl+dlvl), clamped 5..95%)"
+use = "Human-readable drop/hit formulas for writing expected-value tests."
+
+[[resource]]
+id = "arreat-summit"
+name = "Arreat Summit (Blizzard, archived classic.battle.net/Diablo2exp)"
+url = "https://classic.battle.net/Diablo2exp/"
+license = "Blizzard copyright; read only"
+kind = "formulas"
+articles = "classes, items, basics pages"
+use = "Official-ish stat/skill tables for sanity checks."
+
+[[resource]]
+id = "jarulf"
+name = "Jarulf's Guide to Diablo II (via Phrozen Keep KB a=58 and mirrors)"
+url = "https://d2mods.info/forum/kb/viewarticle?a=58"
+license = "author copyright"
+kind = "formulas"
+articles = "TC, AI, monster mechanics"
+use = "Classic deep mechanics reference (1.09-1.10 era)."
+
+[[resource]]
+id = "blizzard-data-guide"
+name = "Blizzard official 'Data Text File Guide' (D2R) mirror"
+url = "https://d2runewizard.com/game-files/guide.html"
+license = "Blizzard copyright; read only"
+kind = "txt-column-docs"
+articles = "~80 txt files"
+use = "Second opinion on column meanings."
+
+[[resource]]
+id = "d2gs-protocol"
+name = "D2GS protocol: D2MOO D2PacketDef.h, libd2 packages/net, MephisTools data/1.14, bnetdocs.org"
+url = "https://github.com/ThePhrozenKeep/D2MOO/blob/master/source/D2CommonDefinitions/include/D2PacketDef.h"
+license = "MIT / MIT / MIT / unspecified"
+kind = "net"
+articles = "client->server and server->client opcode tables, size tables, Huffman"
+use = "Spec for single-player local server loop and any future net shim."
+
+[[resource]]
+id = "mac-1.14d-macho"
+name = "Diablo II 1.14d macOS i386 Mach-O 'DiabloII' (not a repo; observed via jaenster docs)"
+url = "https://github.com/jaenster/d2-dedicated-server/blob/main/docs/mac-tu-map.md"
+license = "Blizzard binary; user must own/obtain it"
+kind = "binary-with-assert-strings"
+articles = "11,977 functions; 252 distinct __FILE__ assert paths anchor 1,146 functions into 235 TUs; 594 imports"
+use = "Same game sources compiled by gcc with assert strings; names propagated to ~11.4K functions by jaenster (not published). Use as a naming/partition oracle IF the owner has the Mac build; never tracked in git."
+
+[mac_tu_map]
+source = "d2-dedicated-server/docs/mac-tu-map.md (MIT)"
+note = "Blizzard source files of the 1.14d Mac build in __text link order (module/file). Order within D2Game/D2Common/D2Client approximates link order of the Windows build too; unverified for Windows."
+files = [
+  "3rdParty/crashy/.../mach_override/mach_override.c",
+  "StormMac/Storm Mac/SOURCE/STORM.CPP",
+  "StormMac/Storm Mac/SOURCE/SBig.cpp",
+  "StormMac/Storm Mac/SOURCE/SBLT.CPP",
+  "StormMac/Storm Mac/SOURCE/SBMP.CPP",
+  "StormMac/Storm Mac/SOURCE/SCMD.CPP",
+  "StormMac/Storm Mac/SOURCE/SCODE.CPP",
+  "StormMac/Storm Mac/SOURCE/SCOMP.CPP",
+  "StormMac/Storm Mac/SOURCE/SEVT.CPP",
+  "StormMac/Storm Mac/SOURCE/SFILE.CPP",
+  "StormMac/Storm Mac/SOURCE/SGDI.CPP",
+  "StormMac/Storm Mac/SOURCE/SNET.CPP",
+  "StormMac/Storm Mac/SOURCE/SSTR.CPP",
+  "StormMac/Storm Mac/SOURCE/SSignature.cpp",
+  "StormMac/Storm Mac/SOURCE/STRANS.CPP",
+  "StormMac/Storm Mac/SOURCE/SVID.CPP",
+  "StormMac/Win32 Mac/Source/Win32/Win32_utils.cpp",
+  "StormMac/Storm Mac/SOURCE/SDRAW_VidDriver.CPP",
+  "StormMac/Storm Mac/SOURCE/SRegMac.mm",
+  "D2Win/D2WinAnimImage.cpp",
+  "D2Win/Src/D2Comp.cpp",
+  "D2Win/Src/D2WinAccountList.cpp",
+  "D2Win/Src/D2WinArchive.cpp",
+  "D2Win/Src/D2WinButton.cpp",
+  "D2Win/Src/D2WinEditBox.cpp",
+  "D2Win/Src/D2WinFont.cpp",
+  "D2Win/Src/D2WinImage.cpp",
+  "D2Win/Src/D2WinList.cpp",
+  "D2Win/Src/D2WinMain.cpp",
+  "D2Win/Src/D2WinPalette.cpp",
+  "D2Win/Src/D2WinProgressBar.cpp",
+  "D2Win/Src/D2WinScrollbar.cpp",
+  "D2Win/Src/D2WinSmack.cpp",
+  "D2Win/Src/D2WinTextBox.cpp",
+  "D2Win/Src/D2WinTimer.cpp",
+  "D2BNClient/BnDownload.cpp",
+  "D2BNClient/BNetGW.cpp",
+  "D2BNClient/BnMessQueue.cpp",
+  "D2BNClient/BnSend.cpp",
+  "D2BNClient/CACHE.CPP",
+  "D2BNClient/BNNews.cpp",
+  "D2Client/CORE/ARCHIVE.CPP",
+  "D2Client/CORE/WINMAIN.CPP",
+  "D2Client/DRAW/dLightMap.cpp",
+  "D2Client/ENGINE/Gfx.cpp",
+  "D2Client/ENGINE/GfxUtil.cpp",
+  "D2Client/ENGINE/Particle.cpp",
+  "D2Client/GAME/Game.cpp",
+  "D2Client/GAME/Msg.cpp",
+  "D2Client/GAME/PalShift.cpp",
+  "D2Client/GAME/Record.cpp",
+  "D2Client/GAME/Roster.cpp",
+  "D2Client/GAME/RosterPets.cpp",
+  "D2Client/GAME/SCmd.cpp",
+  "D2Client/GAME/Select.cpp",
+  "D2Client/GAME/View.cpp",
+  "D2Client/GAME/Wall2.cpp",
+  "D2Client/SKILLS/Skills.cpp",
+  "D2Client/SKILLS/SkillsAma.cpp",
+  "D2Client/SKILLS/SkillsBar.cpp",
+  "D2Client/SKILLS/SkillsEMon.cpp",
+  "D2Client/SKILLS/SkillsMon.cpp",
+  "D2Client/SKILLS/SkillsNec.cpp",
+  "D2Client/SKILLS/SkillsPal.cpp",
+  "D2Client/Sound/SoundHdr.cpp",
+  "D2Client/UI/automap.cpp",
+  "D2Client/UI/CmdTbl.cpp",
+  "D2Client/UI/dialog.cpp",
+  "D2Client/UI/editbox.cpp",
+  "D2Client/UI/Hireables.cpp",
+  "D2Client/UI/inv.cpp",
+  "D2Client/UI/npcmenu.cpp",
+  "D2Client/UI/panel.cpp",
+  "D2Client/UI/Party.cpp",
+  "D2Client/UI/QuestLog.cpp",
+  "D2Client/UI/showitems.cpp",
+  "D2Client/UI/SkillDesc.cpp",
+  "D2Client/UI/spellsel.cpp",
+  "D2Client/UI/text.cpp",
+  "D2Client/UI/ui.cpp",
+  "D2Client/UI/UseItem.cpp",
+  "D2Client/UNIT/CUnit.cpp",
+  "D2Client/UNIT/Item.cpp",
+  "D2Client/UNIT/Missile.cpp",
+  "D2Client/UNIT/Monster.cpp",
+  "D2Client/UNIT/MonUnique.cpp",
+  "D2Client/UNIT/Object.cpp",
+  "D2Client/UNIT/Player.cpp",
+  "D2Client/UNIT/PlayerList.cpp",
+  "D2Client/UNIT/PlrSkills.cpp",
+  "D2Client/UNIT/UnitMode.cpp",
+  "D2Client/UNIT/UnitSnd.cpp",
+  "D2Client/UNIT/CUnitEvent.cpp",
+  "D2CMP/SRC/CelCmp.cpp",
+  "D2CMP/SRC/CelDataHash.cpp",
+  "D2CMP/SRC/Codec.cpp",
+  "D2CMP/SRC/FindTiles.cpp",
+  "D2CMP/SRC/GfxHash.cpp",
+  "D2CMP/SRC/LRUCache.cpp",
+  "D2CMP/SRC/SpriteCache.cpp",
+  "D2CMP/SRC/Tilecmp.cpp",
+  "D2CMP/SRC/TileProjects.cpp",
+  "D2Common/Chat/Chat.cpp",
+  "D2Common/COLLISN/Collisn.cpp",
+  "D2Common/COMPOSIT/Composit.cpp",
+  "D2Common/DATATBLS/AnimTbls.cpp",
+  "D2Common/DATATBLS/DataTbls.cpp",
+  "D2Common/DATATBLS/FieldTbls.cpp",
+  "D2Common/DATATBLS/ItemTbls.cpp",
+  "D2Common/DATATBLS/LvlTbls.cpp",
+  "D2Common/DATATBLS/MissileTbls.cpp",
+  "D2Common/DATATBLS/MonsterTbls.cpp",
+  "D2Common/DATATBLS/OverlayTbls.cpp",
+  "D2Common/DATATBLS/TokTbls.cpp",
+  "D2Common/DRLG/Drlg.cpp",
+  "D2Common/DRLG/DrlgAnim.cpp",
+  "D2Common/DRLG/DrlgGrid.cpp",
+  "D2Common/DRLG/DrlgLogic.cpp",
+  "D2Common/DRLG/DrlgRoom.cpp",
+  "D2Common/DRLG/DrlgVer.cpp",
+  "D2Common/DRLG/Maze.cpp",
+  "D2Common/DRLG/Outdoors.cpp",
+  "D2Common/DRLG/OutJung.cpp",
+  "D2Common/DRLG/OutPlace.cpp",
+  "D2Common/DRLG/OutRoom.cpp",
+  "D2Common/DRLG/Preset.cpp",
+  "D2Common/DRLG/RoomTile.cpp",
+  "D2Common/DUNGEON/Dungeon.cpp",
+  "D2Common/ENVIRONMENT/Env.cpp",
+  "D2Common/INVENTORY/Inventory.cpp",
+  "D2Common/ITEMS/ItemMods.cpp",
+  "D2Common/ITEMS/Items.cpp",
+  "D2Common/Logging/Logging.cpp",
+  "D2Common/Logging/ProfCore.cpp",
+  "D2Common/Monsters/MONSTERS.CPP",
+  "D2Common/PATH/IDAstar.cpp",
+  "D2Common/PATH/Path.cpp",
+  "D2Common/QuestRecord/QuestRecord.cpp",
+  "D2Common/SKILLS/Skills.cpp",
+  "D2Common/Text/Text.cpp",
+  "D2Common/UNITS/Missile.cpp",
+  "D2Common/UNITS/MisStream.cpp",
+  "D2Common/UNITS/UnitFinds.cpp",
+  "D2Common/UNITS/Units.cpp",
+  "D2Common/WayPoint/Waypoint.cpp",
+  "D2Common/Stats/StatsEx.cpp",
+  "D2Common/Chat/Ignorelist.cpp",
+  "MacSpecific/Source/Mac Shell/GameSetup.cpp",
+  "MacSpecific/Source/Mac Shell/D2FlamingLogo.cpp",
+  "D2Game/Ai/AiBaal.cpp",
+  "D2Game/Ai/AiGeneral.cpp",
+  "D2Game/Ai/AiTatics.cpp",
+  "D2Game/GAME/Arena.cpp",
+  "D2Game/GAME/CCmd.cpp",
+  "D2Game/GAME/Clients.cpp",
+  "D2Game/GAME/Event.cpp",
+  "D2Game/GAME/Game.cpp",
+  "D2Game/GAME/Level.cpp",
+  "D2Game/GAME/SCmd.cpp",
+  "D2Game/GAME/Targets.cpp",
+  "D2Game/GAME/Task.cpp",
+  "D2Game/INVENTORY/InvMode.cpp",
+  "D2Game/ITEMS/ItemMode.cpp",
+  "D2Game/ITEMS/Items.cpp",
+  "D2Game/MISSILES/Missiles.cpp",
+  "D2Game/MISSILES/MissMode.cpp",
+  "D2Game/MONSTER/Monster.cpp",
+  "D2Game/MONSTER/MonsterAI.cpp",
+  "D2Game/MONSTER/MonsterMode.cpp",
+  "D2Game/MONSTER/MonsterMsg.cpp",
+  "D2Game/MONSTER/MonsterRegion.cpp",
+  "D2Game/OBJECTS/Objects.cpp",
+  "D2Game/OBJECTS/ObjMode.cpp",
+  "D2Game/OBJECTS/objrgn.cpp",
+  "D2Game/PLAYER/PartyScreen.cpp",
+  "D2Game/PLAYER/Player.cpp",
+  "D2Game/PLAYER/PlayerPets.cpp",
+  "D2Game/PLAYER/PlrIntro.cpp",
+  "D2Game/PLAYER/PlrModes.cpp",
+  "D2Game/PLAYER/PlrMsg.cpp",
+  "D2Game/PLAYER/PlrSave.cpp",
+  "D2Game/PLAYER/PlrSave2.cpp",
+  "D2Game/PLAYER/PlrTrade.cpp",
+  "D2Game/QUESTS/QUESTS.CPP (extent unreliable)",
+  "D2Game/SKILLS/SkillAma.cpp",
+  "D2Game/SKILLS/SkillAss.cpp",
+  "D2Game/SKILLS/SkillBar.cpp",
+  "D2Game/SKILLS/SkillDruid.cpp",
+  "D2Game/SKILLS/SkillItem.cpp",
+  "D2Game/SKILLS/SkillMonst.cpp",
+  "D2Game/SKILLS/SkillNec.cpp",
+  "D2Game/SKILLS/Skills.cpp",
+  "D2Game/SKILLS/SkillSor.cpp",
+  "D2Game/SKILLS/SkilPal.cpp",
+  "D2Game/UNIT/Party.cpp",
+  "D2Game/UNIT/PlayerList.cpp",
+  "D2Game/UNIT/SUnit.cpp",
+  "D2Game/UNIT/SUnitDmg.cpp",
+  "D2Game/UNIT/SUnitInactive.cpp",
+  "D2Game/UNIT/SUnitMsg.cpp",
+  "D2Game/UNIT/SUNITNPC.CPP",
+  "D2Game/UNIT/sunitproxy.cpp",
+  "D2Game/Ai/AiThink4.cpp",
+  "D2Game/UNIT/SUnitEvent.cpp",
+  "MacSpecific/Source/CD2Textures/CD2Textures.cpp",
+  "D2Hell/SRC/Archive.cpp",
+  "D2Lang/Unicode/UNISYS.CPP",
+  "D2Lang/StrTable/strtable.cpp",
+  "D2Launch/Src/CharSel.cpp",
+  "D2Launch/Src/MainMenus.cpp",
+  "D2MCPClient/Src/McpConnect.cpp",
+  "D2Multi/Src/ChatDlg.cpp",
+  "D2Multi/Src/ComCallback.cpp",
+  "D2Net/SRC/Client.cpp",
+  "D2Net/SRC/D2Net.cpp",
+  "D2Net/SRC/Server.cpp",
+  "D2OpenGL/Src/oglBlocks.cpp",
+  "D2OpenGL/Src/oglPerspective.cpp",
+  "D2OpenGL/Src/oglSmack.cpp",
+  "D2OpenGL/Src/oglSprite.cpp",
+  "D2OpenGL/Src/oglVertex.cpp",
+  "D2OpenGL/Src/COGLAGPTextures.cpp",
+  "D2Sound/Src/D2SoundFast.cpp",
+  "D2Sound/Src/D2SoundSmp.cpp",
+  "D2Sound/Src/D2SoundUtil.cpp",
+  "Fog/Src/AsyncData.cpp",
+  "Fog/Src/D2QSQueue.cpp",
+  "Fog/Src/D2QSSocket.cpp",
+  "Fog/Src/DataArrays.cpp",
+  "Fog/Src/ErrorManager.cpp",
+  "Fog/Src/Excel/Excel.cpp",
+  "Fog/Src/Safesock.cpp",
+  "Fog/Src/QServer/QServer.cpp",
+  "Fog/Src/QServer/QServerNT.cpp",
+  "SRP/SHA.cpp",
+]
+
+# 1.14d Game.exe named addresses (image base 0x400000). src = origin repo (all MIT). b_candidate/b_window present only when the first b_window bytes (call/jmp rel32 + abs-address immediates wildcarded) match EXACTLY ONE place in 1.14b .text. UNVERIFIED: windows <=40 bytes are low confidence.
+[corpus_1_14d]
+named_address = [
+  { addr = "0x00403e90", name = "Fog::File::lpTopLevelExceptionFilter", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00408a60", name = "Fog::ErrorManager::ERROR_UnrecoverableInternalError_Halt", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00409ab0", name = "Fog::Memory::Free", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00409c80", name = "Fog::Memory::FreeMemoryPool", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00409dd0", name = "Fog::Memory::InitializePoolSystem", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0040a080", name = "Fog::Memory::Alloc", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0040a1f0", name = "Fog::Memory::ReAlloc", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0040adb0", name = "COMPRESS_BuildHuffmanDecodeTable", src = "libd2", kind = "func" },
+  { addr = "0x0040b1b0", name = "NET_D2GS_SERVER_CompressPacket", src = "libd2", kind = "func" },
+  { addr = "0x0040b260", name = "NET_D2GS_CLIENT_DecompressPacket", src = "libd2", kind = "func" },
+  { addr = "0x00413020", name = "Fog::SMem::SMemAlloc", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x004331c0", name = "OkDialog", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x004331c0", name = "D2Client::MainMenus::UIMENU_CreatePopupWithContentAndFooter", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x004336c0", name = "D2Client::MainMenus::UIMENU_MainMenu", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00434a00", name = "SelectedCharBnetSingleTcpIp", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x00434a00", name = "D2Client::MainMenus::SelectedCharBnetSingleTcpIp", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00435c60", name = "UIMENU_CreateHeroBnet", src = "libd2", kind = "func" },
+  { addr = "0x00438560", name = "D2Client::CharSel::DRAW_LocalCharsInSelectionScreen0", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00438ad0", name = "D2Client::CharSel::SAVEFILE_ParseSaveData", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00438f70", name = "D2Client::CharSel::CHARSEL_EnumerateLocalSaves", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00439210", name = "D2Client::CharSel::CHARSEL_UpdateSelectedCharDisplay", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0043aab0", name = "CHARSEL_ParseRealmCharList", src = "libd2", kind = "func" },
+  { addr = "0x0043bf60", name = "Game::Launcher::CLIENT_ConnectToBattleNet", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0043c540", name = "LAUNCHER_InitNewCharacterSaveFile", src = "libd2", kind = "func" },
+  { addr = "0x0044bad0", name = "D2Client::ClientModeInGame::CLIENTMODE_Unused3", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0044bc30", name = "D2Client::ClientModeInGame::NET_QServer_StartServer", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x004470e0", b_window = 64 },
+  { addr = "0x0044c990", name = "D2Client::Game::InGameDraw", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0044cf20", name = "D2Game::Game::Server::QSERVER_CooperativeThreadMain", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0044dd60", name = "ExitGame", src = "d2-dedicated-server", kind = "func", b_candidate = "0x00449490", b_window = 40 },
+  { addr = "0x0044dd60", name = "D2Client::Game::D2CLIENT_ExitGame", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x00449490", b_window = 40 },
+  { addr = "0x0044e380", name = "D2Client::Game::CLIENT_ConnectionRefused", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x00449a80", b_window = 96 },
+  { addr = "0x00451000", name = "D2Client::Game::CreateGame", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00451bb0", name = "D2Client::_Message::MessageGameLoop", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00451f80", name = "TxtMonStatsGetLine", src = "d2-dedicated-server", kind = "func", b_candidate = "0x0044d5d0", b_window = 96 },
+  { addr = "0x00451f80", name = "D2Common::DataTbls::MonsterTbls::TXT_MonStats_GetLine", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x0044d5d0", b_window = 96 },
+  { addr = "0x00451fe0", name = "TxtMonStats2GetLine", src = "d2-dedicated-server", kind = "func", b_candidate = "0x0044d630", b_window = 96 },
+  { addr = "0x00451fe0", name = "D2Common::DataTbls::MonsterTbls::TXT_MonStats_GetMonStats2", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x0044d630", b_window = 96 },
+  { addr = "0x00452040", name = "TxtStatesGetLine", src = "d2-dedicated-server", kind = "func", b_candidate = "0x0044d690", b_window = 64 },
+  { addr = "0x00452040", name = "D2Common::DataTbls::MonsterTbls::TXT_States_GetLine", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x0044d690", b_window = 64 },
+  { addr = "0x004538d0", name = "GetUiFlag", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x004538d0", name = "D2Client::UI::UI::GetUIFlag", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00455f20", name = "SetUIFlag", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x00455f20", name = "D2Client::UI::Draw::SetUIFlag", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x004565e0", name = "D2Client::UI::Draw::Draw_UI_LoadGame", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00456ee0", name = "D2Client::UI::Draw::DRAW_UI", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00457300", name = "D2Client::UI::Draw::CLIENT_AdjustMemoryBudget", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00457b00", name = "AddAutomapCell", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x00457b00", name = "D2Client::UI::Automap::AUTOMAP_InsertCellIntoTree", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00457c30", name = "NewAutomapCell", src = "d2-dedicated-server", kind = "func", b_candidate = "0x004532b0", b_window = 40 },
+  { addr = "0x00457c30", name = "D2Client::UI::Automap::AUTOMAP_AllocCell", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x004532b0", b_window = 40 },
+  { addr = "0x00458f40", name = "D2Client::UI::Automap::AUTOMAP_RevealRoom", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0045a710", name = "D2Client::UI::Automap::AUTOMAP_GetMiniMapType", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x00455e20", b_window = 24 },
+  { addr = "0x0045a7f0", name = "D2Client::UI::Automap::AUTOMAP_DrawXMarker", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0045ad60", name = "DrawAutomap", src = "d2-dedicated-server", kind = "func", b_candidate = "0x004564a0", b_window = 64 },
+  { addr = "0x0045ad60", name = "D2Client::UI::Automap::AUTOMAP_Draw", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x004564a0", b_window = 64 },
+  { addr = "0x0045afb0", name = "GetMouseYOffset", src = "d2-dedicated-server", kind = "func", b_candidate = "0x004566f0", b_window = 64 },
+  { addr = "0x0045afb0", name = "D2Client::UI::Path::GetMouseYOffset", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x004566f0", b_window = 64 },
+  { addr = "0x0045afc0", name = "GetMouseXOffset", src = "d2-dedicated-server", kind = "func", b_candidate = "0x00456700", b_window = 40 },
+  { addr = "0x0045afc0", name = "D2Client::UI::Path::DRAW_GetWorldOffsetX", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x00456700", b_window = 40 },
+  { addr = "0x0045c4b0", name = "TxtSkillsGetLine", src = "d2-dedicated-server", kind = "func", b_candidate = "0x00457c20", b_window = 96 },
+  { addr = "0x0045c4b0", name = "D2Game::Game::SCmd::TXT_Skills_GetLine", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x00457c20", b_window = 96 },
+  { addr = "0x0045c4f0", name = "TxtItemStatCostGetLine", src = "d2-dedicated-server", kind = "func", b_candidate = "0x00457c60", b_window = 40 },
+  { addr = "0x0045c4f0", name = "D2Game::Game::SCmd::TXT_ItemStatCost_GetLine", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x00457c60", b_window = 40 },
+  { addr = "0x0045c850", name = "D2Game::Game::SCmd::NET_D2GS_CLIENT_PacketHandle_from0xAF", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x00457fc0", b_window = 96 },
+  { addr = "0x0045c8b0", name = "D2Game::Game::SCmd::NET_D2GS_CLIENT_Incoming0x01_GameFlags", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x00458020", b_window = 96 },
+  { addr = "0x0045c900", name = "D2Game::Game::SCmd::NET_D2GS_CLIENT_IncomingReturn_0045c900", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x00458070", b_window = 96 },
+  { addr = "0x0045e4c0", name = "UNIT_CreatePlayer", src = "libd2", kind = "func", b_candidate = "0x00459c00", b_window = 96 },
+  { addr = "0x0045fa40", name = "SCMD_ProcessIncomingPacketBuffer", src = "libd2", kind = "func" },
+  { addr = "0x00461890", name = "D2Common::Unit::Player::PLAYER_InteractWithObject", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x004619e0", name = "D2Common::Unit::Player::PLAYER_InteractWithUnit", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x0045d150", b_window = 96 },
+  { addr = "0x00461dc0", name = "D2Common::Unit::Player::PLAYER_InteractWithUnitByType", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00461fc0", name = "FindClientSideUnit", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x00462d00", name = "ClickMap", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x00462d00", name = "D2Common::Unit::Player::ClickMap", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00463740", name = "FindBetterNearbyRoom", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x00463740", name = "D2Common::Unit::Player::DRLGROOM_FindBetterNearbyRoom", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00463990", name = "UNITS_FindClientSideUnit", src = "libd2", kind = "func" },
+  { addr = "0x00464a60", name = "GetUnitName", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x00464a60", name = "D2Common::Unit::CUnit::GetName", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00477da0", name = "D2Game::Game::Msg::NET_D2GS_CLIENT_Send_0x6B", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00478350", name = "D2Game::Game::Msg::NET_D2GS_CLIENT_Send", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x004785d0", name = "SendShortShort", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x004785d0", name = "D2Game::Game::Msg::NET_D2GS_CLIENT_Send_SHORT_SHORT", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x004786a0", name = "SendIntInt", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x004786a0", name = "D2Game::Game::Msg::NET_D2GS_CLIENT_Send_INT_INT", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x004788b0", name = "ImageLoadDC6Ex", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x004788b0", name = "D2Client::Core::Archive::IMAGE_LoadDC6Ex", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00479150", name = "GetMonsterOwner", src = "d2-dedicated-server", kind = "func", b_candidate = "0x00474e80", b_window = 96 },
+  { addr = "0x00479150", name = "D2Game::Game::RosterPets::GetRosterOwnerGUID", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x00474e80", b_window = 96 },
+  { addr = "0x0047e090", name = "EscMenuShowMenu", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x0047e090", name = "D2Client::UI::EscMenu::ESCMENU_ShowMenu", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x004833e0", name = "TxtCharStatsGetLine", src = "d2-dedicated-server", kind = "func", b_candidate = "0x0047f340", b_window = 96 },
+  { addr = "0x004833e0", name = "D2Common::DataTbls::INV_GetCharStatsTxtLine", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x0047f340", b_window = 96 },
+  { addr = "0x0048d620", name = "BlizzCrypt_GetEncryptedSize", src = "libd2", kind = "func" },
+  { addr = "0x0049c6c0", name = "D2Client::UI::Waypoint::WAYPOINT_SendClosePacket", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x00498e90", b_window = 96 },
+  { addr = "0x0049e3a0", name = "PrintGameString", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x0049e3a0", name = "D2Client::UI::Text::TEXT_PrintGameString", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x004b1620", name = "D2Client::UI::NpcMenu::GetInteractedUnit", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x004adda0", b_window = 96 },
+  { addr = "0x004b3f10", name = "CloseNPCInteract", src = "d2-dedicated-server", kind = "func", b_candidate = "0x004b0730", b_window = 96 },
+  { addr = "0x004b3f10", name = "D2Client::UI::NpcMenu::CloseNPCInteract", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x004b0730", b_window = 96 },
+  { addr = "0x004bc580", name = "OBJECT_SetLightRGB", src = "libd2", kind = "func" },
+  { addr = "0x004ccf40", name = "MISSILE_CanHitTarget", src = "libd2", kind = "func" },
+  { addr = "0x004cd0a0", name = "MISSILE_InitMissileUnit", src = "libd2", kind = "func" },
+  { addr = "0x004cdc30", name = "MISSILE_CreateFromUnitWithOffset", src = "libd2", kind = "func" },
+  { addr = "0x004ce6f0", name = "MISSILE_UpdateMissile", src = "libd2", kind = "func" },
+  { addr = "0x004dc710", name = "D2Game::Game::Wall2::DRAW_WORLD_IsUnitInLineOfSight", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x004d94d0", b_window = 64 },
+  { addr = "0x004dc7b0", name = "D2Game::Game::Wall2::DRAW_WORLD_Unit", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x004dea70", name = "DRAW_WORLD_Roofs", src = "libd2", kind = "func" },
+  { addr = "0x004e4d80", name = "ItemStatCost_DescFunc_DGrpFunc", src = "libd2", kind = "func" },
+  { addr = "0x004e5a20", name = "SKILLDESC_BuildStatDescription", src = "libd2", kind = "func" },
+  { addr = "0x004e60a0", name = "SKILLDESC_BuildStatBuffDesc", src = "libd2", kind = "func" },
+  { addr = "0x004f5160", name = "D2Client::D2GFX::D2GFX_GetResolutionMode", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x004f5570", name = "D2Client::D2GFX::D2GFX_GetWindowSizeByResolutionMode", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x004f5610", name = "D2Client::D2GFX::D2GFX_CreateWindow", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x004f59b0", name = "D2Client::D2GFX::D2GFX_GetScreenSize", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x004f6250", name = "D2Client::D2GFX::D2GFX_GetBackBuffer", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x004f62a0", name = "D2Client::D2GFX::D2GFX_DrawRectEx", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x004f6340", name = "D2Client::D2GFX::D2GFX_DrawSolidRectAlpha", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x004f6380", name = "D2Client::D2GFX::D2GFX_DrawLine", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x004f6480", name = "D2Client::D2GFX::D2GFX_DrawImage", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x004f9190", name = "D2Win::D2WinMain::D2WINMAIN_ClearMessageLoopFlag", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x004f98e0", name = "D2Win::D2WinMain::RENDERER_DrawOutOfGameScene", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x004fa7a0", name = "D2Win::D2WinMain::TakeScreenshot", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x004fb1e0", name = "D2Win::D2WinPalette::D2WINPAL_LoadPaletteFiles", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00502320", name = "DrawGameText", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x00502320", name = "D2Win::D2WinFont::DRAW_text", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00502520", name = "GetTextSize", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x00502520", name = "D2Win::D2WinFont::TEXT_CalcTextDimensions", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00502ef0", name = "SetFont", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x00502ef0", name = "D2Win::D2WinFont::SetAndReturnLastFont", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00505550", name = "D2Win::D2Comp::D2COMP_LoadAllItemPalettes", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x00502f10", b_window = 96 },
+  { addr = "0x005066c0", name = "D2Win::D2Comp::AllocCharSelectComponent", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x005136f0", name = "BINK_RenderVideoFrame", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x005137e0", name = "BINK_PlayVideoFile", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00518190", name = "D2Client::BNGatewayAccess::GetGatewayList", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x005183f0", name = "D2Client::BNGatewayAccess::FindSection", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x005186d0", name = "D2Client::BNGatewayAccess::Load", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00518850", name = "D2Client::BNGatewayAccess::UpdateGatewaysFromIni", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0051dc80", name = "BNSEND_HashCDKeyData", src = "libd2", kind = "func" },
+  { addr = "0x0051ddd0", name = "BNSEND_DecodeCDKeyString", src = "libd2", kind = "func" },
+  { addr = "0x0051df90", name = "BNNEWS_DecodeCDKey26Char", src = "libd2", kind = "func" },
+  { addr = "0x0051dfc0", name = "BNSEND_PrepareCDKeyHash", src = "libd2", kind = "func" },
+  { addr = "0x0051e6d0", name = "D2Client::BnDownload::BNDOWNLOAD_PerformCheckRevision", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0051ea70", name = "D2Client::BnDownload::BNDOWNLOAD_GetProgress", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0051f310", name = "BnetDownloadFile_II", src = "libd2", kind = "func" },
+  { addr = "0x005206b0", name = "SHA1_Hashing", src = "libd2", kind = "func" },
+  { addr = "0x00521dc0", name = "NET_SID_CLIENT_Send_0x51_AuthCheck", src = "libd2", kind = "func" },
+  { addr = "0x005234d0", name = "D2Client::_net_sid::DecodeAndLoadKeys", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00524a30", name = "GetLocaleString", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x00524a30", name = "D2FUNC_DLL", src = "D2MOO", kind = "func" },
+  { addr = "0x00524a30", name = "D2Win::StrTable::StrTable::GetLocaleString", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052a988", name = "NET_D2GS_CLIENT_ParseRecvBufferIntoPacketQueues", src = "libd2", kind = "func" },
+  { addr = "0x0052a9a5", name = "NET_D2GS_CLIENT_ParseRecvBufferIntoPacketQueues", src = "libd2", kind = "func" },
+  { addr = "0x0052b250", name = "D2Game::Game::Server::NET_SetPlayersCount", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052b280", name = "D2Game::Game::Server::NET_HACK_SetUseQServerHack", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052b330", name = "D2Game::Game::Server::NET_D2GS_SERVER_SendPacketToClient", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052b610", name = "D2Game::Game::Server::QSERVER_GetClientGameToken", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052b7a0", name = "D2Game::Game::Server::QSERVER_CreateAndInit", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052c060", name = "D2Game::Game::Server::SERVER_IsTokenValid", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052c0a0", name = "D2Game::Game::Server::QSERVER_SetGlobalInstance", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052c0e0", name = "D2Game::Game::Server::SetupAsBnetServer", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052c110", name = "D2Game::Game::Server::QSERVER_PutNewGameOnTokenList", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052c170", name = "D2Game::Game::Server::QSERVER_GenerateToken", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052c280", name = "D2Game::Game::Server::RollSeed", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052c320", name = "D2Game::Game::Server::GAME_SetForcedGameSeed", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052c410", name = "D2Game::Game::Server::BroadcastPlayerJoin", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052c500", name = "D2Game::Game::Server::BroadcastPlayerLeave", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x00529ef0", b_window = 96 },
+  { addr = "0x0052c5b0", name = "D2Game::Game::Server::STRING_CheckIfPlayerNameDoNotContainForbidenChars", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x00529fa0", b_window = 96 },
+  { addr = "0x0052c690", name = "D2Game::Game::Server::NET_D2GS_SERVER_IsValidChecks", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052c7f0", name = "D2Game::Game::Server::GAME_DestroyGame", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052ca10", name = "D2Game::Game::Server::SaveAllPlayers", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052caf0", name = "D2Game::Game::Server::SERVER_DisconnectClient", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052cc20", name = "D2Game::Game::Server::NET_D2GS_SERVER_ProcessClientMessage_System", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052cfe0", name = "D2Game::Game::Server::NET_D2GS_SERVER_HandleAnyIncomingPacket", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052d870", name = "D2Game::Game::Server::ServerGameLoop", src = "libd2", kind = "func" },
+  { addr = "0x0052d870", name = "GAME_UpdateProgress", src = "D2MOO", kind = "func" },
+  { addr = "0x0052da90", name = "D2Game::Game::Server::Unlock", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x0052b4e0", b_window = 96 },
+  { addr = "0x0052e860", name = "D2Game::Game::Server::QSERVER_FindAndLockGame", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052fa50", name = "D2Game::Game::Server::NET_D2GS_SERVER_SrvJoinGame", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052fc20", name = "D2Game::Game::Server::QSERVER_TickAllGames", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0052fd90", name = "D2Game::Game::Server::QSERVER_DispatchAndCleanup", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00530190", name = "D2Game::Game::Server::NET_D2GS_SERVER_SrvJoinAct", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x0052dbe0", b_window = 96 },
+  { addr = "0x005302d0", name = "D2Game::Game::Server::QSERVER_DisconnectClientByName", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00530690", name = "D2Game::Game::Server::QSERVER_InitializeServerState", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x005306e0", name = "D2Game::Game::Server::CLIENT_OnDatabaseCharacterReceived", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00530930", name = "GAME_CreateNewEmptyGame", src = "D2MOO", kind = "func" },
+  { addr = "0x00530930", name = "D2Game::Game::Server::GAME_CreateBattleNetGame", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00531eb0", name = "D2Game::Player::PlayerSave::SaveToFileBnet", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00532400", name = "D2Game::Player::PlayerSave::SaveGameAllGameTypes", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00534330", name = "SERVER_LoadPlayerFromSaveFile", src = "libd2", kind = "func" },
+  { addr = "0x00535ab0", name = "D2Game::Player::Player::PLAYER_HandleDeathPenalties", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00536f80", name = "D2Common::Unit::SUnitProxy::SUNITPROXY_InitAllNpcItemTables", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00537810", name = "D2Game::Game::Clients::SERVER_GetClientFromGmeByClientId", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00537860", name = "D2Game::Game::Clients::GetPlayerFromClient", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00538b70", name = "D2Game::Game::Clients::NET_D2GS_SERVER_GetPlayerNameByClientId", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00538c60", name = "D2Game::Game::Clients::SERVER_IsPlayerCharacterInGame", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0053ac70", name = "D2Game::Game::Level::InitDrlgAct", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x00538780", b_window = 64 },
+  { addr = "0x0053acc0", name = "D2Game::Game::Level::CLIENT_WarpToAct", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0053aec0", name = "WarpUnitToLevel", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x0053aec0", name = "D2Game::Game::Level::InitLevel", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0053b260", name = "D2Game::Game::Server::ServerCmd::NET_D2GS_SERVER_Send_0xB4_ConnectionRefused", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0053b280", name = "D2Game::Game::SCmd::NET_D2GS_SERVER_SendPacket_Helper", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0053b470", name = "NET_D2GS_SERVER_Send_0x0E", src = "libd2", kind = "func" },
+  { addr = "0x0053c8d0", name = "NET_D2GS_SERVER_Send_0x27_NpcInfo", src = "libd2", kind = "func" },
+  { addr = "0x0053d670", name = "NET_D2GS_SERVER_Send_0x28_PlayerQuestInfo", src = "libd2", kind = "func" },
+  { addr = "0x0053e9b0", name = "NET_D2GS_SERVER_Send_0x19_GoldPickup", src = "libd2", kind = "func" },
+  { addr = "0x0053efc0", name = "D2Game::Game::SCmd::STRING_CheckIfStringLengthDoNotExceedSize", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x0053cd20", b_window = 40 },
+  { addr = "0x0053f100", name = "D2Game::Game::CCmd::NET_D2GS_SERVER_ProcessClientMessage_GameSetup", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0053f3d0", name = "D2Game::Game::CCmd::NET_D2GS_SERVER_ProcessClientMessage_InGame", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0053ff00", name = "D2Game::Game::Party::ChangeGoldForPlayer", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00540f60", name = "EVENT_DispatchPlayerTimers", src = "libd2", kind = "func" },
+  { addr = "0x00541240", name = "EVENT_DispatchMissileTimers", src = "libd2", kind = "func" },
+  { addr = "0x005414d0", name = "EVENT_DispatchAllTimers", src = "libd2", kind = "func", b_candidate = "0x0053f1e0", b_window = 96 },
+  { addr = "0x00542b40", name = "D2Common::Unit::SUnitInactive::SUNITINACTIVE_RoomInit", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00544720", name = "D2Game::Quests::Quests::QUEST_SetQuestRecordState", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00545340", name = "FindSpawnableLocation", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x00545340", name = "D2Game::Quests::Quests::FindSpawnableLocation", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x005475e0", name = "MONREGION_PopulateMonsterTypes", src = "libd2", kind = "func" },
+  { addr = "0x00548b00", name = "SERVER_InteractOrPick", src = "libd2", kind = "func" },
+  { addr = "0x00549d80", name = "D2Game::Player::PlayerMsg::SCMD_0x06_LeftSkillOnEntity", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00549fc0", name = "D2Game::Player::PlayerMsg::SCMD_0x0C_RightSkillOnLocation", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0054a040", name = "D2Game::Player::PlayerMsg::SCMD_0x0D_RightSkillOnEntity", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0054a290", name = "D2Game::Player::PlayerMsg::SCMD_0x14_OverheadMessage", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0054aa90", name = "D2Game::Player::PlayerMsg::SCMD_0x13_InteractWithEntity", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0054aad0", name = "SCMD_0x16_InteractWithEntityEx", src = "libd2", kind = "func" },
+  { addr = "0x0054ab40", name = "D2Game::Player::PlayerMsg::SCMD_0x17_DropItem", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0054abb0", name = "D2Game::Player::PlayerMsg::SCMD_0x18_ItemToInventory", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0054acd0", name = "D2Game::Player::PlayerMsg::SCMD_0x19_PickUpToCursor", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0054ad90", name = "D2Game::Player::PlayerMsg::SCMD_0x1A_EquipItem", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0054b1e0", name = "D2Game::Player::PlayerMsg::SCMD_0x20_UseItemAtLocation", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0054b560", name = "D2Game::Player::PlayerMsg::SCMD_0x26_UseItemAtPlayerCoords", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0054b930", name = "D2Game::Player::PlayerMsg::SCMD_0x2F_NpcInteract", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0054bca0", name = "D2Game::Player::PlayerMsg::SCMD_0x38_NpcMenuSelect", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0054c300", name = "D2Game::Player::PlayerMsg::SCMD_0x5E_CubeApply", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0054c5d0", name = "D2Game::Player::PlayerMsg::SCMD_0x49_TakeWaypoint", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0054dc40", name = "SPAWN_FindRandomPositionForMonster", src = "libd2", kind = "func" },
+  { addr = "0x0054df80", name = "SPAWN_SpawnMonsterWithMinions", src = "libd2", kind = "func" },
+  { addr = "0x0054ec90", name = "MONSTER_SpawnRoomMonsters", src = "libd2", kind = "func" },
+  { addr = "0x0054eff0", name = "MONSTER_InitWanderingForLevel", src = "libd2", kind = "func" },
+  { addr = "0x0054f430", name = "CreateTombPortal", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x0054f430", name = "D2Game::Objects::Objects::OBJECT_CreateTombPortal", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0054f770", name = "OBJECT_SelectRandomShrineType", src = "libd2", kind = "func" },
+  { addr = "0x0054f9d0", name = "Objects_InitFn01", src = "libd2", kind = "func" },
+  { addr = "0x00550c20", name = "Objects_PopulateFn1", src = "libd2", kind = "func" },
+  { addr = "0x00551150", name = "OBJECT_SpawnBonusChest", src = "libd2", kind = "func" },
+  { addr = "0x00551200", name = "Objects_PopulateFn7", src = "libd2", kind = "func" },
+  { addr = "0x00551470", name = "Objects_PopulateFn3", src = "libd2", kind = "func" },
+  { addr = "0x00551580", name = "Objects_PopulateFn9", src = "libd2", kind = "func" },
+  { addr = "0x00551690", name = "Objects_PopulateFn6", src = "libd2", kind = "func" },
+  { addr = "0x005516c0", name = "Objects_PopulateFn8", src = "libd2", kind = "func" },
+  { addr = "0x00551850", name = "Objects_PopulateFn4", src = "libd2", kind = "func" },
+  { addr = "0x00551c00", name = "Objects_PopulateFn5", src = "libd2", kind = "func" },
+  { addr = "0x00552610", name = "OBJECT_PopulateRoomObjects", src = "libd2", kind = "func" },
+  { addr = "0x00552b50", name = "Objects_PopulateFn2", src = "libd2", kind = "func" },
+  { addr = "0x00553380", name = "PlaySoundMaybe", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x00553380", name = "D2Common::Unit::SUnit::SetupUpdateEvent_D2MooAttachSound", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00554200", name = "D2Common::Unit::SUnit::UNITS_CheckIfCanAttackTarget", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x005550b0", name = "D2Common::Unit::SUnit::TakeStairs", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00555230", name = "SUnit::CreateUnit", src = "libd2", kind = "func" },
+  { addr = "0x00555230", name = "CreateUnit", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x00555230", name = "D2Common::Unit::SUnit::CreateUnit", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x005559a0", name = "SUNIT_SpawnPresetUnitsInRoom", src = "D2MOO", kind = "func" },
+  { addr = "0x00555da0", name = "FindBestSpotToSpawnItem", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x00555da0", name = "D2Common::Items::Items::Drop::FindBestSpotToSpawnItem", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00556530", name = "ITEM_MarkUniqueAsDropped", src = "libd2", kind = "func" },
+  { addr = "0x005565e0", name = "ITEM_RollMagicPrefixSuffix", src = "libd2", kind = "func" },
+  { addr = "0x005566b0", name = "ITEM_RollUniqueItem", src = "libd2", kind = "func" },
+  { addr = "0x00556b60", name = "ITEM_RollSocketCount", src = "libd2", kind = "func" },
+  { addr = "0x00556ca0", name = "ITEM_ApplyEthereal", src = "libd2", kind = "func", b_candidate = "0x00554d90", b_window = 64 },
+  { addr = "0x00556f30", name = "ITEM_ApplyNormalTypeProperties", src = "libd2", kind = "func" },
+  { addr = "0x00557450", name = "ITEM_ApplyQualityAndAffixes", src = "libd2", kind = "func" },
+  { addr = "0x00557ab0", name = "ITEM_InitItemBaseStats", src = "libd2", kind = "func" },
+  { addr = "0x00558610", name = "ITEMDROP_AdjustDrop", src = "libd2", kind = "func" },
+  { addr = "0x00558640", name = "GAME_GetItemQuality", src = "libd2", kind = "func" },
+  { addr = "0x00558d90", name = "SpawnItemWithStruct", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x00558d90", name = "D2Common::Items::Items::Drop::ITEM_CreateItemInstance", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0055a6d0", name = "SERVER_ITEM_RollItemToDrop", src = "libd2", kind = "func" },
+  { addr = "0x0055dbc0", name = "ITEMS_RecalcEquippedItemStates", src = "libd2", kind = "func" },
+  { addr = "0x00563c00", name = "D2Common::Items::ItemMode::SERVER_DropItemFromPlayer", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00565a90", name = "PLRTRADE_CreateUberRunPortal", src = "D2MOO", kind = "func" },
+  { addr = "0x00565a90", name = "D2Game::Player::PlayerTrade::CUBE_SpecialOutput_Unused2", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00565aa0", name = "PLRTRADE_CreateUberFinalePortal", src = "D2MOO", kind = "func" },
+  { addr = "0x00565aa0", name = "D2Game::Player::PlayerTrade::CUBE_SpecialOutput_Unused3", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00565ab0", name = "PLRTRADE_CreateCubeOutputs", src = "D2MOO", kind = "func" },
+  { addr = "0x00569d80", name = "D2Game::Player::PlayerSave2::CalculateGetFlags", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0056d130", name = "SpawnPortal", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x0056d130", name = "D2GAME_CreatePortalObject_6FD13DF0", src = "D2MOO", kind = "func" },
+  { addr = "0x0056d130", name = "D2Common::Skills::SkillsServer::SERVER_SpawnPortal", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00572c10", name = "NPC_BeginInteraction", src = "libd2", kind = "func" },
+  { addr = "0x005738d0", name = "MONSTER_StartAiAndRegenTimers", src = "libd2", kind = "func", b_candidate = "0x00571700", b_window = 96 },
+  { addr = "0x00573cb0", name = "MONSTER_InitStats", src = "libd2", kind = "func" },
+  { addr = "0x00576330", name = "D2Common::Unit::SUnitNpc::SUNITNPC_GenerateNpcItems", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0057c6c0", name = "D2Common::Unit::SUnitDmg::DAMAGE_ApplyDamageToUnit", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0057ccb0", name = "D2Common::Unit::SUnitDmg::SERVER_KillMonster", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0057cee0", name = "SUNITDMG_ExecuteMissileDamage", src = "D2MOO", kind = "func" },
+  { addr = "0x0057d810", name = "SUNITDMG_PreventMonsterHeal", src = "D2MOO", kind = "func" },
+  { addr = "0x0057e3f0", name = "D2Common::Unit::SUnitDmg::CALC_Experience", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x005828e0", name = "Shrines_RefillFunction", src = "libd2", kind = "func", b_candidate = "0x00580800", b_window = 96 },
+  { addr = "0x00586ad0", name = "OBJECTEVENT_DefaultCallback", src = "libd2", kind = "func" },
+  { addr = "0x00594270", name = "ACT1Q4_CreateUberRunPortal", src = "D2MOO", kind = "func", b_candidate = "0x00591fd0", b_window = 64 },
+  { addr = "0x00594280", name = "ACT1Q4_CreateUberFinalePortal", src = "D2MOO", kind = "func", b_candidate = "0x00591fe0", b_window = 64 },
+  { addr = "0x005a1650", name = "MONSTERUNIQUE_UMod30_AuraEnchanted", src = "D2MOO", kind = "func" },
+  { addr = "0x005a3250", name = "MONSTERUNIQUE_QuestCompleteModeChange", src = "D2MOO", kind = "func", b_candidate = "0x005a0d40", b_window = 96 },
+  { addr = "0x005a4440", name = "SpawnMonster", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x005a4440", name = "D2Common::Monsters::Monsters::SERVER_SpawnMonster", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x005a5be0", name = "D2Game::Player::PlayerScreen::PARTYSCREEN_SendPartyInvite", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x005a5e50", name = "D2Game::Player::PlayerScreen::PARTYSCREEN_ToggleHostile", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x005a60e0", name = "SetHostileRelation", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x005a60e0", name = "D2Game::Player::PlayerScreen::PARTYSCREEN_SetHostileRelation", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x005a78a0", name = "MONSTERMODE_GetCallbackTableRecord", src = "D2MOO", kind = "func", b_candidate = "0x005a52b0", b_window = 96 },
+  { addr = "0x005b15d0", name = "AITHINK_GetAiTableRecord", src = "D2MOO", kind = "func", b_candidate = "0x005af1b0", b_window = 96 },
+  { addr = "0x005b1cf0", name = "MONSTERSPAWN_SetupBossMods", src = "D2MOO", kind = "func" },
+  { addr = "0x005b2f20", name = "SpawnMonsterWithMode", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x005b2f20", name = "D2Game::Monster::Monster::Create::SpawnMonsterAtRoomPos", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x005bdb20", name = "SEED_RollChampionPack", src = "libd2", kind = "func" },
+  { addr = "0x005bde80", name = "MONREGION_RollRandomMonsterType", src = "libd2", kind = "func" },
+  { addr = "0x005be020", name = "MONSTERREGION_CheckSpawnDensity", src = "libd2", kind = "func" },
+  { addr = "0x005be290", name = "SKILLITEM_pSpell02_CastPortal", src = "D2MOO", kind = "func" },
+  { addr = "0x005be290", name = "D2Common::Skills::SkillItem::SKILLITEM_TownPortalScrollSpell", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x005c1560", name = "ITEMMOD_RollMagicAffixClassic", src = "libd2", kind = "func" },
+  { addr = "0x005c19a0", name = "ITEMMOD_GetMaxAffixGroupClassic", src = "libd2", kind = "func" },
+  { addr = "0x005c21d0", name = "ITEMMOD_RollRareAffixes", src = "libd2", kind = "func" },
+  { addr = "0x005c25c0", name = "ITEMMOD_GenerateSetItem", src = "libd2", kind = "func" },
+  { addr = "0x005c2970", name = "ITEMMOD_GenerateQualityItem", src = "libd2", kind = "func" },
+  { addr = "0x005c2d40", name = "ITEMMOD_ApplyCrudeQualityClassic", src = "libd2", kind = "func" },
+  { addr = "0x005c9800", name = "Skills_SrvDoFunc_020_Static", src = "libd2", kind = "func" },
+  { addr = "0x005dd140", name = "AIUTIL_TargetCallback_Ubers", src = "D2MOO", kind = "func" },
+  { addr = "0x005e0070", name = "QUESTSFX_UberPrimeEvil", src = "D2MOO", kind = "func" },
+  { addr = "0x005e8eb0", name = "AITHINK_CullPotentialTargetsForDiablo", src = "D2MOO", kind = "func", b_candidate = "0x005e7e50", b_window = 96 },
+  { addr = "0x005e9170", name = "DiabloAI", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x005e9170", name = "D2Game::Monster::AI::AI_Function1_Diablo", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x005e9dd0", name = "AITHINK_SpawnUberDiabloMinion", src = "D2MOO", kind = "func" },
+  { addr = "0x005e9df0", name = "AITHINK_Fn147_UberDiablo", src = "D2MOO", kind = "func", b_candidate = "0x005e8ea0", b_window = 96 },
+  { addr = "0x005e9df0", name = "D2Game::Monster::AI::AI_Function1_UberDiablo", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x005e8ea0", b_window = 96 },
+  { addr = "0x005ee5d0", name = "AI_Function1_Nihlathak", src = "libd2", kind = "func" },
+  { addr = "0x005ef320", name = "AI_Function1_BaalThrone", src = "libd2", kind = "func" },
+  { addr = "0x005f02c0", name = "AI_Function1_Fallen", src = "libd2", kind = "func" },
+  { addr = "0x005f1440", name = "AI_Function1_FallenShaman", src = "libd2", kind = "func" },
+  { addr = "0x005f78b0", name = "MephAI", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x005f78b0", name = "D2Game::Monster::AI::AI_Function1_Mephisto", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x005f7f10", name = "AITHINK_SpawnUberMephistoMinion", src = "D2MOO", kind = "func" },
+  { addr = "0x005f8010", name = "AITHINK_GetTargetForUberMinion", src = "D2MOO", kind = "func" },
+  { addr = "0x005f81c0", name = "AITHINK_Fn146_UberMephisto", src = "D2MOO", kind = "func" },
+  { addr = "0x005f81c0", name = "D2Game::Monster::AI::AI_Function1_UberMephisto", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x005f8c80", name = "AITHINK_Fn144_UberIzual", src = "D2MOO", kind = "func" },
+  { addr = "0x005fb410", name = "AITHINK_Fn076_EvilHole", src = "D2MOO", kind = "func" },
+  { addr = "0x005fc000", name = "AIBAAL_CullPotentialTargets", src = "D2MOO", kind = "func", b_candidate = "0x005fb1c0", b_window = 96 },
+  { addr = "0x005fc130", name = "AI_BAAL_SelectWeightedAction", src = "libd2", kind = "func" },
+  { addr = "0x005fc450", name = "AI_Baal_SelectActionWeighted", src = "libd2", kind = "func" },
+  { addr = "0x005fcb60", name = "AIBAAL_MainSkillHandler", src = "D2MOO", kind = "func" },
+  { addr = "0x005fcfe0", name = "BaalAI", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x005fcfe0", name = "D2Game::Monster::AI::Baal::AI_Function1_BaalCrab", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x005fd0f0", name = "AIBAAL_SpawnUberBaalMinion", src = "D2MOO", kind = "func" },
+  { addr = "0x005fd200", name = "AITHINK_Fn145_UberBaal", src = "D2MOO", kind = "func" },
+  { addr = "0x005fd200", name = "D2Game::Monster::AI::Baal::AI_Function1_UberBaal", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x005ffd40", name = "D2CMP::SpriteCache::GFX_InitCelDataCache", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00600b80", name = "D2CMP::Pallete::PALETTE_InitItemPalettes", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x005ffd10", b_window = 96 },
+  { addr = "0x006019f0", name = "D2CMP::CelCmp::IMAGE_GetFramesCount", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00604ae0", name = "TILEPROJECT_LookupTilesInAllProjects", src = "libd2", kind = "func" },
+  { addr = "0x00609aa0", name = "D2CMP::TileCmp::TILECMP_Generate25SubTiles", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00611830", name = "TxtExperienceGetLine", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x00611830", name = "D2Common::DataTbls::DataTbls::TXT_Experience_GetLine", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00611d30", name = "TxtDifficultyLevelsGetLine", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x00611d30", name = "D2Common::DataTbls::DataTbls::GetDifficultyLevels", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x006122f0", name = "D2Common::DataTbls::DataTbls::CompileTxt", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00619300", name = "D2Common::DataTbls::DataTbls::TXT_InitTxtFiles", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0061a070", name = "D2Common::Dungeon::Dungeon::AddRoomData", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0061a0c0", name = "D2Common::Dungeon::Dungeon::RemoveRoomData", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0061afd0", name = "D2Common::Dungeon::Dungeon::FreeAct", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0061c040", name = "DRLGENV_UpdateCycleIndex", src = "libd2", kind = "func" },
+  { addr = "0x0061db70", name = "D2Common::DataTbls::LvlTbls::TXT_Levels_GetLine", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0061e470", name = "GetLayer", src = "d2-dedicated-server", kind = "func", b_candidate = "0x0061e4a0", b_window = 24 },
+  { addr = "0x0061e470", name = "TxtLevelDefsGetLine", src = "d2-dedicated-server", kind = "func", b_candidate = "0x0061e4a0", b_window = 24 },
+  { addr = "0x0061e470", name = "D2Common::DataTbls::LvlTbls::TXT_LevelDefs_GetLine", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x0061e4a0", b_window = 24 },
+  { addr = "0x0061f0b0", name = "TxtLvlPrestGetLine", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x0061f0b0", name = "D2Common::DataTbls::LvlTbls::TXT_LvlPrest_GetLine", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0061f310", name = "TXT_LvlWarp_Setup", src = "libd2", kind = "func" },
+  { addr = "0x00620870", name = "D2Common::Units::Units::GetCoords", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x006229f0", name = "D2Common::Units::Units::TestCollisionByCoordinates", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00625480", name = "D2Common::Stats::StatsEx::GetStatUnsignedValue", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00629a90", name = "TXT_ItemTypes_CheckEquivalence", src = "libd2", kind = "func" },
+  { addr = "0x0062cbe0", name = "ITEM_DeserializeFromBitBuffer", src = "libd2", kind = "func" },
+  { addr = "0x006315d0", name = "TXT_AllocTxt_items", src = "libd2", kind = "func" },
+  { addr = "0x006335a0", name = "TXT_Items_GetLine", src = "libd2", kind = "func" },
+  { addr = "0x006335f0", name = "TxtItemsGetLine", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x006335f0", name = "D2Common::DataTbls::ItemTbls::TXT_Items_GetLine", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00633680", name = "D2Common::DataTbls::ItemTbls::TXT_Items_ConvertItemCodeToItemClassId", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00633ee0", name = "TxtMagicAffixesGetLine", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x00633ee0", name = "D2Common::DataTbls::ItemTbls::TXT_magicaffixes_GetLine", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00634260", name = "TXT_RareAffixes_GetLine", src = "libd2", kind = "func" },
+  { addr = "0x00636b20", name = "TxtQualityItemsGetLine", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x00636b20", name = "D2Common::DataTbls::ItemTbls::TXT_QualityItems_GetLine", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00639df0", name = "D2Common::DataTbls::ItemStats::UNIT_GetUnitState", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0063efa0", name = "MONSTERS_GetMinionSpawnInfo", src = "D2MOO", kind = "func" },
+  { addr = "0x00640e90", name = "TxtObjectsGetLine", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x00640e90", name = "D2Common::DataTbls::ObjectTbls::TXT_Objects_GetLine", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x006414b0", name = "TxtShrinesGetLine", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x006414b0", name = "D2Common::DataTbls::ObjectTbls::TXT_Shrines_GetLine", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00642390", name = "D2Common::Drlg::Drlg::DRLG_ApplyRoomExStateFlags", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x00643820", b_window = 64 },
+  { addr = "0x006424a0", name = "D2Common::Drlg::Drlg::InitLevel", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x006427f0", name = "D2Common::Drlg::Drlg::GetActNoFromLevelNumber", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00642bb0", name = "D2Common::Drlg::Drlg::GetLevelAndAlloc", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00643690", name = "TXT_Skills_GetPassiveState", src = "libd2", kind = "func" },
+  { addr = "0x00643810", name = "GetSkill", src = "d2-dedicated-server", kind = "func", b_candidate = "0x00644c20", b_window = 64 },
+  { addr = "0x00643810", name = "D2Common::Skills::Skills::GetSkill", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x00644c20", b_window = 64 },
+  { addr = "0x006442a0", name = "D2Common::Skills::Skills::GetSkillLevel", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x006447b0", name = "GetSkillLevelById", src = "d2-dedicated-server", kind = "func", b_candidate = "0x00645b70", b_window = 24 },
+  { addr = "0x006447b0", name = "D2Common::Skills::Skills::GetSkillLevelById", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func", b_candidate = "0x00645b70", b_window = 24 },
+  { addr = "0x00645910", name = "D2Common::Skills::Skills::SKILLS_HasLineOfSight", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00645950", name = "SKILLS_HasLineOfSightToUnit", src = "libd2", kind = "func" },
+  { addr = "0x00647fb0", name = "PATH_CheckPathPointsInRoom", src = "libd2", kind = "func" },
+  { addr = "0x00648020", name = "PATH_GetTargetCoordinates", src = "libd2", kind = "func" },
+  { addr = "0x00648050", name = "PATH_ExtendPathEndpoint", src = "libd2", kind = "func" },
+  { addr = "0x00648120", name = "PATH_FindAlternateAroundObstacle", src = "libd2", kind = "func" },
+  { addr = "0x006492f0", name = "PATH_BuildDirectPathToTarget", src = "libd2", kind = "func" },
+  { addr = "0x00649970", name = "PATH_CalculatePath", src = "libd2", kind = "func" },
+  { addr = "0x0064c4c0", name = "TileLibrary_AddCollision", src = "libd2", kind = "func" },
+  { addr = "0x0064c790", name = "TileLibrary_SetupCollision", src = "libd2", kind = "func" },
+  { addr = "0x0064d4e0", name = "CheckCollision_BlockPlayer_Cross", src = "libd2", kind = "func" },
+  { addr = "0x0064d7c0", name = "CheckCollision_BlockPlayer_BoundingBox1", src = "libd2", kind = "func" },
+  { addr = "0x0064d910", name = "Collision::CheckCollision_BlockPlayer_Type", src = "libd2", kind = "func" },
+  { addr = "0x0064d910", name = "CheckCollision_BlockPlayer_Type", src = "libd2", kind = "func" },
+  { addr = "0x0064d9b0", name = "CheckCollision_BlockAll_Width", src = "libd2", kind = "func" },
+  { addr = "0x0064d9b0", name = "CheckCollisionWidth", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x0064d9b0", name = "D2Common::Collision::Collision::CheckCollision_BlockAll_Width", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x006538a0", name = "MONSTER_CalculateLevelScaledStats", src = "libd2", kind = "func" },
+  { addr = "0x006541c0", name = "TC_GenerateAutoItemTypeTreasureClasses", src = "libd2", kind = "func" },
+  { addr = "0x00654440", name = "TC_ParseTreasureClassEntry", src = "libd2", kind = "func" },
+  { addr = "0x00654e00", name = "TC_GetParsedTreasureClassByLevel", src = "libd2", kind = "func" },
+  { addr = "0x006556e0", name = "TxtSuperUniquesGetLine", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x006556e0", name = "D2Common::DataTbls::MonsterTbls::TXT_SuperUniques_GetLine", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00656900", name = "TxtNpcGetLine", src = "d2-dedicated-server", kind = "func" },
+  { addr = "0x00656900", name = "D2Common::DataTbls::MonsterTbls::TXT_npc_GetLine", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x006597e0", name = "DATATBLS_LinkerMonsterPreset", src = "libd2", kind = "func" },
+  { addr = "0x00659b40", name = "MONSTERTBLS_GetMonPresetRecord", src = "libd2", kind = "func" },
+  { addr = "0x0065a390", name = "TXT_AllocItemDropData", src = "libd2", kind = "func" },
+  { addr = "0x0065c310", name = "D2Game::Quests::QuestRecord::GetQuestState", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0065e620", name = "ITEMMOD_CanApplyAutomod", src = "libd2", kind = "func" },
+  { addr = "0x0065e7d0", name = "ITEMMOD_MatchesRepairType", src = "libd2", kind = "func" },
+  { addr = "0x0065e9e0", name = "ITEMMOD_RollRandomValue", src = "libd2", kind = "func" },
+  { addr = "0x0065e9e0", name = "ITEMMODS_RollRandomValueInRange", src = "D2MOO", kind = "func" },
+  { addr = "0x0065f590", name = "ITEMPROP_SetSockets", src = "libd2", kind = "func" },
+  { addr = "0x0065fba0", name = "ITEMMODS_PropertyFunc36", src = "D2MOO", kind = "func" },
+  { addr = "0x0065fd20", name = "ITEMPROP_ApplyEthereal", src = "libd2", kind = "func" },
+  { addr = "0x0065fd70", name = "ITEMMOD_ApplyPropertyToUnitStatsExpansion", src = "libd2", kind = "func" },
+  { addr = "0x006658e0", name = "DRLGPRESET_GetObjectIdFromActTable", src = "libd2", kind = "func" },
+  { addr = "0x006667d0", name = "D2Common::Drlg::Preset::DRLGPRESET_InitGridsFromDS1File", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x00668a90", name = "DATATBLS_CubeMainOutputParser", src = "D2MOO", kind = "func" },
+  { addr = "0x0066b880", name = "DRLGCOORDS_IsAdjacentOrOverlapping", src = "libd2", kind = "func" },
+  { addr = "0x0066bc20", name = "D2Common::Drlg::DrlgRoom::DefineRoomsNear", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0066be10", name = "DRLGROOMEX_AllocRoomTile", src = "libd2", kind = "func" },
+  { addr = "0x0066bfd0", name = "D2Common::Drlg::DrlgRoom::GetRGB_IntensityFromRoomEx", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0066c370", name = "DRLGROOMEX_InitNearRoomsAndVisTiles", src = "libd2", kind = "func" },
+  { addr = "0x0066c370", name = "sub_6FD77BB0", src = "D2MOO", kind = "func" },
+  { addr = "0x0066d820", name = "D2Common::Drlg::DRLGROOMTILE_GetTileLibraryEntry", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0066d960", name = "DRLGPRESET_FindPresetTypeIndex", src = "libd2", kind = "func" },
+  { addr = "0x0066d9e0", name = "Preset::CreatesPresets", src = "libd2", kind = "func" },
+  { addr = "0x0066dc50", name = "DRLGROOMTILE_CreateWallTileData", src = "libd2", kind = "func" },
+  { addr = "0x0066dde0", name = "D2Common::Drlg::DRLGROOMTILE_FillTileData", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0066e060", name = "DRLGROOMTILE_CreateShadowTileFromGrid", src = "libd2", kind = "func" },
+  { addr = "0x0066e160", name = "DRLGROOMTILE_SetWarpTileDirection", src = "libd2", kind = "func" },
+  { addr = "0x0066e260", name = "DRLGROOMTILE_SetupWarpTile", src = "libd2", kind = "func" },
+  { addr = "0x0066e260", name = "D2Common::Drlg::RoomTile::DRLGROOMTILE_SetupWarpTile", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0066e360", name = "DRLGROOMTILE_InitWarpCacheTiles", src = "libd2", kind = "func" },
+  { addr = "0x0066e740", name = "DRLGROOMTILE_UpdateTileType", src = "libd2", kind = "func" },
+  { addr = "0x0066e940", name = "DRLGROOMTILE_UpdateOrAddTile", src = "libd2", kind = "func" },
+  { addr = "0x0066e9b0", name = "DRLGROOMTILE_LoadInitRoomTiles", src = "D2MOO", kind = "func" },
+  { addr = "0x0066fad0", name = "DRLGOUTDOOR_ApplyLvlSubTileData", src = "libd2", kind = "func" },
+  { addr = "0x0066fcf0", name = "DRLGOUTDOOR_CheckSubTileOverlap", src = "libd2", kind = "func" },
+  { addr = "0x00673b30", name = "DRLGMAZE_GenerateLevel", src = "D2MOO", kind = "func" },
+  { addr = "0x00675360", name = "DRLGOUTDOORS_GenerateLevel", src = "D2MOO", kind = "func" },
+  { addr = "0x00677030", name = "DRLGOUTPLACE_LinkAct5Ubers", src = "D2MOO", kind = "func" },
+  { addr = "0x006775c0", name = "DRLGACT_SetWarpConnectionsBetweenTwoAreas", src = "libd2", kind = "func" },
+  { addr = "0x006777d0", name = "DRLGOUTPLACE_CalcSubLevelPlacement", src = "libd2", kind = "func" },
+  { addr = "0x00677880", name = "DRLGLEVEL_FixDrlgLevelForSpiderForest", src = "libd2", kind = "func" },
+  { addr = "0x00678910", name = "DRLGLEVEL_FixDrlgLevelForLowerKurast", src = "libd2", kind = "func" },
+  { addr = "0x006789b0", name = "DRLGActMisc_InitAct3", src = "libd2", kind = "func", b_candidate = "0x0067b7d0", b_window = 64 },
+  { addr = "0x00678ad0", name = "DRLGOUTPLACE_CreateLevelConnections", src = "D2MOO", kind = "func", b_candidate = "0x0067b8f0", b_window = 64 },
+  { addr = "0x00678c10", name = "DRLGPATH_GetDirectionIndexPacked", src = "libd2", kind = "func" },
+  { addr = "0x00678d10", name = "DRLGPATH_GetPathDirectionPacked", src = "libd2", kind = "func" },
+  { addr = "0x00678df0", name = "DRLGPATH_GetPathDirectionTripletPacked", src = "libd2", kind = "func" },
+  { addr = "0x00679380", name = "DRLGPATH_GetWeightedDistancePacked", src = "libd2", kind = "func" },
+  { addr = "0x006793e0", name = "DRLGPATH_FindNonBlockedDirectionFromTriplet", src = "libd2", kind = "func" },
+  { addr = "0x00679c80", name = "PATH_FindPathToward", src = "libd2", kind = "func" },
+  { addr = "0x0067a630", name = "DRLGPATH_AdvanceNodeDirection", src = "libd2", kind = "func", b_candidate = "0x0067d580", b_window = 96 },
+  { addr = "0x0067a690", name = "DRLGPATH_AdvancePathNodeChain", src = "libd2", kind = "func" },
+  { addr = "0x0067a740", name = "DRLGPATH_AStarExpandNode", src = "libd2", kind = "func" },
+  { addr = "0x0067a9f0", name = "DRLGPATH_ExtractPathFromResult", src = "libd2", kind = "func" },
+  { addr = "0x0067aaa0", name = "DRLGPATH_FindPathAStar", src = "libd2", kind = "func" },
+  { addr = "0x0067ad00", name = "PATH_FindPathAStar", src = "libd2", kind = "func" },
+  { addr = "0x0067c570", name = "D2Common::Drlg::DrlgGrid::GetGridFlags", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "func" },
+  { addr = "0x0067c600", name = "DrlgGrid::FlagOperations", src = "libd2", kind = "func" },
+  { addr = "0x0067f980", name = "DRLGOUTDESR_InitAct2OutdoorLevel", src = "D2MOO", kind = "func" },
+  { addr = "0x006809c0", name = "DRLGOUTROOM_InitGridNeighborBuffer", src = "libd2", kind = "func" },
+  { addr = "0x00680a70", name = "DRLGGRID_SetOutRoomEdgeFlags", src = "libd2", kind = "func" },
+  { addr = "0x00680b10", name = "DRLGOUTROOM_ComputeWallOrientations", src = "libd2", kind = "func" },
+  { addr = "0x00680c80", name = "DRLGOUTROOM_InitAct1RoomGridCells", src = "libd2", kind = "func", b_candidate = "0x00683c90", b_window = 96 },
+  { addr = "0x006c0bc0", name = "SKILLS_CompileSkillFormula", src = "libd2", kind = "func" },
+  { addr = "0x006e3528", name = "BAALWAVES_UniqueHardcodedIndex", src = "libd2", kind = "data" },
+  { addr = "0x006e7d1c", name = "DAT_006e7d1c", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x006f1fac", name = "gaAct5SpecialPresetTable_0", src = "libd2", kind = "data" },
+  { addr = "0x00711254", name = "nAutoMapZoomDivisor", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x0071146c", name = "ScreenSizeX", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x00711470", name = "ScreenSizeY", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x007114d0", name = "NET_D2GS_CLIENT_INCOMING", src = "libd2", kind = "data" },
+  { addr = "0x00725a74", name = "D2Client::NPC::D2NpcMenuOptionsCount", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x00726c48", name = "D2Client::NPC::D2NpcMenuOptions", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x00730ae8", name = "NET_D2GS_CLIENT_INCOMING_SIZE", src = "libd2", kind = "data" },
+  { addr = "0x00730dc0", name = "NET_D2GS_CLIENT_OUTGOING_SIZE", src = "libd2", kind = "data" },
+  { addr = "0x00731004", name = "GameSeed", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x00744304", name = "sgptDataTable", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x007795d4", name = "D2IniData_launcher", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x007795e8", name = "gnSelectedCharGameState", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x007795ec", name = "OogCurrentCharSelectionMode", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x00779dc0", name = "gpCharSelPendingEntry", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x007a0438", name = "D2IniData_client", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x007a0610", name = "eD2GSGameType_007a0610", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x007a5164", name = "D2Client::UI::Automap::sgpAutomapLayerEx", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x007a5198", name = "nAutoMapScrollX", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x007a5208", name = "MouseYOffset", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x007a520c", name = "MouseXOffset", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x007a5270", name = "ClientSideUnitHashTables", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x007a5e70", name = "ServerSideUnitHashTables", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x007a6a70", name = "pPlayerUnit", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x007a6a90", name = "gbSuppressItemSelection", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x007a6aac", name = "MouseY", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x007a6ab0", name = "MouseX", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x007bf06c", name = "gbWaypointButtonPressed", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x007bf06d", name = "ClickingDownOnWaypointEntry", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x007bf085", name = "D2Client::Waypoint::Waypoint::bNeedAllocation", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x007c8ca8", name = "hInstance", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+  { addr = "0x007c8cbc", name = "hwndD2GFX_Window", src = "d2-dedicated-server/docs/mac-address-map.md", kind = "data" },
+]

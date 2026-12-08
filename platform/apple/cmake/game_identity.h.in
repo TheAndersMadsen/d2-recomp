@@ -1,0 +1,5 @@
+#ifndef D2R_APPLE_GAME_IDENTITY_H
+#define D2R_APPLE_GAME_IDENTITY_H
+/* Hash metadata only; never an embedded PE or game asset. */
+#define D2R_GAME_PE_SHA256 "@D2R_GAME_PE_SHA256@"
+#endif

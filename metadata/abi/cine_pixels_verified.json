@@ -1,0 +1,251 @@
+{
+  "schema_version": 1,
+  "status": "verified_bounded_pixel_packing_and_dispatch",
+  "runtime_ready": false,
+  "scope": "Exact 1.14b pair, Glide helper 0x0050de50 format 2, unscaled positive-pitch original blitter replay with authored planes; not decode, playback or production support.",
+  "binaries": {
+    "game": {
+      "path": "priv/game/1.14b/PC/Game.exe",
+      "sha256": "0680e266b1fbbc8e7815b0a7c4f67267de38fd9063fceeae2da0306389a52178",
+      "size_bytes": 3590120,
+      "pe_file_version": "1.14.1.68",
+      "image_base": "0x400000"
+    },
+    "bink": {
+      "path": "priv/game/1.14b/PC/binkw32.dll",
+      "sha256": "3cd2c70b7245d5d358a5d7d36c8ec68195818a3197cf02d72debeb6f7cd4f273",
+      "size_bytes": 200704,
+      "pe_file_version": "3.0.0.0",
+      "image_base": "0x10000000"
+    }
+  },
+  "packing": {
+    "format": 2,
+    "bytes_per_pixel": 4,
+    "effective_flags": "copy_flags OR (object[+0x20] AND 0x70030000)",
+    "byte_order_without_0x10000": [
+      "B",
+      "G",
+      "R",
+      "zero"
+    ],
+    "little_endian_word_without_0x10000": "0x00RRGGBB",
+    "byte_order_with_0x10000": [
+      "R",
+      "G",
+      "B",
+      "zero"
+    ],
+    "little_endian_word_with_0x10000": "0x00BBGGRR",
+    "fourth_byte": 0,
+    "alpha_semantics": "Zero padding written by converters, not preserved destination alpha, not opaque 255, and not decoded or premultiplied alpha. Presentation alpha treatment is not established.",
+    "flag_0x20000": "Grayscale output: equal first three channels, zero fourth; chroma ignored. Scalar and MMX numeric luma conversion is not universally identical.",
+    "flag_0x10000": "Swaps OUTPUT red/blue via both source-pointer and conversion-table swaps; it is not merely a source chroma-plane swap.",
+    "source_fixture": "16x16 Y plane, then 8x8 V plane, then 8x8 U plane, source pitch 16; internal controlled fixture only, not a host decoder API layout requirement."
+  },
+  "dispatch": {
+    "descriptor_va": "0x1002da88",
+    "initializer_va": "0x1000ab20",
+    "blitter_va": "0x1000bea0",
+    "selector_va": "0x1000c2d0",
+    "cpu_probe_va": "0x100112f0",
+    "mmx_global_va": "0x1002f680",
+    "mmx_eligibility": "CPUID availability through EFLAGS.ID toggle, then CPUID leaf 1 EDX bit 23. Selector uses MMX only when global nonzero and effective copy bit 0x40000 clear. No SSE-specific branch in this selector.",
+    "force_scalar_bit": "0x40000",
+    "force_scalar_scope": "Explicit blitter/copy flag; not inherited through 0x70030000 object mask.",
+    "color_scalar": {
+      "bulk_even_source_x": "0x100131e0",
+      "bulk_odd_source_x": "0x10013500",
+      "single_row": "0x1000bcb0",
+      "two_row_prefix_tail": "0x1000bd80"
+    },
+    "color_mmx": {
+      "bulk_even_source_x": "0x10012cb0",
+      "bulk_odd_source_x": "0x10012f00",
+      "single_row": "0x1000bcb0",
+      "two_row_prefix_tail": "0x1000bd80"
+    },
+    "grayscale_scalar": {
+      "bulk": "0x10017a50",
+      "single_row": "0x1000b500",
+      "two_row_prefix_tail": "0x1000b550"
+    },
+    "grayscale_mmx": {
+      "bulk": "0x10017900",
+      "single_row": "0x1000b500",
+      "two_row_prefix_tail": "0x1000b550"
+    },
+    "bulk_global_even": "0x10036340",
+    "bulk_global_odd": "0x10036b5c",
+    "single_row_global": "0x10038f7c",
+    "two_row_prefix_tail_global": "0x1003abb0",
+    "alignment": "Wrapper uses scalar prefixes/tails and odd first/final rows. Bulk parity is remaining source x after the selected prefix, not simply destination alignment. RDTSC tuning can choose prefix strategy without changing scalar/MMX eligibility."
+  },
+  "scaling": {
+    "mask": "0x70000000",
+    "verified_replay_mode": "0x00000000",
+    "supported_runtime_modes": [],
+    "identified_only": [
+      {
+        "mode": "0x10000000",
+        "observation": "Separate scratch/row-expansion dispatch; prior open evidence doubles output height."
+      },
+      {
+        "mode": "0x20000000",
+        "observation": "Wrapper doubles destination pitch; not exercised."
+      },
+      {
+        "mode": "0x30000000",
+        "observation": "Separate horizontal-expansion converter family; prior open evidence doubles output width."
+      },
+      {
+        "mode": "0x40000000",
+        "observation": "Scratch/row expansion plus horizontal-expansion converter family; prior open evidence doubles both dimensions."
+      },
+      {
+        "mode": "0x50000000",
+        "observation": "Horizontal-expansion family and doubled destination pitch; not exercised."
+      },
+      {
+        "mode": "0x60000000",
+        "observation": "Wrapper halves source y, copy height and source height and doubles source/destination pitch; not exercised."
+      },
+      {
+        "mode": "0x70000000",
+        "observation": "No special case among compared modes in inspected wrapper/selector; semantics not established."
+      }
+    ],
+    "limits": "Identifying branches does not verify complete scaling, dimension/crop/odd-edge parity, negative pitch or allocation behavior."
+  },
+  "replay": {
+    "engine": "Existing Unicorn 2.1.4; private frozen package, no installation",
+    "entry_points": [
+      "0x1000ab20",
+      "0x1000bea0"
+    ],
+    "cpu_inputs": "Authored CPUID leaf 1 responses with MMX clear/set; EFLAGS availability test and original dispatch run. RDTSC availability state preset to 1 to bypass Win32 SEH probe; deterministic RDTSC responses for alignment tuning. No converter bytes patched.",
+    "bounds": "300000-instruction limit per call; execution restricted to initializer, CPUID probe, unscaled wrapper/selector, prefix tuner and selected converters; no imports or decoder entry. Original-code/source writes forbidden; complete 64 KiB destination compared including poison guards.",
+    "flags": [
+      "0x2",
+      "0x10002",
+      "0x20002",
+      "0x30002",
+      "0x40002"
+    ],
+    "coverage": "Ten constant YUV vectors plus spatially distinct Y/V/U patterns; five size/crop/alignment shapes; scalar and MMX CPU responses. Both color bulk parities, single rows and two-row prefixes/tails; grayscale families.",
+    "oracle": "Independent authored integer arithmetic from inspected initializer constants for color; grayscale checked against two separately derived luma formulas plus equal channels/zero pad. Not an SDK formula or universal CPU bit-parity claim.",
+    "negative_controls": [
+      "five nonidentity first-three-channel permutations",
+      "fourth byte 255",
+      "fourth byte preserved poison",
+      "input chroma planes swapped",
+      "bit 0x10000 incorrectly treated only as input chroma swap"
+    ],
+    "reproduce": "nice -n 10 build/venv/bin/python -B build/w25-bink-packing/verify.py",
+    "case_count": 550,
+    "pixels_checked": 11880,
+    "covered_distinct_converter_entries": 10,
+    "retained_initial_suite": "build/w25-bink-packing/replay-h1rr2mj9/replay.json"
+  },
+  "evidence_ranges": [
+    {
+      "id": "format2_copy_dispatch",
+      "binary": "bink",
+      "va_start": "0x10008b80",
+      "va_end_exclusive": "0x10009210",
+      "sha256": "c9462aa821e58c4bfaf41b2383f7808b82692c17739f74032ea698c425fd944d"
+    },
+    {
+      "id": "initializer",
+      "binary": "bink",
+      "va_start": "0x1000ab20",
+      "va_end_exclusive": "0x1000b16d",
+      "sha256": "ad9795f2314b1fad11125df5db5bb1f9221bc0db167367a7c29f30979b90d4a4"
+    },
+    {
+      "id": "gray_edges",
+      "binary": "bink",
+      "va_start": "0x1000b500",
+      "va_end_exclusive": "0x1000b5d1",
+      "sha256": "e96f9223be6ad2327407113756740036264b2f0d2235dfc028c70cc0cdd0da01"
+    },
+    {
+      "id": "color_edges",
+      "binary": "bink",
+      "va_start": "0x1000bcb0",
+      "va_end_exclusive": "0x1000bea0",
+      "sha256": "5cb3249f3db47d774531f9d00886c293a69bc7eefd5d379c07cfefb7c61391fc"
+    },
+    {
+      "id": "wrapper_and_dispatch",
+      "binary": "bink",
+      "va_start": "0x1000bea0",
+      "va_end_exclusive": "0x1000caad",
+      "sha256": "35ceea1443fad90765c9f59429268f516600a9e3b49674343a8aa173ddd4e8bd"
+    },
+    {
+      "id": "prefix_tuning",
+      "binary": "bink",
+      "va_start": "0x1000d000",
+      "va_end_exclusive": "0x1000d0f7",
+      "sha256": "511b76df9ef9ac6ff28366ee1b6bbd2d87166df16012bcbbcefa33deeb7d8093"
+    },
+    {
+      "id": "cpu_probe",
+      "binary": "bink",
+      "va_start": "0x100112f0",
+      "va_end_exclusive": "0x1001132d",
+      "sha256": "97eb582459d48af65d4d395f7c1cebd6a32d6e62c97dddfd1ac727636cb16bba"
+    },
+    {
+      "id": "color_bulk_scalar_and_mmx",
+      "binary": "bink",
+      "va_start": "0x10012cb0",
+      "va_end_exclusive": "0x100138ca",
+      "sha256": "2c0eeb8b903bdf64cfda5d2e1b84903dd1e20113a7a63fcd9f6f5e451e2ca5f7"
+    },
+    {
+      "id": "gray_bulk_scalar_and_mmx",
+      "binary": "bink",
+      "va_start": "0x10017900",
+      "va_end_exclusive": "0x10017b23",
+      "sha256": "b56acb6a4189232a96213b860192a5448000485d50da84b919bed7947cce690b"
+    },
+    {
+      "id": "format2_descriptor",
+      "binary": "bink",
+      "va_start": "0x1002da88",
+      "va_end_exclusive": "0x1002db8c",
+      "sha256": "06ffc552fad1c7fe74257b59246fea300deb51ab511236344a3e036917e81a2e"
+    },
+    {
+      "id": "mmx_constants",
+      "binary": "bink",
+      "va_start": "0x1002dfb8",
+      "va_end_exclusive": "0x1002e038",
+      "sha256": "78e73929ffefd96f4615cd623c07c31a0e2164561445eea5716ca3f023a983ad"
+    },
+    {
+      "id": "game_frame",
+      "binary": "game",
+      "va_start": "0x50de50",
+      "va_end_exclusive": "0x50df31",
+      "sha256": "57234646fde2ea6d4d6ed8565e4496036b9eec3cdcc829c9c7983fd9db605bfb"
+    },
+    {
+      "id": "game_loop",
+      "binary": "game",
+      "va_start": "0x50df40",
+      "va_end_exclusive": "0x50e16f",
+      "sha256": "bc11ebae1ed6f33f9b81938e929e063e958c6d93aa17c0fcfc118edd6605b8ff"
+    }
+  ],
+  "private_audit": "build/w25-bink-packing/audit-qmjrzpts",
+  "unknowns": [
+    "No scaling mode is runtime-approved; negative pitch and masked-copy variants are not replayed.",
+    "No decoded media was supplied to the replay; no real Bink object or full CopyToBuffer/DoFrame/NextFrame/Wait execution.",
+    "No complete colorimetry, all-byte-input numeric equivalence, SDK compatibility, alpha blending or host GPU format contract.",
+    "No guest framebuffer capacity/lifetime/presentation validation, sound ABI, timing synchronization or production registration.",
+    "No aggregate, boot, world-frame, Apple launch, multiplayer or guest-resume claim."
+  ]
+}

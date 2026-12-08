@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  d2r-macos Info.plist template — CMake substitutes ID and minimum OS.
+  Base bundle key layout adapted from AbyssEngine extra/macos/MacOSXBundleInfo.plist.in,
+  commit 885eea067f0d41a4fb75de2e88b3704215859a58 (MIT, Timothy Sarbin 2024).
+  Full notice and adaptation inventory: docs/THIRD_PARTY.md.
+
+  Notes:
+  - arm64-first target (universal2 optional later); see docs/research/apple-targets.md §1.2.
+  - The app bundles ZERO game assets. Users provide their own Diablo II files
+    (MPQs) at runtime; nothing here may reference game data, Blizzard
+    trademarks, or the "Diablo" name (App Review looks at metadata, §6.2).
+  - Bundle id is a placeholder until signing identity/team is chosen.
+-->
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleName</key>
+	<string>d2r-macos</string>
+	<key>CFBundleDisplayName</key>
+	<string>D2 Recomp</string>
+	<key>CFBundleExecutable</key>
+	<string>d2r-macos</string>
+	<key>CFBundleIdentifier</key>
+	<string>@D2R_BUNDLE_IDENTIFIER@</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.0</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<!-- Icon from Assets.xcassets (original artwork); actool emits AppIcon.icns. -->
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIconName</key>
+	<string>AppIcon</string>
+	<key>NSAccentColorName</key>
+	<string>AccentColor</string>
+	<!-- Human-readable "usage" strings: what the app is and why it asks for files. -->
+	<key>NSHumanReadableCopyright</key>
+	<string>Copyright © 2026 d2-recomp contributors. Ships without game data; bring your own legally obtained files.</string>
+	<key>NSHumanReadableDescription</key>
+	<string>A native game host. Import your own legally obtained installation files into this app's storage.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Connect to and host multiplayer games with other players on your local network.</string>
+	<!-- macOS 13.0 floor; configured minimum matches the deployment target. -->
+	<key>LSMinimumSystemVersion</key>
+	<string>@D2R_MINIMUM_OS@</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.role-playing-games</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>LSMultipleInstancesProhibited</key>
+	<true/>
+</dict>
+</plist>

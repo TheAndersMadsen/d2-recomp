@@ -1,0 +1,288 @@
+# fleet_verified.toml — 1.14b Game.exe addresses that fleet agents verified
+# directly in 1.14b (Ghidra decompile/disassembly or a native run), with the
+# names naming assigned in D2MOO style (MODULE_Verb). Facts only.
+#
+# Consumed by tools/recomp/port_names.py as source "fleet" (direct 1.14b
+# evidence, highest weight). Where a community 1.14d name maps to the same
+# address through the version map, port_names.py keeps both (alias) and
+# reports agreement; see docs/reversing/NAMES.md.
+#
+# Fields: address (1.14b VA), name, kind (func|data|label), agent (who
+# verified), evidence (where the private proof lives, under build/), note.
+
+schema = 1
+
+# ---- net-protocol (docs/fleet/outbox/net-protocol.md, 2026-10-07) ----
+[[entry]]
+address = 0x529300
+name = "NET_GetServerToClientPacketSize"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-1.json; reads table 0x72E958 (181 x int32)"
+
+[[entry]]
+address = 0x529600
+name = "NET_GetClientToServerPacketSize"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-1.json; reads table 0x72EC30 (113 x int32)"
+
+[[entry]]
+address = 0x72E958
+name = "gpnServerToClientPacketSizes"
+kind = "data"
+agent = "net-protocol"
+evidence = "build/net-protocol/table-xrefs.json; 181 x int32, equals libd2 1.14d fixed sizes"
+
+[[entry]]
+address = 0x72EC30
+name = "gpnClientToServerPacketSizes"
+kind = "data"
+agent = "net-protocol"
+evidence = "build/net-protocol/table-xrefs.json; 113 x int32"
+
+[[entry]]
+address = 0x4069C0
+name = "NET_CompressPacket"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-1.json; called from server send 0x528D40"
+
+[[entry]]
+address = 0x406A70
+name = "NET_DecompressPacket"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-2.json; called at 0x5286A5"
+
+[[entry]]
+address = 0x707778
+name = "gpnHuffmanCodeLengths"
+kind = "data"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-1.json; code-length table of the packet compressor"
+
+[[entry]]
+address = 0x528D40
+name = "SERVER_SendPacketToClient"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-2.json; compress-or-local-queue, raw 0xAF bypasses compression"
+
+[[entry]]
+address = 0x6C1930
+name = "NET_SendHelper"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-2.json; send helper after compression"
+
+[[entry]]
+address = 0x528340
+name = "CLIENT_SplitIncomingStream"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-2.json; client stream packet splitter"
+
+[[entry]]
+address = 0x5288C0
+name = "CLIENT_EnqueueLocalPacket"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-2.json"
+
+[[entry]]
+address = 0x528810
+name = "CLIENT_SendRaw"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-5.json; raw send wrapper via WS2_32 Ordinal_19 (send)"
+
+[[entry]]
+address = 0x5281E0
+name = "CLIENT_InitNetwork"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/host-init-disasm.json; client init after host-state switch"
+
+[[entry]]
+address = 0x5291B0
+name = "NET_IsLocalQueueMode"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-3.json; tests global 0x87AD50 for 1 or 2"
+
+[[entry]]
+address = 0x87AD50
+name = "gnNetQueueMode"
+kind = "data"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-3.json"
+
+[[entry]]
+address = 0x528120
+name = "CLIENT_ConnectThreadProc"
+kind = "label"
+agent = "net-protocol"
+evidence = "build/net-protocol/host-init-disasm.json; thread entry, not a Ghidra function yet"
+
+[[entry]]
+address = 0x528540
+name = "CLIENT_ReceiveThreadProc"
+kind = "label"
+agent = "net-protocol"
+evidence = "build/net-protocol/host-init-disasm.json; thread entry referenced in 0x528A60"
+
+[[entry]]
+address = 0x45AF40
+name = "CLIENT_DispatchServerPacket"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-2.json; reads handler table 0x710F70"
+
+[[entry]]
+address = 0x45B1D0
+name = "CLIENT_DispatchServerPacketSecondary"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-2.json; +8 secondary callback path"
+
+[[entry]]
+address = 0x710F70
+name = "gpClientPacketHandlerTable"
+kind = "data"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-2.json; 175 x 12 {handler, size, secondary}"
+
+[[entry]]
+address = 0x54B550
+name = "SERVER_DispatchGameplayPacket"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-8.json; table 0x6E2010 stride 8, opcodes 1..0x66"
+
+[[entry]]
+address = 0x6E2010
+name = "gpServerGameplayPacketTable"
+kind = "data"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-8.json; stride 8, handler at +0"
+
+[[entry]]
+address = 0x53CE40
+name = "SERVER_DispatchSystemPacket"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-7.json; switch over 0x67..0x70"
+
+[[entry]]
+address = 0x53D120
+name = "SERVER_PreprocessGamePacket"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-7.json"
+
+[[entry]]
+address = 0x53CD50
+name = "SERVER_ValidateJoinVersion"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-6.json; compares packet major version to 14, returns 0x10 on mismatch"
+
+[[entry]]
+address = 0x52AA70
+name = "SERVER_DrainIncomingPackets"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-5.json; drained by open-server thread, calls 0x53CE40"
+
+[[entry]]
+address = 0x52D660
+name = "SERVER_TickGames"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-5.json; ticked by open-server thread 0x448390"
+
+[[entry]]
+address = 0x52D7E0
+name = "SERVER_FlushGames"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-5.json; flushed by open-server thread 0x448390"
+
+[[entry]]
+address = 0x52A080
+name = "SERVER_ValidateJoinGame"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-6.json"
+
+[[entry]]
+address = 0x52D490
+name = "SERVER_JoinGame"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-6.json; SrvJoinGame"
+
+[[entry]]
+address = 0x529170
+name = "SERVER_Initialize"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-3.json; passes TCP port 4000"
+
+[[entry]]
+address = 0x4470E0
+name = "CLIENT_StartHostOrConnect"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/host-init-disasm.json; switches on connection type 0x798698 (0/1 local, 6/8 server+client)"
+
+[[entry]]
+address = 0x44AA80
+name = "CLIENT_StartOpenServerThread"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-5.json; starts thread 0x448390 for types 6/8"
+
+[[entry]]
+address = 0x448390
+name = "SERVER_OpenServerThreadProc"
+kind = "func"
+agent = "net-protocol"
+evidence = "build/net-protocol/net-decompile-5.json; drains 0x52AA70, ticks 0x52D660, flushes 0x52D7E0"
+
+# ---- drlg-harness (docs/fleet/outbox/drlg-harness.md, 2026-10-07) ----
+[[entry]]
+address = 0x644210
+name = "DRLG_AllocDrlg"
+kind = "func"
+agent = "drlg-harness"
+evidence = "build/drlg-harness/ probes; fastcall(pAct, act, stack: archive, seed, town, flags, game, difficulty, automap, townmap)"
+
+[[entry]]
+address = 0x644040
+name = "DRLG_GetLevel"
+kind = "func"
+agent = "drlg-harness"
+evidence = "build/drlg-harness/ probes; stdcall(drlg, level)"
+
+[[entry]]
+address = 0x643930
+name = "DRLG_InitLevel"
+kind = "func"
+agent = "drlg-harness"
+evidence = "build/drlg-harness/ probes; stdcall(level)"
+
+[[entry]]
+address = 0x652300
+name = "SEED_InitLowSeed"
+kind = "func"
+agent = "drlg-harness"
+evidence = "build/drlg-harness/probe-6zoo2ga1/init.stderr; fastcall(seed*, low)"
+
+[[entry]]
+address = 0x457AF0
+name = "SEED_RollRandomNumber"
+kind = "func"
+agent = "drlg-harness"
+evidence = "build/drlg-harness/probe-6zoo2ga1/rng.stderr; fastcall(seed*), native 32-roll probe"

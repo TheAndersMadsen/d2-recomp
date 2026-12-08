@@ -1,0 +1,18 @@
+# Fresh installed-data sandbox: select Barbarian, name and attempt creation.
+# Measured through initial save creation; world entry currently stops at D2.LNG.
+wait presents 300
+shot menu
+click 400 307
+wait presents 200
+shot hero-before
+click 400 300
+wait presents 80
+shot selected-form
+text FleetHero
+wait presents 30
+shot named-form
+click 690 555
+wait presents 60
+shot after-create
+wait presents 200
+shot world-or-blocker

@@ -1,0 +1,342 @@
+# Address/count facts reviewed against the user's 1.14b image. No game code.
+schema = "d2r-indirect-review/1"
+image_sha256 = "0680e266b1fbbc8e7815b0a7c4f67267de38fd9063fceeae2da0306389a52178"
+
+[[table]]
+name = "client_incoming_primary"
+family = "packet_client"
+base = 0x710f70
+count = 175
+stride = 12
+kind = "callback"
+owners = [0x45af40]
+evidence = "Dispatcher 0x45af40 bounds opcode <= 0xae; handler +0, expected length +4, secondary handler +8. Ghidra decompile-03.json; corroborates net-protocol."
+
+[[table]]
+name = "client_incoming_secondary"
+family = "packet_client"
+base = 0x710f78
+count = 175
+stride = 12
+kind = "callback"
+owners = [0x45b1d0]
+evidence = "Secondary dispatcher 0x45b1d0 bounds opcode <= 0xae, requires nonnull secondary callback. Ghidra decompile-03.json."
+
+[[table]]
+name = "server_incoming_gameplay"
+family = "packet_server"
+base = 0x6e2010
+count = 103
+stride = 8
+kind = "callback"
+owners = [0x54b550]
+sites = [0x54b614]
+evidence = "Dispatcher 0x54b550 rejects opcode 0 and >0x66; checks nonnull handler at +0 then calls it. +4 semantics not inferred. Ghidra decompile-01.json."
+
+[[table]]
+name = "gfx_unit_type_switch"
+family = "switch"
+base = 0x4d888c
+count = 7
+stride = 4
+kind = "switch"
+owners = [0x4d84e0]
+sites = [0x4d854e]
+evidence = "Selector initialized to 6 or checked <=6; case 5 goes to shared return 0x4d85b9 omitted from export jump refs. Ghidra decompile-03.json and PE relocation slot 0x4d88a0."
+
+[[table]]
+name = "unit_type_action_switch"
+family = "switch"
+base = 0x532bdc
+count = 5
+stride = 4
+kind = "switch"
+owners = [0x532b20]
+sites = [0x532b5e]
+evidence = "Unit type selector <=4; case 3 selects shared continuation 0x532bcd omitted from export jump refs. Ghidra decompile-02.json and PE relocation slot 0x532be8."
+
+[[table]]
+name = "input_state_outer"
+family = "switch"
+base = 0x464f7c
+count = 5
+stride = 4
+kind = "switch"
+owners = [0x464d00]
+sites = [0x464d5e]
+evidence = "Unsigned selector <=4 at 0x464d59/0x464d5c; five immediately following subtables use unchanged selector. switch-bounds.json and decompile-04.json."
+
+[[table]]
+name = "input_state_0"
+family = "switch"
+base = 0x464f90
+count = 5
+stride = 4
+kind = "switch"
+owners = [0x464d00]
+sites = [0x464d65]
+evidence = "Outer switch selector <=4, unchanged at nested dispatch; next subtable begins after five slots. switch-bounds.json."
+
+[[table]]
+name = "input_state_1"
+family = "switch"
+base = 0x464fa4
+count = 5
+stride = 4
+kind = "switch"
+owners = [0x464d00]
+sites = [0x464dd7]
+evidence = "Outer switch selector <=4, unchanged at nested dispatch; next subtable begins after five slots. decompile-04.json and exported P-code."
+
+[[table]]
+name = "input_state_2"
+family = "switch"
+base = 0x464fb8
+count = 5
+stride = 4
+kind = "switch"
+owners = [0x464d00]
+sites = [0x464e42]
+evidence = "Outer switch selector <=4, unchanged at nested dispatch; next subtable begins after five slots. decompile-04.json and exported P-code."
+
+[[table]]
+name = "input_state_3"
+family = "switch"
+base = 0x464fcc
+count = 5
+stride = 4
+kind = "switch"
+owners = [0x464d00]
+sites = [0x464eb5]
+evidence = "Outer switch selector <=4, unchanged at nested dispatch; next subtable begins after five slots. decompile-04.json and exported P-code."
+
+[[table]]
+name = "input_state_4"
+family = "switch"
+base = 0x464fe0
+count = 5
+stride = 4
+kind = "switch"
+owners = [0x464d00]
+sites = [0x464f17]
+evidence = "Outer switch selector <=4, unchanged at nested dispatch; five relocated slots before non-pointer data. decompile-04.json and exported P-code."
+
+[[table]]
+name = "unit_type_creation"
+family = "unit"
+base = 0x553598
+count = 6
+stride = 4
+kind = "switch"
+owners = [0x5532e0]
+sites = [0x55340f]
+evidence = "Selector <=5 at 0x553404/0x553409, alternate path selector is 1. Six entries; seventh pointer-looking value is following instruction data and must be excluded. switch-bounds.json."
+
+[[table]]
+name = "monster_ai_state_switch"
+family = "ai"
+base = 0x5f7000
+count = 5
+stride = 4
+kind = "switch"
+owners = [0x5f6950]
+sites = [0x5f6c09]
+evidence = "State initialized or checked to 0..4 on paths to dispatch. decompile-04.json."
+
+[[table]]
+name = "preset_room_switch"
+family = "switch"
+base = 0x66ab30
+count = 5
+stride = 4
+kind = "switch"
+owners = [0x66a570]
+sites = [0x66a9aa]
+evidence = "Selector <=4 at 0x66a99e/0x66a9a8. switch-bounds.json."
+
+[[table]]
+name = "crt_format_state_a"
+family = "crt"
+base = 0x68f9a2
+count = 8
+stride = 4
+kind = "switch"
+owners = [0x68ea3a]
+sites = [0x68eca4]
+bound_proven = false
+evidence = "Eight relocated code pointers; next instruction starts at 0x68f9c2. Exported indirect load proves base/stride. Physical extent recovered, global selector bound still unproven."
+
+[[table]]
+name = "crt_format_state_b"
+family = "crt"
+base = 0x69c598
+count = 8
+stride = 4
+kind = "switch"
+owners = [0x69bc08]
+sites = [0x69bdb7]
+evidence = "Exported P-code assigns comparison constant 7 at 0x69bdac; unsigned greater guard at 0x69bdb1 precedes switch. Eight slots end at next instruction 0x69c5b8."
+
+[[table]]
+name = "client_skill_do"
+family = "skill"
+base = 0x7269b8
+count = 130
+stride = 4
+kind = "callback"
+owners = [0x4c3550, 0x4c3db0]
+evidence = "Skills record field +0xf6 selects client callback; count global 0x7269b4=130. Dispatcher checks count in decompile-01.json; table includes null slots."
+
+[[table]]
+name = "server_missile_do"
+family = "missile"
+base = 0x739990
+count = 53
+stride = 4
+kind = "callback"
+owners = [0x5ab680]
+sites = [0x5ab771]
+evidence = "Missiles record +0x0c selects do callback; count global 0x739a64=53 checked in decompile-02.json."
+
+[[table]]
+name = "server_missile_hit"
+family = "missile"
+base = 0x739a68
+count = 71
+stride = 4
+kind = "callback"
+owners = [0x5aba10, 0x5addd0]
+sites = [0x5abbba, 0x5abc28, 0x5adecc]
+evidence = "Missiles record +0x0e selects hit callback; count global 0x739b84=71 checked in decompile-01.json."
+
+[[table]]
+name = "server_missile_damage"
+family = "missile"
+base = 0x739b88
+count = 31
+stride = 4
+kind = "callback"
+owners = [0x5aba10]
+sites = [0x5abc78]
+evidence = "Missiles record +0x10 selects damage callback; count global 0x739c04=31 checked in decompile-01.json."
+
+[[consumer]]
+name = "state_remove_registration"
+address = 0x625f40
+argument = 1
+family = "state"
+evidence = "Writes second stack argument to stat-list +0x38 if nonnull. The same field is called in 0x626d40. stat-setter-search.json and stat-remove.json; D2MOO STATLIST_SetStatRemoveCallback structural corroboration."
+
+[[consumer]]
+name = "window_class_registration_wrapper"
+address = 0x4f2870
+argument = 1
+family = "ui"
+evidence = "Stores second argument as WNDCLASS.lpfnWndProc before RegisterClassA; caller 0x4f7ba0 supplies 0x4f70e0. decompile-{05,07}.json."
+
+[[callback]]
+consumer = "CreateThread"
+pc = 0x44568d
+target = 0x445590
+evidence = "Direct constant start routine after a structure-copy loop that defeats straight-line propagation. decompile-07.json."
+
+[[callback]]
+consumer = "RegisterClassA"
+pc = 0x6b5fdc
+target = 0
+status = "import_callback"
+import_symbol = "USER32!DefWindowProcA"
+evidence = "D3D enumeration WNDCLASS.lpfnWndProc is DefWindowProcA, not Game.exe code. decompile-01.json."
+
+[[table]]
+name = "server_skill_start"
+family = "skill"
+base = 0x72f8d8
+count = 91
+stride = 4
+kind = "callback"
+owners = [0x56d4e0, 0x56d6a0]
+evidence = "Skills +0x2c indexes start callback; 0<=index<0x5b. decompile-05.json; semantic name independently mapped in metadata/names/game114b_names.toml (low-confidence name alone not used as proof)."
+
+[[table]]
+name = "server_skill_do"
+family = "skill"
+base = 0x72fa48
+count = 191
+stride = 4
+kind = "callback"
+owners = [0x56d6a0]
+bound_proven = false
+evidence = "Skills +0x2e normally checked <0xbf; alternate field +0x16a can replace selector. 191 physical entries independently read from PE. decompile-06.json; alternate selector range is not proven."
+
+[[table]]
+name = "item_event"
+family = "item"
+base = 0x6e2474
+count = 13
+stride = 4
+kind = "callback"
+owners = [0x560bc0]
+sites = [0x560c07]
+bound_proven = false
+evidence = "Indexed callable at 0x560c07; 13 physical slots, including nulls; ItemMode.cpp event-dispatch structural match to D2MOO. Caller range not proved. decompile-05.json."
+
+[[table]]
+name = "ai_normal_initialize"
+family = "ai"
+base = 0x739c0c
+count = 148
+stride = 16
+kind = "callback"
+owners = [0x5af1b0, 0x5ae9d0]
+evidence = "1.14b accessor 0x5af1b0: normal AI index <0x94; caller 0x5ae9d0 restricts special state <0x12 and uses callable fields +4/+8/+12. decompile-05.json and decompile-07.json. D2MOO AITHINK_GetAiTableRecord corroborates field roles."
+
+[[table]]
+name = "ai_normal_think"
+family = "ai"
+base = 0x739c10
+count = 148
+stride = 16
+kind = "callback"
+owners = [0x5af1b0, 0x5ae9d0]
+evidence = "1.14b accessor 0x5af1b0: normal AI index <0x94; caller 0x5ae9d0 restricts special state <0x12 and uses callable fields +4/+8/+12. decompile-05.json and decompile-07.json. D2MOO AITHINK_GetAiTableRecord corroborates field roles."
+
+[[table]]
+name = "ai_normal_transition"
+family = "ai"
+base = 0x739c14
+count = 148
+stride = 16
+kind = "callback"
+owners = [0x5af1b0, 0x5ae9d0]
+evidence = "1.14b accessor 0x5af1b0: normal AI index <0x94; caller 0x5ae9d0 restricts special state <0x12 and uses callable fields +4/+8/+12. decompile-05.json and decompile-07.json. D2MOO AITHINK_GetAiTableRecord corroborates field roles."
+
+[[table]]
+name = "ai_special_state_initialize"
+family = "state"
+base = 0x73a54c
+count = 18
+stride = 16
+kind = "callback"
+owners = [0x5af1b0, 0x5ae9d0]
+evidence = "1.14b accessor 0x5af1b0: normal AI index <0x94; caller 0x5ae9d0 restricts special state <0x12 and uses callable fields +4/+8/+12. decompile-05.json and decompile-07.json. D2MOO AITHINK_GetAiTableRecord corroborates field roles."
+
+[[table]]
+name = "ai_special_state_think"
+family = "state"
+base = 0x73a550
+count = 18
+stride = 16
+kind = "callback"
+owners = [0x5af1b0, 0x5ae9d0]
+evidence = "1.14b accessor 0x5af1b0: normal AI index <0x94; caller 0x5ae9d0 restricts special state <0x12 and uses callable fields +4/+8/+12. decompile-05.json and decompile-07.json. D2MOO AITHINK_GetAiTableRecord corroborates field roles."
+
+[[table]]
+name = "ai_special_state_transition"
+family = "state"
+base = 0x73a554
+count = 18
+stride = 16
+kind = "callback"
+owners = [0x5af1b0, 0x5ae9d0]
+evidence = "1.14b accessor 0x5af1b0: normal AI index <0x94; caller 0x5ae9d0 restricts special state <0x12 and uses callable fields +4/+8/+12. decompile-05.json and decompile-07.json. D2MOO AITHINK_GetAiTableRecord corroborates field roles."

@@ -1,0 +1,63 @@
+# single-player-load.txt -- save/reload-parity input script (impl-reload, wave-44).
+# Owner: impl-reload. Data-only input script; no runtime, probe, runner or
+# build code touched; no Blizzard bytes.
+#
+# PURPOSE: milestone ⑤ (docs/fleet/INTEGRATION_STATE.md v1.4) -- load the
+# impl-ingame2 SAVE AND EXIT GAME save back into the world and measure the
+# reloaded state against the saved one. The PRE-SEED (not a script step): the
+# four impl-ingame2 sandbox save files are reflink-free plain copies into the
+# run's --state-dir `files/Diablo II/Save/` before the boot, so the fresh
+# sandbox reaches the title screen WITH the 980-byte FleetHero.d2s present
+# (byte-identical copies; sha256 recorded in build/impl-reload; source
+# build/impl-ingame2/run/sandbox/entry/Diablo II/Save/).
+#
+# Flow (all coordinates evidence-backed):
+#   1. LoD title -> SINGLE PLAYER at (400,307) -- metadata/boot/single-player.txt.
+#   2. Character-selection screen: the LOAD flow's list of existing characters
+#      (layout evidence: build/w51-save-reload/run1 entry.shots/01-hero-list.png
+#      and this lane's run-exploratory shot 01 -- one entry box at
+#      x=36..300 y=88..172, header line reads FLEETHERO, sub-line
+#      "LEVEL 1 BARBARIAN / EXPANSION CHARACTER"; the guest enumerated
+#      "\Diablo II\Save\*.d2s" and read the d2s header to draw it).
+#   3. Click the FleetHero entry at (170,130) (box centre; the row is
+#      auto-highlighted with a single save, the click re-selects), then OK at
+#      (690,555) -- the same OK button box as the CREATE flow
+#      (metadata/boot/single-player-create.txt step `click 690 555`).
+#   4. The load -> Rogue Camp world entry (world already rendered 60 presents
+#      after OK in the exploratory run), settle, screenshot.
+#   5. Aliveness tail: the impl-ingame walk-hold shape (ldown 500 340, hold 20
+#      presents, lup) proves the reloaded guest still consumes scripted input
+#      in the frame loop -- a live session, not a still frame.
+#
+# Grammar: platform/host/boot_probe.c input_load() (--input schema):
+# wait/move/ldown|lup|rdown|rup/click|rclick/key|keydown|keyup/text/shot/log;
+# 800x600 client pixels; a `click` expands to 5 parser steps.
+# Presents budget: waits sum to 935; the exploratory 14-line stream finished
+# INPUT at presents=908 with every step executed and the world shots landed,
+# well inside the 65 s watchdog (~1474 presents at kill).
+# Honesty: waits let frames settle; they are not success proof. The measured
+# parity result (save read, character list, world entry, byte-preserving
+# reload) lives in build/impl-reload/run{,2} report/paths/registry logs and
+# the before/after save sha256 records, not in this file.
+
+wait presents 300
+shot menu
+click 400 307
+wait presents 200
+shot hero-list
+click 170 130
+wait presents 30
+shot hero-selected
+click 690 555
+wait presents 60
+shot after-ok
+wait presents 200
+shot world-or-blocker
+wait presents 100
+shot world-later
+log RELOADED-ALIVE-WALK
+ldown 500 340
+wait presents 20
+lup 500 340
+wait presents 25
+shot reloaded-walk

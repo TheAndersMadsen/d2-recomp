@@ -1,0 +1,74 @@
+# Build outputs
+build/
+out/
+
+# User-provided Blizzard binaries, extracted game files, and anything derived
+# from them — NEVER commit these (see docs/LEGAL.md).
+priv/
+
+# Third-party reference clones (study only, mixed licenses)
+reference/
+
+# Ghidra scratch projects
+ghidra-proj*/
+*.gpr
+
+# Python
+__pycache__/
+*.pyc
+
+# OS junk
+.DS_Store
+._*
+Thumbs.db
+authored_out/
+
+# Game files by name or type, wherever they turn up (tools/repo_guard.py
+# refuses the same things if one is ever force-added)
+*.mpq
+*.MPQ
+*.exe
+*.dll
+*.d2s
+*.d2x
+*.ma[0-9]
+*.ppm
+D2.LNG
+GameData/
+
+# Signing material and local secrets
+*.p12
+*.pem
+*.cer
+*.mobileprovision
+*.provisionprofile
+*.keychain
+*.keychain-db
+.env
+.env.*
+
+# Xcode and CMake state that belongs to one machine
+xcuserdata/
+*.xcuserstate
+DerivedData/
+*.dSYM/
+*.ipa
+*.xcarchive/
+CMakeUserPresets.json
+
+# Logs and crash reports from a run or a device
+*.log
+*.ips
+*.crash
+
+# Editors, virtual environments and tool caches
+.vscode/
+.idea/
+*.swp
+*~
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.claude/settings.local.json

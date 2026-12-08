@@ -1,0 +1,783 @@
+/* Real translated-game boot runner for Apple / portable SDL3 hosts (Gap A1). */
+#define D2R_NO_WIN32_ALIASES 1
+
+#include "apple_game_launch.h"
+#include "apple_user32_input.h"
+#include "game_control.h"
+#include "d2r/advapi_adapters.h"
+#include "d2r/audio_deferred_adapters.h"
+#include "d2r/audio_stub_adapters.h"
+#include "d2r/cpu.h"
+#include "d2r/dispatch.h"
+#include "d2r/dsound_adapters.h"
+#include "d2r/gdi32_adapters.h"
+#include "d2r/ijl11_ordinals.h"
+#include "d2r/import_gap_adapters.h"
+#include "d2r/kernel32_boot_adapters.h"
+#include "d2r/kernel32_diag_adapters.h"
+#include "d2r/kernel32_files_adapters.h"
+#include "d2r/kernel32_filetime_adapters.h"
+#include "d2r/kernel32_memory_adapters.h"
+#include "d2r/kernel32_process_adapters.h"
+#include "d2r/kernel32_rsrc_adapters.h"
+#include "d2r/kernel32_sync_adapters.h"
+#include "d2r/kernel32_text_adapters.h"
+#include "d2r/kernel32_w_adapters.h"
+#include "d2r/misc_adapters.h"
+#include "d2r/pe_image.h"
+#include "d2r/socket_stub_adapters.h"
+#include "d2r/user32_adapters.h"
+#include "d2r/user32shim.h"
+#include "d2r/video_driver.h"
+#include "d2r/win32_114d_adapters.h"
+#include "d2r/winshim.h"
+#include "d2r/winsock_adapters.h"
+
+#include <pthread.h>
+#include <setjmp.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+extern const d2r_target g_d2r_targets[];
+extern const uint32_t g_d2r_target_count;
+extern const d2r_import_contract g_d2r_import_contracts[];
+extern const uint32_t g_d2r_import_contract_count;
+
+enum {
+    D2R_LAUNCH_JMP_EXIT = 1,
+    D2R_LAUNCH_JMP_STOP = 2,
+    D2R_LAUNCH_JMP_TRAP = 3
+};
+
+typedef struct d2r_launch_ctx {
+    d2r_apple_session *session;
+    d2r_video_backend *capture;
+    d2r_memory *mem;
+    d2r_apple_launch_config *cfg;
+    d2r_user32_backend inner_u32;
+    int has_inner_u32;
+
+    /* GDI -> Mode A capture state */
+    uint32_t last_present_seq;
+    uint32_t last_palette_ver;
+    uint32_t surf_w;
+    uint32_t surf_h;
+    int surf_handle;
+    uint32_t *shadow32;
+    size_t shadow32_cap;
+
+    /* What is on screen, read after each presented frame (cfg->game_state). */
+    d2r_game_snapshot snap;
+    uint32_t snap_serial;
+
+    /* Cooperative stop / exit unwind. Only `owner`, the thread that entered
+     * the guest, may jump to `unwind`; a guest worker thread that leaves the
+     * process or traps reports through the two atomics instead. */
+    jmp_buf unwind;
+    int unwind_armed;
+    void *cleanup_base;             /* owner's pthread cleanup list at setjmp */
+    pthread_t owner;
+    uint32_t exit_code;
+    atomic_int worker_ended;        /* 0, or the D2R_LAUNCH_JMP_* to take */
+    atomic_uint worker_exit_code;
+    atomic_int trap_recorded;
+} d2r_launch_ctx;
+
+static d2r_launch_ctx *g_launch_ctx;
+static void launch_pump_gdi(d2r_launch_ctx *ctx);
+
+static int launch_on_owner(const d2r_launch_ctx *ctx) {
+    return ctx && pthread_equal(pthread_self(), ctx->owner);
+}
+/* The owner's pthread cleanup list. Darwin keeps it as records that live in
+ * the stack frames which pushed them and runs what is left of it when the
+ * thread ends; glibc only visits its records on cancellation or pthread_exit. */
+static void *launch_cleanup_top(void) {
+#if defined(__APPLE__)
+    return pthread_self()->__cleanup_stack;
+#else
+    return NULL;
+#endif
+}
+/* Leave the guest from the owner thread. The jump skips every frame between
+ * here and the launch call, and each nested guest call in between pushed a
+ * cleanup handler (dispatch.c: it restores the thread's current CPU and stack
+ * pointer). On Darwin a skipped record is a call through dead stack memory
+ * once this thread returns, which crashed the app right after the game's own
+ * exit. So run and unlink them first, as pthread_exit would, while their
+ * frames are still alive. */
+static _Noreturn void launch_unwind(d2r_launch_ctx *ctx, int why) {
+#if defined(__APPLE__)
+    pthread_t self = pthread_self();
+    while (self->__cleanup_stack && (void *)self->__cleanup_stack != ctx->cleanup_base) {
+        struct __darwin_pthread_handler_rec *rec = self->__cleanup_stack;
+        self->__cleanup_stack = rec->__next;
+        rec->__routine(rec->__arg);
+    }
+#endif
+    longjmp(ctx->unwind, why);
+}
+/* The launch thread's way out of the guest: a host stop, or a worker thread
+ * that ended the process or trapped. Called where the game pumps messages. */
+static void launch_leave_if_asked(d2r_launch_ctx *ctx) {
+    if (!ctx || !ctx->unwind_armed || !launch_on_owner(ctx)) return;
+    if (ctx->session && d2r_apple_session_stopping(ctx->session)) {
+        ctx->exit_code = 0u;
+        launch_unwind(ctx, D2R_LAUNCH_JMP_STOP);
+    }
+    int why = atomic_load(&ctx->worker_ended);
+    if (why) {
+        ctx->exit_code = why == D2R_LAUNCH_JMP_EXIT ? atomic_load(&ctx->worker_exit_code) : 0u;
+        launch_unwind(ctx, why);
+    }
+}
+/* A thread that cannot continue in guest code and has no stack of its own to
+ * unwind to waits here until the host process exits. */
+static void launch_park_thread(void) {
+    for (;;) pause();
+}
+
+static uint32_t sh_PeekMessageA_launch(d2r_cpu *c, const uint32_t *a) {
+    (void)c;
+    d2r_launch_ctx *ctx = g_launch_ctx;
+    if (ctx) {
+        launch_pump_gdi(ctx);
+        launch_leave_if_asked(ctx);
+    }
+    uint32_t rc = (uint32_t)d2r_PeekMessageA(d2r_dispatch_memory(),
+                                             a[0], a[1], a[2], a[3], a[4]);
+    launch_leave_if_asked(ctx);
+    return rc;
+}
+
+/* The game paces itself by spinning on Sleep(0) until GetTickCount says the
+ * next frame is due. On Windows that already holds a core at 100%; on a phone
+ * it is heat and battery for no frames. A millisecond of real sleep leaves
+ * the core idle between frames and keeps the pacing: the frame is 40 ms and
+ * the limiter still decides by the clock. */
+static uint32_t sh_Sleep_launch(d2r_cpu *c, const uint32_t *a) {
+    (void)c;
+    d2r_Sleep(a[0] ? a[0] : 1u);
+    return 0;
+}
+
+static void launch_on_guest_exit(uint32_t code, void *user) {
+    d2r_launch_ctx *ctx = user;
+    if (!ctx) return;
+    if (launch_on_owner(ctx)) {
+        if (!ctx->unwind_armed) return;
+        ctx->exit_code = code;
+        launch_unwind(ctx, D2R_LAUNCH_JMP_EXIT);
+    }
+    /* ExitProcess on a worker thread: the launch thread leaves at its next
+     * message pump; this thread must not run guest code again. */
+    atomic_store(&ctx->worker_exit_code, code);
+    atomic_store(&ctx->worker_ended, D2R_LAUNCH_JMP_EXIT);
+    launch_park_thread();
+}
+
+/* The guest cannot continue: an instruction the lifter does not model, or an
+ * access outside its mapped memory. The first report is kept for the host. */
+static void launch_trapped(d2r_launch_ctx *ctx, const char *text) {
+    if (!ctx) return;
+    if (ctx->cfg && !atomic_exchange(&ctx->trap_recorded, 1)) {
+        snprintf(ctx->cfg->trap_msg, sizeof ctx->cfg->trap_msg, "%s", text);
+        ctx->cfg->trapped = 1;
+    }
+    if (launch_on_owner(ctx)) {
+        if (ctx->unwind_armed) launch_unwind(ctx, D2R_LAUNCH_JMP_TRAP);
+        return;
+    }
+    atomic_store(&ctx->worker_ended, D2R_LAUNCH_JMP_TRAP);
+    launch_park_thread();
+}
+static void launch_on_cpu_trap(const char *what, uint32_t pc, void *user) {
+    char text[200];
+    snprintf(text, sizeof text, "CPU trap at 0x%08x: %s", pc, what ? what : "(unknown)");
+    launch_trapped(user, text);
+}
+static void launch_on_mem_trap(const d2r_trap_info *info, void *user) {
+    char text[200];
+    snprintf(text, sizeof text, "memory fault at 0x%08x: %s 0x%08x", info->pc,
+             info->what ? info->what : "(unknown)", info->addr);
+    launch_trapped(user, text);
+}
+
+/* After the run: the launch context is gone, but retained worker threads can
+ * still exit or trap. Neither has anyone left to report to. */
+static void launch_late_exit(uint32_t code, void *user) {
+    (void)code; (void)user;
+    launch_park_thread();
+}
+static void launch_late_trap(const char *what, uint32_t pc, void *user) {
+    (void)user;
+    fprintf(stderr, "d2r-launch: worker thread trapped after the run at 0x%08x: %s\n",
+            pc, what ? what : "(unknown)");
+    launch_park_thread();
+}
+static void launch_late_mem_trap(const d2r_trap_info *info, void *user) {
+    (void)user;
+    fprintf(stderr, "d2r-launch: worker thread faulted after the run at 0x%08x: %s 0x%08x\n",
+            info->pc, info->what ? info->what : "(unknown)", info->addr);
+    launch_park_thread();
+}
+
+static void launch_pump_gdi(d2r_launch_ctx *ctx) {
+    if (!ctx || !ctx->capture || !ctx->mem) return;
+    d2r_gdi_present_info gdi;
+    uint8_t quads[D2R_GDI_PALETTE_BYTES];
+    if (!d2r_gdi_present_snapshot(&gdi, quads)) return;
+    if (gdi.dib == 0 || gdi.bits_addr == 0 || gdi.present_seq == 0) return;
+    if (gdi.width <= 0 || gdi.height <= 0 || gdi.bpp != 8u) return;
+    if (gdi.present_seq == ctx->last_present_seq &&
+        gdi.palette_version == ctx->last_palette_ver)
+        return;
+
+    uint32_t w = (uint32_t)gdi.width;
+    uint32_t h = (uint32_t)gdi.height;
+    uint32_t stride = gdi.stride >= w ? gdi.stride : w;
+    size_t src_bytes = (size_t)stride * (size_t)h;
+    const uint8_t *src = (const uint8_t *)d2r_mem_host_ptr(ctx->mem, gdi.bits_addr, src_bytes);
+    if (!src) return;
+
+    size_t need = (size_t)w * (size_t)h;
+    if (need > ctx->shadow32_cap) {
+        uint32_t *buf = (uint32_t *)realloc(ctx->shadow32, need * sizeof(uint32_t));
+        if (!buf) return;
+        ctx->shadow32 = buf;
+        ctx->shadow32_cap = need;
+    }
+
+    if (ctx->surf_handle < 0 || w != ctx->surf_w || h != ctx->surf_h) {
+        int next = ctx->capture->create_surface(ctx->capture->ctx, w, h);
+        if (next < 0) return;
+        if (ctx->surf_handle >= 0 && ctx->capture->destroy_surface)
+            ctx->capture->destroy_surface(ctx->capture->ctx, ctx->surf_handle);
+        ctx->surf_handle = next;
+        ctx->surf_w = w;
+        ctx->surf_h = h;
+    }
+
+    d2r_palette pal;
+    for (uint32_t i = 0; i < 256u; ++i) {
+        uint8_t b = quads[i * 4u + 0u];
+        uint8_t g = quads[i * 4u + 1u];
+        uint8_t r = quads[i * 4u + 2u];
+        pal.c[i] = d2r_rgba_pack(r, g, b, 255u);
+    }
+    ctx->capture->set_palette(ctx->capture->ctx, &pal);
+
+    for (uint32_t y = 0; y < h; ++y) {
+        uint32_t src_y = gdi.top_down ? y : (h - 1u - y);
+        const uint8_t *row = src + (size_t)src_y * (size_t)stride;
+        uint32_t *dst = ctx->shadow32 + (size_t)y * (size_t)w;
+        for (uint32_t x = 0; x < w; ++x)
+            dst[x] = pal.c[row[x]];
+    }
+
+    d2r_rect full = {0u, 0u, w, h};
+    ctx->capture->upload_indices(ctx->capture->ctx, ctx->surf_handle, ctx->shadow32, w, &full);
+    ctx->capture->present(ctx->capture->ctx, ctx->surf_handle);
+
+    ctx->last_present_seq = gdi.present_seq;
+    ctx->last_palette_ver = gdi.palette_version;
+    if (ctx->cfg) ctx->cfg->gdi_presents = gdi.present_count;
+
+    /* The frame that just went out and the state it was drawn from belong
+     * together: the game is between frames here, on its own thread. */
+    if (ctx->cfg && ctx->cfg->game_state && launch_on_owner(ctx)) {
+        (void)d2r_game_snapshot_read(d2r_game_read_memory, ctx->mem, &ctx->snap);
+        ctx->snap.serial = ++ctx->snap_serial;
+        ctx->cfg->game_state(ctx->cfg->game_state_user, &ctx->snap);
+    }
+}
+
+static int launch_check_stop_locked(d2r_launch_ctx *ctx, d2r_user32_msg *out, int remove) {
+    (void)remove;
+    if (!ctx || !ctx->session) return 0;
+    if (!d2r_apple_session_stopping(ctx->session)) return 0;
+    if (out) {
+        memset(out, 0, sizeof *out);
+        out->message = D2R_WM_QUIT;
+        return 1;
+    }
+    return 0;
+}
+
+static int wrap_peek_message(void *user, d2r_user32_msg *out, int remove) {
+    d2r_launch_ctx *ctx = user;
+    launch_pump_gdi(ctx);
+    if (launch_check_stop_locked(ctx, out, remove)) return 1;
+    if (ctx->session && !d2r_apple_session_checkpoint(ctx->session)) {
+        if (launch_check_stop_locked(ctx, out, remove)) return 1;
+    }
+    if (!ctx->has_inner_u32 || !ctx->inner_u32.peek_message) return 0;
+    for (;;) {
+        int got = ctx->inner_u32.peek_message(ctx->inner_u32.user, out, remove);
+        if (got != 1 || !out || out->message != D2R_APPLE_WM_TARGET) return got;
+        /* Not the game's: the touch layer's choice of target, queued between
+         * the clicks it belongs to. Take it out and apply it here, in order
+         * with them. */
+        if (!remove) (void)ctx->inner_u32.peek_message(ctx->inner_u32.user, out, 1);
+        d2r_game_target_apply(out->wparam, out->lparam);
+    }
+}
+
+static int wrap_wait_message(void *user, uint32_t timeout_ms) {
+    d2r_launch_ctx *ctx = user;
+    launch_pump_gdi(ctx);
+    /* wait_message runs UNLOCKED (user32shim.h); safe to unwind on stop. */
+    launch_leave_if_asked(ctx);
+    if (ctx->session && !d2r_apple_session_checkpoint(ctx->session)) {
+        if (ctx->unwind_armed && launch_on_owner(ctx)) {
+            ctx->exit_code = 0u;
+            launch_unwind(ctx, D2R_LAUNCH_JMP_STOP);
+        }
+        return 1;
+    }
+    if (ctx->has_inner_u32 && ctx->inner_u32.wait_message) {
+        uint32_t slice = timeout_ms > 16u ? 16u : timeout_ms;
+        return ctx->inner_u32.wait_message(ctx->inner_u32.user, slice);
+    }
+    return 0;
+}
+
+static void wrap_set_title(void *user, const char *title) {
+    d2r_launch_ctx *ctx = user;
+    if (ctx->has_inner_u32 && ctx->inner_u32.set_window_title)
+        ctx->inner_u32.set_window_title(ctx->inner_u32.user, title);
+}
+
+static void wrap_set_size(void *user, int w, int h) {
+    d2r_launch_ctx *ctx = user;
+    if (ctx->has_inner_u32 && ctx->inner_u32.set_window_size)
+        ctx->inner_u32.set_window_size(ctx->inner_u32.user, w, h);
+}
+
+static void wrap_get_client_size(void *user, int *w, int *h) {
+    d2r_launch_ctx *ctx = user;
+    if (ctx->has_inner_u32 && ctx->inner_u32.get_client_size)
+        ctx->inner_u32.get_client_size(ctx->inner_u32.user, w, h);
+}
+
+static void wrap_show_cursor(void *user, int visible) {
+    d2r_launch_ctx *ctx = user;
+    if (ctx->has_inner_u32 && ctx->inner_u32.show_cursor)
+        ctx->inner_u32.show_cursor(ctx->inner_u32.user, visible);
+}
+
+static void wrap_set_cursor_pos(void *user, int x, int y) {
+    d2r_launch_ctx *ctx = user;
+    if (ctx->has_inner_u32 && ctx->inner_u32.set_cursor_pos)
+        ctx->inner_u32.set_cursor_pos(ctx->inner_u32.user, x, y);
+}
+
+static int wrap_get_cursor_pos(void *user, int *x, int *y) {
+    d2r_launch_ctx *ctx = user;
+    if (ctx->has_inner_u32 && ctx->inner_u32.get_cursor_pos)
+        return ctx->inner_u32.get_cursor_pos(ctx->inner_u32.user, x, y);
+    return 0;
+}
+
+static int wrap_message_box(void *user, const char *text,
+                            const char *caption, uint32_t flags) {
+    d2r_launch_ctx *ctx = user;
+    if (ctx->has_inner_u32 && ctx->inner_u32.message_box)
+        return ctx->inner_u32.message_box(ctx->inner_u32.user, text, caption, flags);
+    return 1; /* IDOK */
+}
+
+/* ---- the game's options ------------------------------------------------------
+ * The game keeps them in the registry (resolution, gamma, contrast, ...). They
+ * live in a small text file in the save directory, one value a line as
+ *     ROOT\Key\...\Value=hex(TYPE):BYTES
+ * (the form the headless driver's --reg takes), rewritten whenever the game
+ * changes one. */
+static char g_reg_file[1200];
+
+static int reg_hex(int ch) {
+    if (ch >= '0' && ch <= '9') return ch - '0';
+    if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+    if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+    return -1;
+}
+static int reg_same(const char *a, const char *b, size_t n) {
+    for (size_t i = 0; i < n; ++i) {
+        int x = (unsigned char)a[i], y = (unsigned char)b[i];
+        if (x >= 'A' && x <= 'Z') x += 'a' - 'A';
+        if (y >= 'A' && y <= 'Z') y += 'a' - 'A';
+        if (x != y) return 0;
+        if (!x) break;
+    }
+    return 1;
+}
+/* Does `path` name the value `tail` (compared from the end, any case)? */
+static int reg_ends_with(const char *path, const char *tail) {
+    size_t n = strlen(path), m = strlen(tail);
+    return n >= m && reg_same(path + n - m, tail, m);
+}
+/* Bring the stored values back. Returns 1 when the resolution is among them. */
+static int launch_registry_load(void) {
+    FILE *f = g_reg_file[0] ? fopen(g_reg_file, "r") : NULL;
+    if (!f) return 0;
+    int resolution = 0;
+    char line[2400];
+    while (fgets(line, sizeof line, f)) {
+        char *mark = NULL;
+        for (char *at = strstr(line, "=hex("); at; at = strstr(at + 1, "=hex(")) mark = at;
+        if (!mark) continue;
+        *mark = '\0';
+        char *v = mark + 5;
+        uint32_t type = 0, len = 0;
+        if (*v < '0' || *v > '9') continue;
+        while (*v >= '0' && *v <= '9' && type <= 11u) type = type * 10u + (uint32_t)(*v++ - '0');
+        if (type > 11u || v[0] != ')' || v[1] != ':') continue;
+        v += 2;
+        uint8_t data[512];
+        int bad = 0;
+        for (; reg_hex(v[0]) >= 0 && reg_hex(v[1]) >= 0; v += 2) {
+            if (len >= sizeof data) { bad = 1; break; }
+            data[len++] = (uint8_t)(reg_hex(v[0]) << 4 | reg_hex(v[1]));
+        }
+        if (bad || (*v && *v != '\n' && *v != '\r')) continue;
+        if (d2r_registry_import(line, type, data, len) &&
+            reg_ends_with(line, "\\Diablo II\\Resolution"))
+            resolution = 1;
+    }
+    fclose(f);
+    return resolution;
+}
+/* The registry's persistence hook: called under the shim lock after a value
+ * changed. The file is small; it is written whole and renamed into place. */
+static void launch_registry_save(const char *path, uint32_t type, const uint8_t *data,
+                                 uint32_t len, void *user) {
+    (void)user;
+    if (!g_reg_file[0] || !path || !path[0] || type > 11u || len > 512u || (!data && len) ||
+        strpbrk(path, "\r\n"))
+        return;
+    char tmp[sizeof g_reg_file + 8];
+    snprintf(tmp, sizeof tmp, "%s.tmp", g_reg_file);
+    FILE *out = fopen(tmp, "w");
+    if (!out) return;
+    FILE *in = fopen(g_reg_file, "r");
+    size_t plen = strlen(path);
+    char line[2400];
+    while (in && fgets(line, sizeof line, in)) {
+        size_t n = strlen(line);
+        if (n > plen + 5 && reg_same(line, path, plen) && !strncmp(line + plen, "=hex(", 5))
+            continue; /* the value being replaced */
+        fputs(line, out);
+        if (n && line[n - 1] != '\n') fputc('\n', out);
+    }
+    if (in) fclose(in);
+    fprintf(out, "%s=hex(%u):", path, type);
+    for (uint32_t i = 0; i < len; ++i) fprintf(out, "%02x", data[i]);
+    fputc('\n', out);
+    int ok = !ferror(out);
+    ok = fclose(out) == 0 && ok;
+    if (!ok || rename(tmp, g_reg_file) != 0) remove(tmp);
+}
+
+static uint8_t *read_whole_file(const char *path, size_t *out_len) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return NULL; }
+    long sz = ftell(f);
+    if (sz <= 0 || sz > 64 * 1024 * 1024) { fclose(f); return NULL; }
+    if (fseek(f, 0, SEEK_SET) != 0) { fclose(f); return NULL; }
+    uint8_t *buf = (uint8_t *)malloc((size_t)sz);
+    if (!buf) { fclose(f); return NULL; }
+    if (fread(buf, 1, (size_t)sz, f) != (size_t)sz) {
+        free(buf);
+        fclose(f);
+        return NULL;
+    }
+    fclose(f);
+    *out_len = (size_t)sz;
+    return buf;
+}
+
+static int register_all_adapters(d2r_memory *mem, int enable_audio) {
+    if (d2r_register_kernel32_memory() < 0) return -1;
+    if (d2r_register_kernel32_process() < 0) return -1;
+    if (d2r_register_kernel32_files() < 0) return -1;
+    if (d2r_register_kernel32_sync() < 0) return -1;
+    if (d2r_register_kernel32_text() < 0) return -1;
+    if (d2r_register_kernel32_rsrc() < 0) return -1;
+    if (d2r_register_kernel32_diag() < 0) return -1;
+    if (d2r_register_kernel32_filetime() < 0) return -1;
+    if (d2r_register_kernel32_boot() < 0) return -1;
+    if (d2r_register_kernel32_w() < 0) return -1;
+    if (d2r_register_advapi() < 0) return -1;
+    if (d2r_register_user32() < 0) return -1;
+    if (d2r_register_gdi32() < 0) return -1;
+    if (d2r_register_misc() < 0) return -1;
+    if (d2r_register_ijl11() < 0) return -1;
+    if (d2r_register_audio_stubs() < 0) return -1;
+    if (d2r_register_audio_deferred() < 0) return -1;
+    if (d2r_register_import_gap() < 0) return -1;
+    if (d2r_register_socket_stubs() < 0) return -1;
+    if (d2r_register_winsock() < 0) return -1;
+    if (d2r_register_win32_114d(mem) < 0) return -1;
+    if (enable_audio) {
+        if (d2r_register_dsound_adapters() < 0) return -1;
+    }
+    return 0;
+}
+
+static void reset_all_adapters(int skip_sync_reset) {
+    d2r_user32_set_backend(NULL);
+    d2r_win32_114d_reset();
+    d2r_winsock_reset();
+    d2r_socket_stub_reset();
+    d2r_kernel32_boot_reset();
+    (void)d2r_audio_set_bink_lifecycle(NULL);
+    d2r_misc_reset();
+    d2r_user32_reset();
+    d2r_user32_set_memory(NULL);
+    d2r_advapi_reset();
+    d2r_kernel32_text_reset();
+    if (!skip_sync_reset) d2r_kernel32_sync_reset();
+    d2r_kernel32_files_reset();
+    d2r_kernel32_process_reset();
+    d2r_registry_reset();
+    d2r_file_set_root(NULL);
+}
+
+int d2r_apple_game_launch_run(d2r_apple_session *session,
+                              d2r_u32_host *boot_host,
+                              d2r_memory *arena,
+                              d2r_apple_launch_config *cfg) {
+    if (!session || !arena || !cfg || !cfg->game_root || !cfg->game_root[0])
+        return 1;
+
+    char exe_path[1024];
+    int n = snprintf(exe_path, sizeof exe_path, "%s/Game.exe", cfg->game_root);
+    if (n <= 0 || (size_t)n >= sizeof exe_path) return 2;
+
+    size_t pe_len = 0;
+    uint8_t *pe_bytes = read_whole_file(exe_path, &pe_len);
+    if (!pe_bytes) {
+        fprintf(stderr, "d2r-launch: failed to read %s\n", exe_path);
+        return 3;
+    }
+
+    d2r_pe_image *img = NULL;
+    int load_rc = d2r_pe_load(arena, pe_bytes, (uint32_t)pe_len, 0, &img);
+    free(pe_bytes);
+    if (load_rc != 0 || !img) {
+        fprintf(stderr, "d2r-launch: d2r_pe_load failed (%d)\n", load_rc);
+        return 4;
+    }
+
+    d2r_target *merged_targets = NULL;
+    const d2r_target *use_targets = g_d2r_targets;
+    uint32_t use_target_count = g_d2r_target_count;
+    if (cfg->enable_audio) {
+        uint32_t ds_count = 0;
+        const d2r_target *ds_targets = d2r_dsound_targets(&ds_count);
+        if (ds_targets && ds_count > 0) {
+            merged_targets = (d2r_target *)malloc(
+                ((size_t)g_d2r_target_count + (size_t)ds_count) * sizeof(d2r_target));
+            if (merged_targets) {
+                uint32_t i = 0, j = 0, k = 0;
+                while (i < g_d2r_target_count && j < ds_count) {
+                    if (g_d2r_targets[i].addr <= ds_targets[j].addr)
+                        merged_targets[k++] = g_d2r_targets[i++];
+                    else
+                        merged_targets[k++] = ds_targets[j++];
+                }
+                while (i < g_d2r_target_count) merged_targets[k++] = g_d2r_targets[i++];
+                while (j < ds_count) merged_targets[k++] = ds_targets[j++];
+                use_targets = merged_targets;
+                use_target_count = k;
+            }
+        }
+    }
+
+    d2r_dispatch_init(arena, use_targets, use_target_count);
+    if (d2r_dispatch_add_image(img) != 0) {
+        fprintf(stderr, "d2r-launch: d2r_dispatch_add_image failed\n");
+        d2r_dispatch_shutdown();
+        free(merged_targets);
+        d2r_pe_destroy(img);
+        return 5;
+    }
+    d2r_dispatch_set_contracts(g_d2r_import_contracts, g_d2r_import_contract_count);
+
+    const char *cmdline = cfg->cmdline ? cfg->cmdline
+        : (cfg->enable_audio ? "Game.exe -w" : "Game.exe -w -ns");
+    d2r_shim_set_command_line(arena, cmdline);
+    d2r_shim_set_module_path("C:\\Game.exe");
+    d2r_file_set_root(cfg->game_root);
+
+    /* The player's own options first, then what this host decides. */
+    g_reg_file[0] = '\0';
+    if (cfg->save_root && cfg->save_root[0]) {
+        int m = snprintf(g_reg_file, sizeof g_reg_file, "%s/d2r-registry.txt", cfg->save_root);
+        if (m <= 0 || (size_t)m >= sizeof g_reg_file) g_reg_file[0] = '\0';
+    }
+    int has_resolution = launch_registry_load();
+    static const char k_install_path[] = "C:\\";
+    (void)d2r_registry_import(
+        "HKLM\\SOFTWARE\\Blizzard Entertainment\\Diablo II\\InstallPath",
+        1u /* REG_SZ */, (const uint8_t *)k_install_path, (uint32_t)sizeof(k_install_path));
+    (void)d2r_registry_import(
+        "HKCU\\Software\\Blizzard Entertainment\\Diablo II\\InstallPath",
+        1u /* REG_SZ */, (const uint8_t *)k_install_path, (uint32_t)sizeof(k_install_path));
+    if (cfg->prefer_small_screen && !has_resolution) {
+        static const uint8_t k_640x480[4] = {0, 0, 0, 0};
+        (void)d2r_registry_import(
+            "HKCU\\Software\\Blizzard Entertainment\\Diablo II\\Resolution",
+            4u /* REG_DWORD */, k_640x480, (uint32_t)sizeof k_640x480);
+    }
+    if (g_reg_file[0]) d2r_registry_set_persist(launch_registry_save, NULL, NULL);
+
+    if (register_all_adapters(arena, cfg->enable_audio) != 0) {
+        fprintf(stderr, "d2r-launch: adapter registration failed\n");
+        reset_all_adapters(0);
+        d2r_dispatch_shutdown();
+        free(merged_targets);
+        d2r_pe_destroy(img);
+        return 6;
+    }
+    if (d2r_register_shim("USER32.dll", "PeekMessageA", sh_PeekMessageA_launch,
+                          5u, D2R_CONV_STDCALL) < 0 ||
+        d2r_register_shim("KERNEL32.dll", "Sleep", sh_Sleep_launch,
+                          1u, D2R_CONV_STDCALL) < 0) {
+        fprintf(stderr, "d2r-launch: PeekMessageA/Sleep wrapper registration failed\n");
+        reset_all_adapters(0);
+        d2r_dispatch_shutdown();
+        free(merged_targets);
+        d2r_pe_destroy(img);
+        return 6;
+    }
+
+    (void)d2r_kernel32_files_set_current_directory("C:\\");
+
+    /* Preflight IAT coverage */
+    uint32_t total = d2r_pe_thunk_count(img);
+    uint32_t bound = 0;
+    for (uint32_t i = 0; i < total; ++i) {
+        const d2r_pe_thunk *t = d2r_pe_thunk_at(img, i);
+        char desc[200];
+        d2r_dispatch_describe(t->thunk_addr, desc, sizeof desc);
+        if (strstr(desc, "[shim]") != NULL) ++bound;
+    }
+    cfg->iat_total = total;
+    cfg->iat_bound = bound;
+    cfg->entry_va = d2r_pe_entry(img);
+    fprintf(stderr, "d2r-launch: PREFLIGHT entry=0x%08x imports=%u bound=%u unbound=%u\n",
+            cfg->entry_va, total, bound, total - bound);
+
+    /* Static: a worker thread can still be inside one of the hooks above
+     * when this function returns. */
+    static d2r_launch_ctx ctx;
+    memset(&ctx, 0, sizeof ctx);
+    ctx.owner = pthread_self();
+    ctx.surf_handle = -1;
+    ctx.session = session;
+    ctx.capture = d2r_apple_session_capture_backend(session);
+    ctx.mem = arena;
+    ctx.cfg = cfg;
+    if (boot_host) {
+        d2r_u32_host_backend(boot_host, &ctx.inner_u32);
+        ctx.has_inner_u32 = 1;
+    }
+
+    d2r_user32_backend wrapped = {
+        .user = &ctx,
+        .peek_message = wrap_peek_message,
+        .wait_message = wrap_wait_message,
+        .set_window_title = wrap_set_title,
+        .set_window_size = wrap_set_size,
+        .get_client_size = wrap_get_client_size,
+        .show_cursor = wrap_show_cursor,
+        .set_cursor_pos = wrap_set_cursor_pos,
+        .get_cursor_pos = wrap_get_cursor_pos,
+        .message_box = wrap_message_box
+    };
+    d2r_user32_set_backend(&wrapped);
+
+    d2r_cpu cpu;
+    if (d2r_thread_setup_main(&cpu, arena) != 0) {
+        fprintf(stderr, "d2r-launch: d2r_thread_setup_main failed\n");
+        reset_all_adapters(0);
+        d2r_dispatch_shutdown();
+        free(merged_targets);
+        d2r_pe_destroy(img);
+        return 7;
+    }
+
+    /* Answer the game's "what is under the cursor" by unit id when the touch
+     * layer asks (a build without the hook point leaves the cursor in charge).
+     * For seeing what that buys, D2R_TARGET_HOOK=off leaves it out, and
+     * D2R_TARGET_HOOK=walk-only keeps it for walking (a walking click then
+     * still opens nothing it passes) but leaves every press on a unit to the
+     * cursor: loot under somebody's feet is then not to be had. */
+    const char *hook = getenv("D2R_TARGET_HOOK");
+    if (!hook || strcmp(hook, "off")) (void)d2r_game_target_install();
+    d2r_game_target_named(!(hook && !strcmp(hook, "walk-only")));
+
+    g_launch_ctx = &ctx;
+    d2r_kernel32_process_set_exit_hook(launch_on_guest_exit, &ctx);
+    d2r_cpu_set_trap(launch_on_cpu_trap, &ctx);
+    d2r_mem_set_trap(arena, launch_on_mem_trap, &ctx);
+
+    int rc = 0;
+    ctx.cleanup_base = launch_cleanup_top();
+    volatile int jmp_rc = setjmp(ctx.unwind);
+    if (jmp_rc == 0) {
+        ctx.unwind_armed = 1;
+        uint32_t eax = d2r_call_guest(&cpu, cfg->entry_va, NULL, 0u);
+        ctx.unwind_armed = 0;
+        cfg->guest_exit_code = eax;
+        rc = 0;
+    } else if (jmp_rc == D2R_LAUNCH_JMP_EXIT) {
+        ctx.unwind_armed = 0;
+        cfg->guest_exit_code = ctx.exit_code;
+        rc = 0;
+    } else if (jmp_rc == D2R_LAUNCH_JMP_STOP) {
+        ctx.unwind_armed = 0;
+        cfg->guest_exit_code = 0u;
+        rc = 0;
+    } else {
+        ctx.unwind_armed = 0;
+        fprintf(stderr, "d2r-launch: %s\n", cfg->trap_msg);
+        rc = 8;
+    }
+
+    /* Publish any final GDI frame before teardown */
+    launch_pump_gdi(&ctx);
+    if (ctx.surf_handle >= 0 && ctx.capture && ctx.capture->destroy_surface) {
+        ctx.capture->destroy_surface(ctx.capture->ctx, ctx.surf_handle);
+        ctx.surf_handle = -1;
+    }
+
+    /* However the launch thread came back (host stop, the game's own exit, a
+     * trap), the game's worker threads are still there: at "Exit Diablo II"
+     * one sleeps in WaitForSingleObject and one spins on GetTickCount. Windows
+     * would end them with the process; here nothing can, and joining them
+     * (d2r_registry_reset, d2r_kernel32_sync_reset) blocks for good -- which
+     * left the app hung on its last frame at full CPU after a guest exit. So
+     * teardown only detaches what lives on this stack and leaves the workers,
+     * the image and the dispatch tables alone until the process exits. */
+    d2r_cpu_set_trap(launch_late_trap, NULL);
+    d2r_mem_set_trap(arena, launch_late_mem_trap, NULL);
+    d2r_kernel32_process_set_exit_hook(launch_late_exit, NULL);
+    g_launch_ctx = NULL;
+    d2r_user32_set_backend(NULL);
+    d2r_game_target_set(D2R_GAME_TARGET_CURSOR, 0, 0);
+    free(ctx.shadow32);
+    ctx.shadow32 = NULL;
+    (void)img;
+    (void)merged_targets;
+    cfg->stopped_by_host = jmp_rc == D2R_LAUNCH_JMP_STOP;
+    cfg->threads_retained = 1;
+    fprintf(stderr, "d2r-launch: DONE rc=%d exit_code=%u gdi_presents=%u iat=%u/%u\n",
+            rc, cfg->guest_exit_code, cfg->gdi_presents, cfg->iat_bound, cfg->iat_total);
+    return rc;
+}

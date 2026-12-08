@@ -1,0 +1,149 @@
+# single-player-walkfix-route.txt -- impl-walkfix stage-2 route: the proven
+# actexit sealed prefix + ds1-derived deck-aperture marching + the w32
+# crossing legs (impl-walkfix, wave 44).
+# Owner: impl-walkfix. Data-only input script; no runtime, probe, runner or
+# build code touched; no Blizzard bytes.
+#
+# DERIVATION (offline, build/impl-walkfix/):
+#  - The town level is a stamp composite: townN1.ds1 (camp interior; NO
+#    exit road) + townE1.ds1 (the exit road + stone bridge over the moat:
+#    style-4 deck strip, walkable corridor rows 15.5-ish = cells y16..17
+#    x44..56, moat at x53..54; parapet rows y15/y18 carry block-walk/LOS
+#    flag 5) + townEtrans.ds1 (9x41 of open walkable ground, the border
+#    strip). bridge.dt1 flags: corridor rows all flag-000 walkable.
+#  - Projection calibrated by impl-actexit's sealed w32 route measurements
+#    (docs/fleet/outbox/w32-bridge-exit.md): four identical (700,450)
+#    clicks each advanced the hero (+20,+1) world cells; with the hero
+#    feet anchor at screen (400,278) the predicted delta is (+20.1,+1.4)
+#    -- screen (16,8) px per +x world cell.
+#  - w32's deck-entry click (620,300) landed the hero on the deck at
+#    (4958,4242) = the deck aperture. From the bridge-head junction the
+#    prior lane's single tip click failed on +-1-cell approach error; the
+#    aperture MARCH below re-aims +2 cells deeper each step
+#    ((652,316)=tip+(2,0), (684,332)=tip+(4,0), (716,348)=tip+(6,0),
+#    (748,364)=tip+(8,0)), all inside the flag-000 corridor, robust to
+#    +-2 cells of approach error.
+#  - The crossing legs (700,450) x5 = w32's proven +20-cell hops; w32
+#    crossed level 1->2 between their leg 3 and 4 (at (5019,4245)).
+#
+# Flow: lines = single-player-actexit-route.txt verbatim through
+# SOUTH-STEP, then APERTURE-1..4, CROSS-1..5, the measurement tail
+# (TAB automap + shot, SAVE AND EXIT).
+#
+# Grammar: platform/host/boot_probe.c input_load() (--input schema):
+# wait/move/ldown|lup|rdown|rup/click|rclick/key|keydown|keyup/text/shot/log;
+# 800x600 client pixels. Presents budget: the load prefix lands ~presents
+# 890; 20 x ~126-presents legs + the tail ~110 -> final shot ~presents
+# 3900; run_boot --timeout 260 (run11: 3414 presents at timeout 200).
+
+# ==== REPLAY: metadata/boot/single-player-load.txt lines 43-56 verbatim ====
+wait presents 300
+shot menu
+click 400 307
+wait presents 200
+shot hero-list
+click 170 130
+wait presents 30
+shot hero-selected
+click 690 555
+wait presents 60
+shot after-ok
+wait presents 200
+shot world-or-blocker
+wait presents 100
+shot world-later
+# ==== THE SEALED WINNING ROUTE prefix (impl-actexit runs 8-11) ====
+log APPROACH-1
+click 700 450
+wait presents 120
+shot route-01-approach1
+log APPROACH-2
+click 700 450
+wait presents 120
+shot route-02-approach2
+log APPROACH-3
+click 700 450
+wait presents 120
+shot route-03-approach3
+log APPROACH-4
+click 700 450
+wait presents 120
+shot route-04-approach4
+log APPROACH-5
+click 700 450
+wait presents 120
+shot route-05-approach5
+log APPROACH-6
+click 700 450
+wait presents 120
+shot route-06-approach6
+log ENTRANCE
+click 230 260
+wait presents 120
+shot route-07-entrance
+log SKIRT-POST
+click 200 330
+wait presents 120
+shot route-08-skirt
+log DECK-ENTRY
+click 620 300
+wait presents 120
+shot route-09-deck
+log SOUTH-STEP
+click 400 330
+wait presents 120
+shot route-10-south
+# ==== THE DS1-DERIVED FINAL BAND (impl-walkfix) ====
+log APERTURE-1
+click 652 316
+wait presents 120
+shot route-11-aperture1
+log APERTURE-2
+click 684 332
+wait presents 120
+shot route-12-aperture2
+log APERTURE-3
+click 716 348
+wait presents 120
+shot route-13-aperture3
+log APERTURE-4
+click 748 364
+wait presents 120
+shot route-14-aperture4
+log CROSS-1
+click 700 450
+wait presents 120
+shot route-15-cross1
+log CROSS-2
+click 700 450
+wait presents 120
+shot route-16-cross2
+log CROSS-3
+click 700 450
+wait presents 120
+shot route-17-cross3
+log CROSS-4
+click 700 450
+wait presents 120
+shot route-18-cross4
+log CROSS-5
+click 700 450
+wait presents 120
+shot route-19-cross5
+# ==== MEASUREMENT TAIL ====
+log AUTOMAP-AFTER
+key TAB
+wait presents 10
+shot route-20-automap-after
+key TAB
+wait presents 6
+shot route-21-after-map
+log SAVE-AND-EXIT
+key ESCAPE
+wait presents 12
+shot route-22-menu
+click 400 260
+wait presents 60
+shot route-23-after-save
+wait presents 15
+shot route-24-final

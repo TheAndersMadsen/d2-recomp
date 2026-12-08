@@ -1,0 +1,77 @@
+# single-player-ingame.txt -- in-world input extension (impl-ingame, wave-44).
+# Lines below the REPLAY marker reproduce metadata/boot/single-player-create.txt
+# verbatim (the 39-step boot baseline: menu -> Barbarian -> FleetHero -> create
+# -> Rogue Camp world entry). Every line after the IN-WORLD marker acts on the
+# running game: click-hold walk, attack-attempt click, plain-click walk, an NPC
+# interaction attempt, an inventory toggle -- each screenshot-bracketed.
+# Grammar: platform/host/boot_probe.c input_load() (--input schema):
+# wait/move/ldown|lup|rdown|rup/click|rclick/key|keydown|keyup/text/shot/log;
+# 800x600 client pixels; a `click` expands to 5 parser steps, a `key` to 3.
+# Step provenance: the NPC click (300,260) and the one-tile-east walk click
+# (500,340) are the w24-attempt2/3 observed steps recorded in
+# docs/fleet/GAMEPLAY_INPUT_PLANS.md; the inventory `I` toggle is that
+# document's review-status hypothesis (no accepted run has proven it).
+# Honesty: waits only let frames settle; they are not success proof. The left
+# click is the game's attack verb only when a monster is under the cursor --
+# the grammar is target-agnostic, so the ATTACK-ATTEMPT click may resolve as a
+# walk on empty town ground. Presents budget: the baseline INPUT done lands at
+# presents=888 and the 65 s watchdog fired at presents=1303/1334; this tail
+# spends ~250 presents so every step should execute before the watchdog.
+#
+# ==== REPLAY: metadata/boot/single-player-create.txt lines 3-18 verbatim ====
+wait presents 300
+shot menu
+click 400 307
+wait presents 200
+shot hero-before
+click 400 300
+wait presents 80
+shot selected-form
+text FleetHero
+wait presents 30
+shot named-form
+click 690 555
+wait presents 60
+shot after-create
+wait presents 200
+shot world-or-blocker
+# ==== IN-WORLD: the guest is alive in the Rogue Camp; steps 40+ follow ====
+wait presents 8
+shot ingame-00-idle
+# WALK 1 (click-hold): press and hold LMB south-east of the hero for 20
+# presents, release, let the walk animation settle, screenshot.
+log WALK-HOLD-BEGIN
+ldown 500 340
+wait presents 20
+lup 500 340
+wait presents 25
+shot ingame-01-walk-hold
+# ATTACK-ATTEMPT: a left click is the attack verb when a monster is under the
+# cursor; empty town ground resolves as a walk. Bracketed for the reviewer.
+log ATTACK-CLICK
+click 560 320
+wait presents 15
+shot ingame-02-attack-click
+# WALK 2 (plain click): the w24-observed one-tile-east walk target.
+log WALK-CLICK
+click 500 340
+wait presents 15
+shot ingame-03-walk-click
+# NPC INTERACTION ATTEMPT: the w24-observed Warriv click (greeting +
+# Talk/Cancel menu there); 90 presents cover walking to the NPC + greeting.
+log NPC-CLICK
+click 300 260
+wait presents 90
+shot ingame-04-npc-greeting
+# dismiss whatever the NPC click opened (ESC stacking is review-status, so one
+# ESCAPE only, screenshot after)
+key ESCAPE
+wait presents 12
+shot ingame-05-after-esc
+# INVENTORY TOGGLE (review-status hotkey): open, screenshot, close, screenshot.
+key I
+wait presents 35
+shot ingame-06-inventory
+key I
+wait presents 15
+shot ingame-07-panel-closed

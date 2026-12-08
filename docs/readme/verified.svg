@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400" role="img" aria-labelledby="title desc">
+  <title id="title">Checked against the original</title>
+  <desc id="desc">Two rows of 29 cells, one cell per function. The upper row is the x86 reference, run in Unicorn 2.1.4. The lower row is the recompiled C, run natively on ARM64 Linux. Every pair is joined by a line. Below: 29 of 29 functions, 116 of 116 seeds, 0 mismatches. A band of light passes slowly along both rows. The caption says that lifted functions run beside an x86 reference, and that the latest sample on 1.14d was identical in 29 of 29 functions.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; }
+    .eyebrow { font-size: 14px; font-weight: 600; letter-spacing: 2px; fill: #4ade80; text-anchor: middle; }
+    .head    { font-size: 30px; font-weight: 700; letter-spacing: -.5px; fill: #f5f5f7; text-anchor: middle; }
+    .cap     { font-size: 16.5px; fill: #a8a8b3; text-anchor: middle; }
+    .label   { font-size: 12.5px; font-weight: 600; letter-spacing: 1.7px; fill: #8e8e99; }
+    .note    { font-size: 14px; fill: #a8a8b3; text-anchor: end; }
+    .result  { font-size: 16px; font-weight: 600; fill: #f5f5f7; text-anchor: middle; }
+    .sep     { fill: #6b7280; }
+
+    .sweep { opacity: 0; animation: sweep 10s linear infinite; animation-delay: -8.5s; }
+    @keyframes sweep {
+      0%   { transform: translateX(0); opacity: 0; }
+      6%   { opacity: 1; }
+      64%  { opacity: 1; }
+      70%  { transform: translateX(580px); opacity: 0; }
+      100% { transform: translateX(580px); opacity: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#15171c"/>
+      <stop offset="1" stop-color="#0b0c0f"/>
+    </linearGradient>
+    <!-- One cell per function: 29 cells of 12 on a pitch of 16, from x = 70. -->
+    <pattern id="ref" x="70" y="0" width="16" height="22" patternUnits="userSpaceOnUse">
+      <rect width="12" height="22" rx="3" fill="#596172"/>
+    </pattern>
+    <pattern id="new" x="70" y="0" width="16" height="22" patternUnits="userSpaceOnUse">
+      <rect width="12" height="22" rx="3" fill="#22c55e"/>
+    </pattern>
+    <pattern id="same" x="70" y="0" width="16" height="22" patternUnits="userSpaceOnUse">
+      <path d="M6 3V19" stroke="#22c55e" stroke-opacity=".55" stroke-width="1.5" stroke-linecap="round"/>
+    </pattern>
+    <pattern id="white" x="70" y="0" width="16" height="22" patternUnits="userSpaceOnUse">
+      <rect width="12" height="22" rx="3" fill="#fff"/>
+    </pattern>
+    <mask id="cells" maskUnits="userSpaceOnUse" x="70" y="154" width="460" height="74">
+      <rect x="70" y="154" width="460" height="22" fill="url(#white)"/>
+      <rect x="70" y="206" width="460" height="22" fill="url(#white)"/>
+    </mask>
+    <linearGradient id="shine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".5" stop-color="#fff" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="9" y="9" width="582" height="382" rx="30" fill="url(#bg)" stroke="#2a2e37" stroke-width="1.5"/>
+
+  <text class="eyebrow" x="300" y="56">VERIFICATION</text>
+  <text class="head" x="300" y="92">Checked against the original.</text>
+
+  <text class="label" x="70" y="143">X86 REFERENCE</text>
+  <text class="note" x="530" y="143">Unicorn 2.1.4</text>
+  <g transform="translate(0 154)"><rect x="70" width="460" height="22" fill="url(#ref)"/></g>
+  <g transform="translate(0 180)"><rect x="70" width="460" height="22" fill="url(#same)"/></g>
+  <g transform="translate(0 206)"><rect x="70" width="460" height="22" fill="url(#new)"/></g>
+  <text class="label" x="70" y="250">RECOMPILED C</text>
+  <text class="note" x="530" y="250">native, ARM64 Linux</text>
+
+  <!-- A band of light, seen only where it crosses a cell. -->
+  <g mask="url(#cells)">
+    <rect class="sweep" x="-40" y="154" width="110" height="74" fill="url(#shine)"/>
+  </g>
+
+  <text class="result" x="300" y="292">29 of 29 functions<tspan class="sep" dx="9">·</tspan><tspan dx="9">116 of 116 seeds</tspan><tspan class="sep" dx="9">·</tspan><tspan dx="9">0 mismatches</tspan></text>
+
+  <text class="cap" x="300" y="338">Lifted functions run beside an x86 reference.</text>
+  <text class="cap" x="300" y="360">Latest 1.14d sample: 29 of 29 functions identical.</text>
+</svg>

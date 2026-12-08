@@ -1,0 +1,232 @@
+{
+  "version": "1.14b",
+  "image_sha256": "0680e266b1fbbc8e7815b0a7c4f67267de38fd9063fceeae2da0306389a52178",
+  "notes": "Semantic labels proposed to naming; do not replace metadata/names. Private evidence under build/net-protocol/. No Blizzard code included.",
+  "handler_tables": [
+    {
+      "direction": "sc",
+      "address": "0x710f70",
+      "count": 175,
+      "stride": 12,
+      "handler_offset": 0,
+      "size_offset": 4,
+      "secondary_handler_offset": 8,
+      "dispatcher": "0x45af40"
+    },
+    {
+      "direction": "cs",
+      "address": "0x6e2010",
+      "count": 103,
+      "stride": 8,
+      "handler_offset": 0,
+      "other_field": "unknown; do not call a size field",
+      "dispatcher": "0x54b550",
+      "note": "opcode 0 rejected; 0x67..0x70 use separate system switch"
+    }
+  ],
+  "functions": [
+    {
+      "address": "0x4470e0",
+      "label": "HostOrConnectState",
+      "fact": "SP local queues; types 6/8 server plus network client",
+      "private_evidence": "host-init-disasm.json",
+      "defined_function_in_initial_ghidra": false
+    },
+    {
+      "address": "0x448390",
+      "label": "OpenServerThread",
+      "fact": "drain, tick, flush and sleep",
+      "private_evidence": "net-decompile-6.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x44aa80",
+      "label": "EnterGameState",
+      "fact": "creates open-server thread for types 6/8",
+      "private_evidence": "net-decompile-7.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x5281e0",
+      "label": "ClientInitialize",
+      "fact": "local queue or connection thread",
+      "private_evidence": "net-decompile-3.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x528120",
+      "label": "ClientConnectThread",
+      "fact": "thread entry; socket and connect call sites",
+      "private_evidence": "net-decompile-3.json",
+      "defined_function_in_initial_ghidra": false
+    },
+    {
+      "address": "0x528540",
+      "label": "ClientReceiveThread",
+      "fact": "thread entry; decompress caller at 0x5286a5",
+      "private_evidence": "net-decompile-3.json",
+      "defined_function_in_initial_ghidra": false
+    },
+    {
+      "address": "0x528340",
+      "label": "ClientSplitIncomingStream",
+      "fact": "S>C size reader then game/system queues",
+      "private_evidence": "net-decompile-2.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x528810",
+      "label": "ClientSocketSend",
+      "fact": "WS2 ordinal 19",
+      "private_evidence": "net-decompile-3.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x5288c0",
+      "label": "ClientEnqueueLocalPackets",
+      "fact": "SP server-to-client packets",
+      "private_evidence": "net-decompile-2.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x528d40",
+      "label": "ServerSendPacket",
+      "fact": "raw greeting, Huffman framing or local delivery",
+      "private_evidence": "net-decompile-2.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x529170",
+      "label": "ServerInitialize",
+      "fact": "port 4000 plus four callbacks into Fog",
+      "private_evidence": "net-decompile-5.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x5291b0",
+      "label": "IsLocalQueueMode",
+      "fact": "network mode global 0x87ad50 equals 1 or 2",
+      "private_evidence": "net-decompile-3.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x529300",
+      "label": "ServerToClientPacketSize",
+      "fact": "181-entry size table plus variable lengths",
+      "private_evidence": "net-decompile-1.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x529600",
+      "label": "ClientToServerPacketSize",
+      "fact": "113-entry table plus variable lengths and 0xff control",
+      "private_evidence": "net-decompile-1.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x406600",
+      "label": "BuildHuffmanTables",
+      "fact": "table builder, reference xrefs; further semantic validation pending",
+      "private_evidence": "table-xrefs.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x4069c0",
+      "label": "CompressPacket",
+      "fact": "S>C Huffman encoder",
+      "private_evidence": "net-decompile-1.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x406a70",
+      "label": "DecompressPacket",
+      "fact": "S>C Huffman decoder",
+      "private_evidence": "net-decompile-1.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x457fc0",
+      "label": "ClientSystemDispatch",
+      "fact": "0xaf,0xb0,0xb3,0xb4 control packets",
+      "private_evidence": "net-decompile-9.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x45af40",
+      "label": "ClientGameplayDispatch",
+      "fact": "175-entry stride-12 table",
+      "private_evidence": "net-decompile-2.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x45b1d0",
+      "label": "ClientSecondaryDispatch",
+      "fact": "third field of same client table",
+      "private_evidence": "net-decompile-2.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x52aa70",
+      "label": "ServerDrainPacketQueues",
+      "fact": "system, gameplay and other control queues",
+      "private_evidence": "net-decompile-6.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x53ce40",
+      "label": "ServerSystemDispatch",
+      "fact": "switch on 0x67..0x70",
+      "private_evidence": "net-decompile-7.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x53cd50",
+      "label": "CanClientJoinOpenGame",
+      "fact": "major-version 14 check; mismatch result 16",
+      "private_evidence": "net-decompile-8.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x52a080",
+      "label": "VerifyJoinGame",
+      "fact": "class, locale, session and optional realm callback",
+      "private_evidence": "net-decompile-8.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x52d490",
+      "label": "ServerJoinGame",
+      "fact": "client insertion and save-loading branch",
+      "private_evidence": "net-decompile-6.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x52dbe0",
+      "label": "ServerJoinAct",
+      "fact": "0x6b processing; finish load and add player",
+      "private_evidence": "net-decompile-9.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x53d120",
+      "label": "ServerGameplayPreprocess",
+      "fact": "find client/game then dispatch",
+      "private_evidence": "net-decompile-7.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x54b550",
+      "label": "ServerGameplayDispatch",
+      "fact": "table indices 1..0x66",
+      "private_evidence": "net-decompile-8.json",
+      "defined_function_in_initial_ghidra": true
+    },
+    {
+      "address": "0x528860",
+      "label": "ClientSend",
+      "fact": "select local server queue 0x529060 or socket send 0x528810",
+      "private_evidence": "net-decompile-11.json",
+      "defined_function_in_initial_ghidra": true
+    }
+  ]
+}
