@@ -893,7 +893,7 @@ static int verify_pe(const char *path, const char *name, void *user, char *error
     };
     eng.resetHandler = ^{
         D2RApplePlatformState *s = weakSelf;
-        if (!s || !s->live || s->background || !s->hapticEngine) return;
+        if (!s || !s->live || s->background || !s.hapticEngine) return;
         s->hapticEngineRunning = [s.hapticEngine startAndReturnError:nil];
     };
     self.hapticEngine = eng;
