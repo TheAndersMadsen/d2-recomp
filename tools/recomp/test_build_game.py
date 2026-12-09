@@ -882,6 +882,40 @@ int main(void) {{
         self.assertIn("d2r_dispatch(c, 0x10001010u, 0x10001030u);", thunks[0x10001030])
         self.assertIn("d2r_dispatch(c, 0x10001047u, 0x10001040u);", thunks[0x10001040])
 
+    def test_relocs_cli_verifies_and_emits(self):
+        image = self.root / "rel.dll"
+        image.write_bytes(build_pe(b"\xb8\x00\x20\x40\x00\xc3"))
+        const = {"space": "const", "offset": 0x402000, "size": 4}
+        function = {"entry": 0x401000, "name": "rel_fn", "ops": [
+            {"pc": 0x401000, "next": 0x401005, "seq": 0, "op": "COPY",
+             "inputs": [const], "out": [{"space": "register", "offset": 0, "size": 4}]},
+            {"pc": 0x401005, "next": 0x401006, "seq": 0, "op": "RETURN",
+             "inputs": [], "out": None}]}
+        pcode = self.write(self.root / "rel.jsonl", json.dumps(function) + "\n")
+        meta = self.write(self.root / "rel_meta.json", '{"functions": []}')
+        relocs = self.write(self.root / "relocs.json", json.dumps({
+            "canonical_base": 0x400000, "mapped_size": 0x3000,
+            "relocs": [{"rva": 0x1001, "target_rva": 0x2000}]}))
+        out = self.root / "rel-out"
+        rc, _, err = self.command([
+            "--pcode", str(pcode), "--meta", str(meta), "--image", str(image),
+            "--relocs", str(relocs), "--no-supplement", "--image-name", "relmod",
+            "--out", str(out), "--libname", "librelmod.a", "--lift-only"])
+        self.assertEqual(rc, 0, err)
+        text = (out / "src/relmod_000.c").read_text()
+        self.assertIn("d2r_mod_base(c) + 0x2000u", text)
+
+        bad_relocs = self.write(self.root / "bad_relocs.json", json.dumps({
+            "canonical_base": 0x400000, "mapped_size": 0x3000,
+            "relocs": [{"rva": 0x1001, "target_rva": 0x2999}]}))
+        rc2, _, err2 = self.command([
+            "--pcode", str(pcode), "--meta", str(meta), "--image", str(image),
+            "--relocs", str(bad_relocs), "--no-supplement", "--image-name", "relmod",
+            "--out", str(self.root / "rel-bad"), "--libname", "librelmod.a",
+            "--lift-only"])
+        self.assertNotEqual(rc2, 0)
+        self.assertIn("in-code relocations", err2)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

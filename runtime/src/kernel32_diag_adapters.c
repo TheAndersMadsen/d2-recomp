@@ -25,6 +25,7 @@ static _Atomic uint32_t g_cp_refused;
 static _Atomic uint32_t g_fae_logged;
 static _Atomic uint32_t g_rpm_partial;
 static _Atomic uint32_t g_rpm_failed;
+static _Atomic(d2r_icache_flush_hook_fn) g_icache_hook;
 
 /* Return address of the import call: diagnostics PC for guarded stores. */
 static uint32_t caller_pc(d2r_cpu *c) {
@@ -40,10 +41,11 @@ static uint32_t put32(d2r_cpu *c, uint32_t addr, uint32_t v) {
     return v;
 }
 
-/* BOOL FlushInstructionCache(HANDLE, LPCVOID, SIZE_T) — no-op success. */
+/* BOOL FlushInstructionCache(HANDLE, LPCVOID, SIZE_T) — notify hook, return 1. */
 static uint32_t a_FlushInstructionCache(d2r_cpu *c, const uint32_t *a) {
-    (void)c;
-    (void)a;
+    d2r_icache_flush_hook_fn fn =
+        atomic_load_explicit(&g_icache_hook, memory_order_acquire);
+    if (fn) fn(c, a[1], a[2]);
     return 1;
 }
 
@@ -172,4 +174,8 @@ void d2r_kernel32_diag_reset(void) {
     atomic_store(&g_fae_logged, 0);
     atomic_store(&g_rpm_partial, 0);
     atomic_store(&g_rpm_failed, 0);
+}
+
+void d2r_kernel32_diag_set_icache_hook(d2r_icache_flush_hook_fn fn) {
+    atomic_store_explicit(&g_icache_hook, fn, memory_order_release);
 }

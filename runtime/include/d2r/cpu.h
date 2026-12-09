@@ -75,6 +75,7 @@ typedef unsigned __int128 d2r_u128;
  * FPUStatusWord read (fnstsw/fstsw/fnstenv), DT-010. */
 #define D2R_REG_X87_TOP 0x1F00u
 #define D2R_REG_X87_EXC 0x1F02u
+#define D2R_REG_MOD_BASE 0x1F10u /* live module base for relocatable modules */
 
 typedef struct d2r_guest_session d2r_guest_session;
 
@@ -257,6 +258,13 @@ static inline void d2r_reg_put128(d2r_cpu *c, uint32_t off, uint32_t size, d2r_u
  * XMM). Out-of-range traps (reads then yield zeros). */
 void d2r_reg_getbuf(const d2r_cpu *c, uint32_t off, void *out, uint32_t n);
 void d2r_reg_putbuf(d2r_cpu *c, uint32_t off, const void *in, uint32_t n);
+
+static inline uint32_t d2r_mod_base(const d2r_cpu *c) {
+    return (uint32_t)d2r_reg_get(c, D2R_REG_MOD_BASE, 4u);
+}
+static inline void d2r_mod_base_set(d2r_cpu *c, uint32_t base) {
+    d2r_reg_put(c, D2R_REG_MOD_BASE, 4u, base);
+}
 
 /* ---- ram space --------------------------------------------------------- */
 /* LE access for widths 1/2/4/8 (width 8 is composed from two guarded 32-bit

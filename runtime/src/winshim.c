@@ -1857,6 +1857,21 @@ int d2r_VirtualQuery(d2r_memory *mem, uint32_t address, uint32_t mbi,
     return rc;
 }
 
+int d2r_vm_allocation_bounds(d2r_memory *mem, uint32_t addr,
+                             uint32_t *out_base, uint32_t *out_size) {
+    if (!mem) return -1;
+    shim_lock();
+    vm_region *reg = vm_find(mem, addr);
+    int rc = -1;
+    if (reg) {
+        if (out_base) *out_base = reg->start;
+        if (out_size) *out_size = reg->size;
+        rc = 0;
+    }
+    shim_unlock();
+    return rc;
+}
+
 /* ------------------------------------------------------------------ */
 /* Threads: one native pthread per guest thread                         */
 /*                                                                      */

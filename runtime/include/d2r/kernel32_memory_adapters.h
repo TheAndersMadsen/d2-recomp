@@ -53,6 +53,10 @@ const d2r_k32mem_adapter *d2r_kernel32_memory_table(uint32_t *count);
  * guest threads run (see the dispatcher's process-setup contract). */
 int d2r_register_kernel32_memory(void);
 
+/* Optional hook invoked after VirtualFree(..., MEM_RELEASE) succeeds. */
+typedef void (*d2r_vfree_release_hook_fn)(d2r_memory *mem, uint32_t addr);
+void d2r_kernel32_memory_set_release_hook(d2r_vfree_release_hook_fn fn);
+
 /* Fixed MEMORYSTATUS values reported by the GlobalMemoryStatus adapter
  * (synthetic and deterministic; see KERNEL32_MEMORY.md). */
 #define D2R_K32MEM_STATUS_SIZE        32u

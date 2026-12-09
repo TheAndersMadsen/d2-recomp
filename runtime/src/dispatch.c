@@ -57,6 +57,7 @@ static uint32_t g_ncontracts;
 
 static _Atomic uint64_t g_shim_calls;
 static _Atomic uint64_t g_dispatch_unresolved;
+static _Atomic(d2r_dynamic_dispatch_fn) g_dynamic_dispatch;
 
 static _Thread_local d2r_cpu *t_cur;
 
@@ -193,6 +194,7 @@ void d2r_dispatch_shutdown(void) {
     g_mem = NULL;
     d2r_set_targets(NULL, 0);
     d2r_set_unresolved_hook(NULL);
+    atomic_store_explicit(&g_dynamic_dispatch, NULL, memory_order_release);
     d2r_cpu_set_trap(NULL, NULL);
     atomic_store(&g_shim_calls, 0);
     atomic_store(&g_dispatch_unresolved, 0);
@@ -558,6 +560,9 @@ static void resolver(d2r_cpu *c, uint32_t target, uint32_t pc) {
         d2r_reg_put(c, D2R_REG_ESP, 4, esp + 4u + pop);   /* ret imm16 */
         return;
     }
+    d2r_dynamic_dispatch_fn dyn =
+        atomic_load_explicit(&g_dynamic_dispatch, memory_order_acquire);
+    if (dyn && dyn(c, target, pc)) return;
     atomic_fetch_add(&g_dispatch_unresolved, 1);
     char where[160], from[160], msg[640];
     d2r_dispatch_describe(target, where, sizeof where);
@@ -585,6 +590,10 @@ static void resolver(d2r_cpu *c, uint32_t target, uint32_t pc) {
 
 d2r_cpu *d2r_current_cpu(void) {
     return t_cur;
+}
+
+void d2r_dispatch_set_dynamic_hook(d2r_dynamic_dispatch_fn fn) {
+    atomic_store_explicit(&g_dynamic_dispatch, fn, memory_order_release);
 }
 
 typedef struct guest_cleanup {

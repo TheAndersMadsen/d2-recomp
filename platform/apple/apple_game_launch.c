@@ -28,6 +28,7 @@
 #include "d2r/misc_adapters.h"
 #include "d2r/pe_image.h"
 #include "d2r/socket_stub_adapters.h"
+#include "d2r/dynamic_module.h"
 #include "d2r/translated_module.h"
 #ifdef D2R_HAVE_TRUST_ENV
 #include "d2r/trust_env_adapters.h"
@@ -59,6 +60,10 @@ extern const d2r_target g_d2r_checkrev_targets[];
 extern const uint32_t g_d2r_checkrev_target_count;
 extern const d2r_import_contract g_d2r_checkrev_import_contracts[];
 extern const uint32_t g_d2r_checkrev_import_contract_count;
+#endif
+#ifdef D2R_HAVE_WARDEN_MAIEV_MODULE
+extern const d2r_target g_d2r_warden_maiev_targets[];
+extern const uint32_t g_d2r_warden_maiev_target_count;
 #endif
 
 enum {
@@ -737,12 +742,37 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
     if (d2r_dispatch_add_image(img) != 0) {
         fprintf(stderr, "d2r-launch: d2r_dispatch_add_image failed\n");
         d2r_dispatch_shutdown();
+        d2r_dynamic_module_unbind();
         d2r_translated_module_unbind();
         free(merged_targets);
         d2r_pe_destroy(img);
         return 5;
     }
     d2r_dispatch_set_contracts(use_contracts, use_contract_count);
+#ifdef D2R_HAVE_WARDEN_MAIEV_MODULE
+    if (cfg->battlenet) {
+        d2r_dynamic_module_def dm = {
+            .name = "warden-maiev",
+            .sha256_hex = D2R_WARDEN_MAIEV_SHA256_HEX,
+            .canonical_base = D2R_WARDEN_MAIEV_BASE,
+            .mapped_size = D2R_WARDEN_MAIEV_SIZE,
+            .targets = g_d2r_warden_maiev_targets,
+            .target_count = g_d2r_warden_maiev_target_count
+        };
+        char dm_err[256] = {0};
+        if (d2r_dynamic_module_bind(&dm, 1u, dm_err, sizeof dm_err) != 0) {
+            fprintf(stderr, "d2r-launch: d2r_dynamic_module_bind failed: %s\n", dm_err);
+            d2r_dispatch_shutdown();
+            d2r_translated_module_unbind();
+            free(merged_targets);
+            d2r_pe_destroy(img);
+            return 5;
+        }
+        fprintf(stderr, "d2r-launch: dynamic translated module bound: warden-maiev "
+                        "(sha256=%.16s..., targets=%u)\n",
+                D2R_WARDEN_MAIEV_SHA256_HEX, g_d2r_warden_maiev_target_count);
+    }
+#endif
 
     const char *cmdline = cfg->cmdline ? cfg->cmdline
         : (cfg->enable_audio ? "Game.exe -w" : "Game.exe -w -ns");
@@ -822,6 +852,8 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
             fprintf(stderr, "d2r-launch: no folder for the saved games named %s\n", cfg->save_set);
             g_save_folder[0] = '\0';
             d2r_dispatch_shutdown();
+            d2r_dynamic_module_unbind();
+            d2r_translated_module_unbind();
             free(merged_targets);
             d2r_pe_destroy(img);
             return 6;
@@ -834,6 +866,7 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
         fprintf(stderr, "d2r-launch: adapter registration failed\n");
         reset_all_adapters(0);
         d2r_dispatch_shutdown();
+        d2r_dynamic_module_unbind();
         d2r_translated_module_unbind();
         free(merged_targets);
         d2r_pe_destroy(img);
@@ -847,6 +880,8 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
         fprintf(stderr, "d2r-launch: PeekMessageA/Sleep wrapper registration failed\n");
         reset_all_adapters(0);
         d2r_dispatch_shutdown();
+        d2r_dynamic_module_unbind();
+        d2r_translated_module_unbind();
         free(merged_targets);
         d2r_pe_destroy(img);
         return 6;
@@ -903,6 +938,8 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
         fprintf(stderr, "d2r-launch: d2r_thread_setup_main failed\n");
         reset_all_adapters(0);
         d2r_dispatch_shutdown();
+        d2r_dynamic_module_unbind();
+        d2r_translated_module_unbind();
         free(merged_targets);
         d2r_pe_destroy(img);
         return 7;

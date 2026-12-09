@@ -9,11 +9,14 @@
  * already apply; allocation policy lives in winshim.c. */
 #include "d2r/kernel32_memory_adapters.h"
 
+#include <stdatomic.h>
 #include <stddef.h>
 
 #include "d2r/winshim.h"
 
 #define K32 "KERNEL32.dll"
+
+static _Atomic(d2r_vfree_release_hook_fn) g_vfree_release_hook;
 
 /* 1 when [addr, addr+len) is mapped and readable (len 0: trivially). The
  * address space exposes no write-permission query, so write targets are
@@ -179,7 +182,13 @@ static uint32_t a_VirtualAlloc(d2r_cpu *c, const uint32_t *a) {
 
 /* BOOL VirtualFree(LPVOID lpAddress, SIZE_T dwSize, DWORD dwFreeType) */
 static uint32_t a_VirtualFree(d2r_cpu *c, const uint32_t *a) {
-    return (uint32_t)d2r_VirtualFree(c->mem, a[0], a[1], a[2]);
+    int ok = d2r_VirtualFree(c->mem, a[0], a[1], a[2]);
+    if (ok && (a[2] & 0x8000u)) {
+        d2r_vfree_release_hook_fn fn =
+            atomic_load_explicit(&g_vfree_release_hook, memory_order_acquire);
+        if (fn) fn(c->mem, a[0]);
+    }
+    return (uint32_t)ok;
 }
 
 /* BOOL VirtualProtect(LPVOID lpAddress, SIZE_T dwSize, DWORD flNewProtect,
@@ -265,4 +274,8 @@ int d2r_register_kernel32_memory(void) {
             return -1;
     }
     return 0;
+}
+
+void d2r_kernel32_memory_set_release_hook(d2r_vfree_release_hook_fn fn) {
+    atomic_store_explicit(&g_vfree_release_hook, fn, memory_order_release);
 }

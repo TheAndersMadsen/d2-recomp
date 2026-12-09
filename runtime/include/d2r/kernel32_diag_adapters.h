@@ -74,6 +74,12 @@ d2r_k32diag_stats d2r_kernel32_diag_stats(void);
 /* Tests: zero the counters. */
 void d2r_kernel32_diag_reset(void);
 
+/* Optional FlushInstructionCache observation hook (dynamic_module.h).
+ * Invoked after guest FlushInstructionCache(hProc, lpBaseAddress, dwSize). */
+typedef void (*d2r_icache_flush_hook_fn)(d2r_cpu *c, uint32_t base_addr,
+                                         uint32_t size);
+void d2r_kernel32_diag_set_icache_hook(d2r_icache_flush_hook_fn fn);
+
 #ifdef __cplusplus
 }
 #endif

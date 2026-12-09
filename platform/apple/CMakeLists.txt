@@ -53,6 +53,25 @@ function(d2r_maybe_link_checkrev target)
     endif()
 endfunction()
 
+set(D2R_WARDEN_MAIEV_LIB "" CACHE FILEPATH "Optional locally-built libwarden_maiev.a (ADR-004)")
+set(D2R_WARDEN_MAIEV_SHA256 "" CACHE STRING "64-hex canonical SHA-256 of embedded Maiev Warden module")
+set(D2R_WARDEN_MAIEV_BASE "0x12000000u" CACHE STRING "Canonical base VA used when lifting libwarden_maiev.a")
+set(D2R_WARDEN_MAIEV_SIZE "0x6000u" CACHE STRING "Canonical mapped_size of embedded Maiev Warden module")
+
+function(d2r_maybe_link_warden_maiev target)
+    if(D2R_WARDEN_MAIEV_LIB AND D2R_WARDEN_MAIEV_SHA256)
+        if(NOT EXISTS "${D2R_WARDEN_MAIEV_LIB}")
+            message(FATAL_ERROR "D2R_WARDEN_MAIEV_LIB does not exist: ${D2R_WARDEN_MAIEV_LIB}")
+        endif()
+        target_compile_definitions(${target} PRIVATE
+            D2R_HAVE_WARDEN_MAIEV_MODULE=1
+            D2R_WARDEN_MAIEV_SHA256_HEX="${D2R_WARDEN_MAIEV_SHA256}"
+            D2R_WARDEN_MAIEV_BASE=${D2R_WARDEN_MAIEV_BASE}
+            D2R_WARDEN_MAIEV_SIZE=${D2R_WARDEN_MAIEV_SIZE})
+        target_link_libraries(${target} PRIVATE "${D2R_WARDEN_MAIEV_LIB}")
+    endif()
+endfunction()
+
 # Explicit inventory: never glob generated C, tests, dumps, or private assets.
 set(D2R_CORE_SOURCES
     "${D2R_ROOT}/runtime/src/address_space.c"
@@ -410,6 +429,7 @@ if(D2R_APPLE_BUILD_PRIMARY_HOST)
         "${D2R_APPLE_DIR}/apple_network_policy.c"
         "${D2R_ROOT}/runtime/src/sha256.c"
         "${D2R_ROOT}/runtime/src/translated_module.c"
+        "${D2R_ROOT}/runtime/src/dynamic_module.c"
         "${D2R_APPLE_DIR}/apple_retail_time.c"
         "${D2R_ROOT}/runtime/src/win32_114d_adapters.c")
     d2r_c11(d2rgame_primary_host)
@@ -577,6 +597,7 @@ if(NOT APPLE)
         target_link_libraries(d2r-playhost PRIVATE
             d2rapple_primary_host game114b d2rapple_ui d2rapple_arena m)
         d2r_maybe_link_checkrev(d2r-playhost)
+        d2r_maybe_link_warden_maiev(d2r-playhost)
         if(TARGET d2r-apple-identity-check)
             add_dependencies(d2r-playhost d2r-apple-identity-check)
         endif()
@@ -639,6 +660,7 @@ if(D2R_APPLE_GAME_LAUNCH)
             D2R_APPLE_GAME=1 D2R_APPLE_GAME_LAUNCH_REAL=1)
         target_link_libraries(${D2R_APP_TARGET} PRIVATE d2rapple_primary_host game114b m)
         d2r_maybe_link_checkrev(${D2R_APP_TARGET})
+        d2r_maybe_link_warden_maiev(${D2R_APP_TARGET})
         if(TARGET d2r-apple-identity-check)
             add_dependencies(${D2R_APP_TARGET} d2r-apple-identity-check)
         endif()

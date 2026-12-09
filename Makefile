@@ -489,6 +489,32 @@ test-translated-module-sanitize: | $(BUILD_DIR)
 	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
 		$(BUILD_DIR)/translated_module_test_san $(BUILD_DIR)/translated-module-sandbox-san
 
+## Relocatable dynamic Warden module loader (runtime/src/dynamic_module.c).
+.PHONY: test-dynamic-module test-dynamic-module-sanitize
+DYNAMIC_MODULE_TEST_SRC := tests/w95/dynamic_module_test.c \
+                           runtime/src/dynamic_module.c \
+                           runtime/src/kernel32_diag_adapters.c \
+                           runtime/src/kernel32_memory_adapters.c \
+                           runtime/src/dispatch.c \
+                           runtime/src/cpu.c \
+                           runtime/src/address_space.c \
+                           runtime/src/pe_image.c \
+                           runtime/src/winshim.c \
+                           runtime/src/sha256.c
+$(BUILD_DIR)/dynamic_module_test: $(DYNAMIC_MODULE_TEST_SRC) runtime/include/d2r/dynamic_module.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -Werror -fno-strict-aliasing -Iruntime/include \
+		-o $@ $(DYNAMIC_MODULE_TEST_SRC) -pthread -lm
+
+test-dynamic-module: $(BUILD_DIR)/dynamic_module_test
+	$(BUILD_DIR)/dynamic_module_test
+
+test-dynamic-module-sanitize: | $(BUILD_DIR)
+	$(CC) $(CFLAGS) $(SANITIZE_FLAGS) -Werror -fno-strict-aliasing \
+		-fno-omit-frame-pointer -Iruntime/include \
+		-o $(BUILD_DIR)/dynamic_module_test_san $(DYNAMIC_MODULE_TEST_SRC) -pthread -lm
+	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 \
+		$(BUILD_DIR)/dynamic_module_test_san
+
 ## Wave-95 real Authenticode verification + trust/crypto/version shims (ADR-004).
 .PHONY: test-trust-env test-trust-env-sanitize
 TRUST_ENV_TEST_SRC := tests/w95/trust_env_test.c \
@@ -1006,7 +1032,8 @@ test-cine-frame-session-sanitize: | $(BUILD_DIR)
 GAME_RUNTIME_CORE_SRC := runtime/src/dispatch.c runtime/src/cpu.c \
                          runtime/src/address_space.c runtime/src/pe_image.c \
                          runtime/src/winshim.c runtime/src/user32shim.c \
-                         runtime/src/translated_module.c runtime/src/sha256.c
+                         runtime/src/translated_module.c \
+                         runtime/src/dynamic_module.c runtime/src/sha256.c
 GAME_RUNTIME_ADAPTERS_SRC := runtime/src/kernel32_memory_adapters.c \
                              runtime/src/kernel32_process_adapters.c \
                              runtime/src/kernel32_files_adapters.c \

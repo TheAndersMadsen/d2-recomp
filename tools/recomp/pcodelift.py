@@ -723,6 +723,58 @@ class Module:
         # every flag live (single-function lifts, difftest)
         self.elide_dead_flags = True
         self.flag_entry_reads: dict[int, int] | None = None
+        # optional relocatable-module metadata (VirtualAlloc-mapped `.mod`)
+        self.reloc_base: int | None = None
+        self.reloc_mapped_size: int = 0
+        self.reloc_by_rva: dict[int, int] = {}
+        self.reloc_hits: set[int] = set()
+
+    def load_relocs(self, path: str | Path) -> None:
+        """Load relocation spec JSON for a dynamically relocated module."""
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+        base = _as_int(doc["canonical_base"])
+        mapped_size = _as_int(doc["mapped_size"])
+        if mapped_size <= 0:
+            raise LiftError(f"{path}: invalid mapped_size {mapped_size}")
+        relocs: dict[int, int] = {}
+        for row in doc.get("relocs", ()):
+            rva = _as_int(row["rva"])
+            target_rva = _as_int(row["target_rva"])
+            if not (0 <= rva <= mapped_size - 4):
+                raise LiftError(
+                    f"{path}: reloc rva {rva:#x} outside [0, {mapped_size:#x})")
+            if rva in relocs:
+                raise LiftError(f"{path}: duplicate reloc rva {rva:#x}")
+            relocs[rva] = target_rva
+        self.reloc_base = base
+        self.reloc_mapped_size = mapped_size
+        self.reloc_by_rva = relocs
+        self.reloc_hits.clear()
+
+    def verify_relocs(self, selected: set[int],
+                      hits: set[int] | None = None) -> None:
+        """Fail loudly if any in-code relocation inside lifted code was missed."""
+        if self.reloc_base is None:
+            return
+        used = self.reloc_hits if hits is None else hits
+        ranges: list[tuple[int, int]] = []
+        for entry in selected:
+            f = self.functions.get(entry)
+            if not f:
+                continue
+            for o in f.get("ops", ()):
+                pc, nxt = o["pc"], o["next"]
+                if nxt > pc:
+                    ranges.append((pc, nxt))
+        missed = []
+        for rva in sorted(self.reloc_by_rva):
+            va = self.reloc_base + rva
+            if any(pc <= va < nxt for pc, nxt in ranges) and rva not in used:
+                missed.append(f"{rva:#x} (va={va:#010x})")
+        if missed:
+            raise LiftError(
+                "in-code relocations were not matched during lifting: "
+                + ", ".join(missed))
 
     def enable_crt_overrides(self, table_path: str, image_path: str,
                              selected: set[int] | None = None) -> None:
@@ -1130,6 +1182,55 @@ class FuncLifter:
         # used (its TU carries exactly these) and its local temp counter
         self.wide_helpers: set[str] = set()
         self._wide_tmp = 0
+        self.reloc_hits: set[int] = set()
+
+    # ---- relocatable modules ----------------------------------------------
+
+    def _reloc_for_value(self, val: int) -> int | None:
+        if self.m.reloc_base is None or self.cur is None:
+            return None
+        pc, nxt = self.cur["pc"], self.cur["next"]
+        if pc < self.m.reloc_base or nxt < pc:
+            return None
+        uval = _u(val, 4)
+        base = self.m.reloc_base
+        for rva in range(pc - base, nxt - base):
+            target_rva = self.m.reloc_by_rva.get(rva)
+            if target_rva is not None and ((base + target_rva) & 0xFFFFFFFF) == uval:
+                self.reloc_hits.add(rva)
+                self.m.reloc_hits.add(rva)
+                return target_rva
+        return None
+
+    def _is_call_ret_const(self, val: int) -> int | None:
+        if self.m.reloc_base is None or self.cur is None:
+            return None
+        pc = self.cur["pc"]
+        _, last = self.insn[pc]
+        if self.ops[last]["op"] in ("CALL", "CALLIND") \
+                and _u(val, 4) == (self.cur["next"] & 0xFFFFFFFF):
+            return (self.cur["next"] - self.m.reloc_base) & 0xFFFFFFFF
+        return None
+
+    def _const_reloc_rva(self, vn: dict | None) -> int | None:
+        if vn is None or vn.get("space") != "const" or vn.get("size") != 4:
+            return None
+        r = self._reloc_for_value(vn["offset"])
+        if r is not None:
+            return r
+        return self._is_call_ret_const(vn["offset"])
+
+    def _ram_addr_expr(self, addr: int) -> str:
+        r = self._reloc_for_value(addr)
+        if r is not None:
+            return f"((uint32_t)(d2r_mod_base(c) + {lit(r, 4)}))"
+        return lit(addr, 4)
+
+    def _reloc_target_expr(self, value: int) -> str:
+        if self.m.reloc_base is not None \
+                and self.m.reloc_base <= value < self.m.reloc_base + self.m.reloc_mapped_size:
+            return f"((uint32_t)(d2r_mod_base(c) + {lit(value - self.m.reloc_base, 4)}))"
+        return lit(value, 4)
 
     # ---- naming / accounting ----------------------------------------------
 
@@ -1174,6 +1275,9 @@ class FuncLifter:
             return "0"
         wide = size > 8
         if space == "const":
+            r = self._const_reloc_rva(vn)
+            if r is not None:
+                return f"((uint32_t)(d2r_mod_base(c) + {lit(r, 4)}))"
             v = lit(vn["offset"], min(size, 8))
             return f"((d2r_u128){v})" if wide else v
         if space == "unique":
@@ -1190,7 +1294,7 @@ class FuncLifter:
             return f"{fn}(c, {lit(vn['offset'])}, {size}u)"
         if space == "ram":
             fn = "d2r_load128" if wide else "d2r_load"
-            return (f"{fn}(c->mem, {lit(vn['offset'], 4)}, {size}u, "
+            return (f"{fn}(c->mem, {self._ram_addr_expr(vn['offset'])}, {size}u, "
                     f"{lit(self.cur['pc'])})")
         self.trap(f"space-{space}")
         return "0"
@@ -1231,7 +1335,7 @@ class FuncLifter:
         elif space == "ram":
             fn = "d2r_store128" if wide else "d2r_store"
             self.lines.append(
-                f"    {fn}(c->mem, {lit(dst['offset'], 4)}, {size}u, "
+                f"    {fn}(c->mem, {self._ram_addr_expr(dst['offset'])}, {size}u, "
                 f"{value}, {lit(self.cur['pc'])});")
         else:
             self.trap(f"write-space-{space}")
@@ -1251,7 +1355,7 @@ class FuncLifter:
         if vn["space"] == "register":
             return "reg", lit(vn["offset"])
         if vn["space"] == "ram":
-            return "ram", lit(vn["offset"], 4)
+            return "ram", self._ram_addr_expr(vn["offset"])
         self.trap(f"wide-{vn['space']}")
         return None
 
@@ -1334,7 +1438,7 @@ class FuncLifter:
                                   f"{name}, {size}u);")
             else:
                 self.lines.append(
-                    f"    d2r_loadbuf(c->mem, {lit(vn['offset'], 4)}, {name}, "
+                    f"    d2r_loadbuf(c->mem, {self._ram_addr_expr(vn['offset'])}, {name}, "
                     f"{size}u, {lit(self.cur['pc'])});")
         else:
             self.trap(f"space-{vn['space']}")
@@ -1357,7 +1461,7 @@ class FuncLifter:
                 f"      d2r_reg_putbuf(c, {lit(out['offset'])}, {tmp}, {n}u); }}")
         elif out["space"] == "ram":
             self.lines.append(
-                f"      d2r_storebuf(c->mem, {lit(out['offset'], 4)}, {tmp}, "
+                f"      d2r_storebuf(c->mem, {self._ram_addr_expr(out['offset'])}, {tmp}, "
                 f"{n}u, {lit(self.cur['pc'])}); }}")
         else:
             self.trap(f"write-space-{out['space']}")
@@ -1603,7 +1707,9 @@ class FuncLifter:
         # constant folding: pure op over all-const inputs
         if mnem in FOLDABLE_OPS and out is not None and out["size"] <= 8 \
                 and ins and all(v is not None and v.get("space") == "const"
-                                for v in ins):
+                                for v in ins) \
+                and not (self.m.reloc_base is not None
+                         and any(self._const_reloc_rva(v) is not None for v in ins)):
             folded = fold_const_op(mnem, ins, out["size"])
             if folded is not None:
                 self.assign(out, lit(folded, out["size"]))
@@ -3142,7 +3248,7 @@ class FuncLifter:
         if self.m.is_lifted(value, self.selected):
             return (f"{{ if (!d2r_guest_admit(c, {self.m.cname_of(value)})) return; "
                     f"{self.m.cname_of(value)}(c); return; }}")
-        return f"{{ d2r_dispatch(c, {lit(value, 4)}, {pc}); return; }}"
+        return f"{{ d2r_dispatch(c, {self._reloc_target_expr(value)}, {pc}); return; }}"
 
     def fallthrough_stmt(self, pc: int) -> str | None:
         """What follows the last op of instruction `pc` when it does not
@@ -3209,6 +3315,23 @@ class FuncLifter:
         """BRANCHIND with recovered targets: switch over known destinations;
         anything else still goes through the dispatcher (never a silent
         miss: the table may be incomplete)."""
+        if self.m.reloc_base is not None:
+            base = self.m.reloc_base
+            end = base + self.m.reloc_mapped_size
+            self.lines.append(
+                f"    {{ uint32_t _d2r_jt = (uint32_t)("
+                f"{self.read(self.cur['inputs'][0])}); "
+                f"switch ((uint32_t)(_d2r_jt - d2r_mod_base(c))) {{")
+            for t in sorted(set(targets)):
+                if not (base <= t < end):
+                    raise LiftError(
+                        f"relocatable jump-table target {t:#010x} outside module range")
+                self.lines.append(
+                    f"    case {lit(t - base, 4)}: {self.transfer_stmt(t)}")
+            self.lines.append(
+                f"    default: d2r_dispatch(c, _d2r_jt, {lit(pc)}); return;")
+            self.lines.append("    } }")
+            return
         self.lines.append(f"    switch ((uint32_t)("
                           f"{self.read(self.cur['inputs'][0])})) {{")
         for t in sorted(set(targets)):
@@ -3232,7 +3355,8 @@ class FuncLifter:
                 self.lines.append(f"    if (!d2r_guest_admit(c, {self.m.cname_of(value)})) return;")
                 self.lines.append(f"    {self.m.cname_of(value)}(c);")
             else:
-                self.lines.append(f"    d2r_call_extern(c, {lit(value, 4)}, {pc});")
+                self.lines.append(
+                    f"    d2r_call_extern(c, {self._reloc_target_expr(value)}, {pc});")
         elif target_vn["space"] == "const":
             self.trap("CALL-pcode-relative")
         else:
@@ -4132,10 +4256,14 @@ def main(argv: list[str] | None = None) -> int:
                          "compile")
     ap.add_argument("--report", metavar="FILE",
                     help="write the lift report as JSON")
+    ap.add_argument("--relocs", metavar="JSON",
+                    help="relocation table JSON for a dynamically relocated module")
     args = ap.parse_args(argv)
 
     try:
         module = load_module(args.pcode)
+        if args.relocs:
+            module.load_relocs(args.relocs)
         if args.x87 in ("fp80", "fp80-standalone") and args.image:
             from pe import PEImage
             image = PEImage.from_file(args.image)
@@ -4221,6 +4349,8 @@ def main(argv: list[str] | None = None) -> int:
         rep = (merge_reports(reports) if len(reports) > 1
                else reports[0] if reports else
                build_report(module, liftd or {}, selected))
+        if args.relocs:
+            module.verify_relocs(selected)
         print(f"lift: {module.binary}: {len(selected)} functions, "
               f"{rep['totals'].get('ops', 0)} ops")
         print_report(rep)

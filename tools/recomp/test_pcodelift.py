@@ -1581,6 +1581,143 @@ TRAP_CASES = (
     ("wide-128-bytes", "value-width-128"))
 
 
+def relocatable_check(cc: str, tmp: Path) -> None:
+    """Relocatable module emission + compilation + execution at shifted base."""
+    CANON = 0x12000000
+    LIVE = 0x7E100000
+    relocs_path = tmp / "relocs.json"
+    relocs_path.write_text(json.dumps({
+        "canonical_base": CANON,
+        "mapped_size": 0x6000,
+        "relocs": [
+            {"rva": 0x1001, "target_rva": 0x3010},
+            {"rva": 0x1008, "target_rva": 0x4098},
+            {"rva": 0x1013, "target_rva": 0x4098},
+        ],
+    }), encoding="utf-8")
+
+    # Build a synthetic relocatable p-code module testing:
+    # 1. const reloc (mov reg, 0x12003010)
+    # 2. direct RAM store/load via reloc (0x12004098)
+    # 3. CALL pushing return address (next=0x12001025 -> rva 0x1025)
+    # 4. BRANCHIND jumptable switch at 0x12001030
+    m = pl.Module()
+    m.binary = "synth.mod"
+    m.language_id = "x86:LE:32:default"
+    m.image_base = CANON
+    m.load_relocs(relocs_path)
+
+    def ins_vn(space, off, size=4):
+        return {"space": space, "offset": off, "size": size}
+
+    callee = CANON + 0x1100
+    entry = CANON + 0x1000
+    jt_pc = CANON + 0x1030
+    jt_a = CANON + 0x1040
+    jt_b = CANON + 0x1050
+
+    ops_main = [
+        {"pc": CANON + 0x1000, "next": CANON + 0x1006, "seq": 0, "op": "COPY",
+         "inputs": [ins_vn("const", CANON + 0x3010)], "out": [ins_vn("register", 0)]},
+        {"pc": CANON + 0x1006, "next": CANON + 0x1010, "seq": 0, "op": "COPY",
+         "inputs": [ins_vn("register", 0)], "out": [ins_vn("ram", CANON + 0x4098)]},
+        {"pc": CANON + 0x1010, "next": CANON + 0x1020, "seq": 0, "op": "COPY",
+         "inputs": [ins_vn("ram", CANON + 0x4098)], "out": [ins_vn("register", 4)]},
+        {"pc": CANON + 0x1020, "next": CANON + 0x1025, "seq": 0, "op": "INT_SUB",
+         "inputs": [ins_vn("register", 16), ins_vn("const", 4)], "out": [ins_vn("register", 16)]},
+        {"pc": CANON + 0x1020, "next": CANON + 0x1025, "seq": 1, "op": "STORE",
+         "inputs": [SPACE_RAM, ins_vn("register", 16), ins_vn("const", CANON + 0x1025)], "out": []},
+        {"pc": CANON + 0x1020, "next": CANON + 0x1025, "seq": 2, "op": "CALL",
+         "inputs": [ins_vn("ram", callee)], "out": []},
+        {"pc": CANON + 0x1025, "next": jt_pc, "seq": 0, "op": "COPY",
+         "inputs": [ins_vn("register", 4)], "out": [ins_vn("register", 4)]},
+        {"pc": jt_pc, "next": jt_a, "seq": 0, "op": "BRANCHIND",
+         "inputs": [ins_vn("register", 8)], "out": []},
+        {"pc": jt_a, "next": jt_b, "seq": 0, "op": "COPY",
+         "inputs": [ins_vn("const", 111)], "out": [ins_vn("register", 12)]},
+        {"pc": jt_a, "next": jt_b, "seq": 1, "op": "RETURN", "inputs": [], "out": []},
+        {"pc": jt_b, "next": jt_b + 1, "seq": 0, "op": "COPY",
+         "inputs": [ins_vn("const", 222)], "out": [ins_vn("register", 12)]},
+        {"pc": jt_b, "next": jt_b + 1, "seq": 1, "op": "RETURN", "inputs": [], "out": []},
+    ]
+    ops_callee = [
+        {"pc": callee, "next": callee + 2, "seq": 0, "op": "LOAD",
+         "inputs": [SPACE_RAM, ins_vn("register", 16)], "out": [ins_vn("register", 24)]},
+        {"pc": callee + 2, "next": callee + 3, "seq": 0, "op": "INT_ADD",
+         "inputs": [ins_vn("register", 16), ins_vn("const", 4)], "out": [ins_vn("register", 16)]},
+        {"pc": callee + 2, "next": callee + 3, "seq": 1, "op": "RETURN", "inputs": [], "out": []},
+    ]
+    m.functions[entry] = {"name": "reloc_entry", "entry": entry, "ops": ops_main}
+    m.functions[callee] = {"name": "reloc_callee", "entry": callee, "ops": ops_callee}
+    m.jumptables[jt_pc] = [jt_a, jt_b]
+    m.compute_alt_entries()
+    selected = set(m.functions)
+    liftd = {e: pl.FuncLifter(m.functions[e], m, selected) for e in selected}
+    tu = pl.emit_tu(m, selected, liftd)
+    m.verify_relocs(selected)
+
+    assert "d2r_mod_base(c) + 0x3010u" in tu
+    assert "d2r_mod_base(c) + 0x4098u" in tu
+    assert "d2r_mod_base(c) + 0x1025u" in tu
+    assert "_d2r_jt - d2r_mod_base(c)" in tu
+
+    # Verify missed in-code reloc raises LiftError
+    m_bad = pl.Module()
+    m_bad.binary = "bad.mod"
+    m_bad.language_id = "x86:LE:32:default"
+    m_bad.image_base = CANON
+    m_bad.reloc_base = CANON
+    m_bad.reloc_mapped_size = 0x6000
+    m_bad.reloc_by_rva = {0x1002: 0x3010}
+    m_bad.functions[callee] = {"name": "c", "entry": callee, "ops": ops_callee}
+    m_bad.functions[entry] = {"name": "bad_fn", "entry": entry, "ops": [
+        {"pc": CANON + 0x1000, "next": CANON + 0x1005, "seq": 0, "op": "RETURN",
+         "inputs": [], "out": []}
+    ]}
+    bad_sel = set(m_bad.functions)
+    for e in bad_sel:
+        pl.FuncLifter(m_bad.functions[e], m_bad, bad_sel).emit()
+    try:
+        m_bad.verify_relocs(bad_sel)
+        raise AssertionError("expected LiftError on missed in-code reloc")
+    except pl.LiftError:
+        pass
+
+    # Compile and execute at shifted LIVE base
+    main_c = f"""#include "d2r/cpu.h"
+#include <stdio.h>
+#include <string.h>
+void f_{entry:08x}(d2r_cpu *c);
+int main(void) {{
+    d2r_memory *mem = d2r_mem_reserve();
+    if (!mem) return 10;
+    if (d2r_mem_map(mem, 0x00070000u, 0x20000u,
+                    D2R_PROT_READ | D2R_PROT_WRITE) != 0) return 11;
+    if (d2r_mem_map(mem, {LIVE:#x}u, 0x6000u,
+                    D2R_PROT_READ | D2R_PROT_WRITE) != 0) return 12;
+    d2r_cpu cpu;
+    d2r_cpu_init(&cpu, mem);
+    d2r_reg_put(&cpu, D2R_REG_ESP, 4u, 0x00080000u);
+    d2r_mod_base_set(&cpu, {LIVE:#x}u);
+    d2r_reg_put(&cpu, D2R_REG_EDX, 4u, {LIVE + (jt_b - CANON):#x}u);
+    d2r_set_targets(0, 0);
+    f_{entry:08x}(&cpu);
+    if (d2r_reg_get(&cpu, D2R_REG_ECX, 4u) != {LIVE + 0x3010:#x}u) return 2;
+    if (d2r_load32(mem, {LIVE + 0x4098:#x}u, 0) != {LIVE + 0x3010:#x}u) return 3;
+    if (d2r_reg_get(&cpu, D2R_REG_ESI, 4u) != {LIVE + 0x1025:#x}u) return 4;
+    if (d2r_reg_get(&cpu, D2R_REG_EBX, 4u) != 222u) return 5;
+    puts("relocatable-e2e: PASS");
+    d2r_mem_destroy(mem);
+    return 0;
+}}
+"""
+    p1 = tmp / "reloc_lifted.c"
+    p2 = tmp / "reloc_main.c"
+    p1.write_text(tu, encoding="utf-8")
+    p2.write_text(main_c, encoding="utf-8")
+    compile_and_run(cc, tmp, "reloc_e2e", [p1, p2])
+
+
 def main() -> int:
     build_cases()
     verify_case_matrix()
@@ -1604,6 +1741,7 @@ def main() -> int:
                             expect_trap=why)
 
         jsonl_load_check(tmp)
+        relocatable_check(cc, tmp)
         fib_e2e(cc, tmp)
         print(f"test_pcodelift: PASS ({len(_CASES)} semantic cases + "
               f"{len(TRAP_CASES)} trap binaries + JSONL load + fib end-to-end)")

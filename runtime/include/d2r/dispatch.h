@@ -267,6 +267,12 @@ int d2r_register_cooperative_shim_ex(const char *dll, const char *name,
 /* The context of the guest code running on this thread (NULL outside). */
 d2r_cpu *d2r_current_cpu(void);
 
+/* Optional hook for dynamically mapped translated modules (dynamic_module.h):
+ * called by resolver() after IAT thunk binding misses and before trapping.
+ * Returning nonzero indicates the call was handled. NULL clears. */
+typedef int (*d2r_dynamic_dispatch_fn)(d2r_cpu *c, uint32_t target, uint32_t pc);
+void d2r_dispatch_set_dynamic_hook(d2r_dynamic_dispatch_fn fn);
+
 /* ---- threads ------------------------------------------------------------------- */
 
 /* Main thread, per LOADER.md §2: commit the 1 MiB stack at 0x00200000 and

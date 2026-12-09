@@ -408,6 +408,11 @@ int      d2r_VirtualProtect(d2r_memory *mem, uint32_t address, uint32_t size,
  * recorded (see docs/reversing/glm/WINSHIM_FIXES.md). */
 int      d2r_VirtualQuery(d2r_memory *mem, uint32_t address,
                            uint32_t mbi_buffer, uint32_t buffer_length);
+/* Return the VirtualAlloc allocation bounds [start, start + size) containing
+ * `addr` in `mem`. Returns 0 on success, -1 if `addr` is not in a live VM
+ * allocation (outputs untouched). */
+int      d2r_vm_allocation_bounds(d2r_memory *mem, uint32_t addr,
+                                  uint32_t *out_base, uint32_t *out_size);
 
 /* ------------------------------------------------------------------ */
 /* Time                                                                */
