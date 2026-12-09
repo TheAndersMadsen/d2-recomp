@@ -336,6 +336,21 @@ void d2r_sdl_video_drain_gpu(d2r_sdl_video *v) {
     if (v && v->renderer) (void)SDL_FlushRenderer(v->renderer);
 }
 
+int d2r_sdl_video_set_preset(d2r_sdl_video *v, const char *name) {
+    (void)v; (void)name;
+    return 0;
+}
+
+const char *d2r_sdl_video_cycle_preset(d2r_sdl_video *v) {
+    (void)v;
+    return "classic";
+}
+
+const char *d2r_sdl_video_preset_name(const d2r_sdl_video *v) {
+    (void)v;
+    return "classic";
+}
+
 /* ------------------------------------------------------------------ *
  * Lifecycle
  * ------------------------------------------------------------------ */

@@ -136,6 +136,11 @@
 	<!-- Pointer events on iOS 16 (SDL's UIKit backend). -->
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<!-- iOS Game Mode (prioritized GPU/CPU and low-latency controllers/audio) + ProMotion 120Hz -->
+	<key>LSSupportsGameMode</key>
+	<true/>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
 	<!-- Export compliance: standard crypto only (system frameworks). -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>

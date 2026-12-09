@@ -66,6 +66,19 @@ int d2r_apple_platform_hud(d2r_apple_platform *p, const d2r_apple_hud *hud) {
 void d2r_apple_platform_status(d2r_apple_platform *p, const char *message) {
     assert(SDL_IsMainThread() && p == &platform && message);
 }
+void d2r_apple_platform_game_feedback(d2r_apple_platform *p, const d2r_game_snapshot *snap) {
+    (void)p; (void)snap;
+}
+void d2r_apple_platform_set_haptics_enabled(d2r_apple_platform *p, int enabled) {
+    (void)p; (void)enabled;
+}
+void d2r_apple_platform_toast(d2r_apple_platform *p, const char *message) {
+    (void)p; (void)message;
+}
+int d2r_apple_platform_saved_preset(d2r_apple_platform *p, char *out, size_t capacity) {
+    (void)p; (void)out; (void)capacity;
+    return 0;
+}
 static void event(void *app, Uint32 type) {
     SDL_Event e = {0}; e.type = type;
     assert(SDL_AppEvent(app, &e) == SDL_APP_CONTINUE);

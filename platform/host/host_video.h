@@ -111,6 +111,11 @@ int d2r_sdl_video_redraw(d2r_sdl_video *v);
 void d2r_sdl_video_set_background(d2r_sdl_video *v, int background);
 void d2r_sdl_video_drain_gpu(d2r_sdl_video *v);
 
+/* Visual preset selection (no-op on SDL fallback; active on Metal iOS). */
+int d2r_sdl_video_set_preset(d2r_sdl_video *v, const char *name);
+const char *d2r_sdl_video_cycle_preset(d2r_sdl_video *v);
+const char *d2r_sdl_video_preset_name(const d2r_sdl_video *v);
+
 /* Toggle windowed/fullscreen. MAIN THREAD ONLY (called through the input
  * pump's Alt+Enter hook). */
 void d2r_sdl_video_toggle_fullscreen(d2r_sdl_video *v);

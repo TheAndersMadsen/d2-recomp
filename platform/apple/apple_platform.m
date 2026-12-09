@@ -14,6 +14,7 @@
 #if TARGET_OS_IPHONE
 #import <UIKit/UIKit.h>
 #import <AVFAudio/AVFAudio.h>
+#import <CoreHaptics/CoreHaptics.h>
 #else
 #import <AppKit/AppKit.h>
 #endif
@@ -690,6 +691,16 @@ static NSString *D2RControlName(const d2r_apple_hud_item *item) {
     d2r_apple_hud hud;                              /* what the control layer wants shown */
     D2RHudView *controls[D2R_APPLE_HUD_COUNT];      /* one view per control, made when first shown */
     uint8_t held[D2R_APPLE_HUD_COUNT];              /* a finger was on it at the last update */
+    BOOL hapticsEnabled;
+    BOOL hapticEngineRunning;
+    BOOL hasPrevSnap;
+    uint32_t prevHeroMode;
+    uint16_t prevLevel;
+    uint64_t prevUiBits;
+    uint64_t lastAttackHapticMs;
+    uint64_t lastHitHapticMs;
+    uint64_t lastTransitionHapticMs;
+    NSUInteger toastSeq;
 #endif
     /* The header promises paths that stay valid until destroy. NSString's
      * fileSystemRepresentation is autoreleased storage, so own the bytes. */
@@ -710,6 +721,9 @@ static NSString *D2RControlName(const d2r_apple_hud_item *item) {
 @property(nonatomic, strong) D2RSlabButton *resumeButton;
 @property(nonatomic, strong) D2RSlabButton *doneButton;      /* above the keyboard */
 @property(nonatomic, strong) UIImpactFeedbackGenerator *haptics;
+@property(nonatomic, strong) CHHapticEngine *hapticEngine;
+@property(nonatomic, strong) UITapGestureRecognizer *presetTap;
+@property(nonatomic, strong) UILabel *toastLabel;
 @property(nonatomic, strong) UIDocumentPickerViewController *picker;
 #else
 @property(nonatomic, weak) NSWindow *window;
@@ -864,9 +878,99 @@ static int verify_pe(const char *path, const char *name, void *user, char *error
     [self finishImport:NO message:@"Import cancelled."];
 }
 /* VoiceOver and switch control: press and let go, as a short tap would. */
+- (void)initHaptics {
+    hapticsEnabled = YES;
+    self.haptics = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+    if (![CHHapticEngine capabilitiesForHardware].supportsHaptics) return;
+    NSError *err = nil;
+    CHHapticEngine *eng = [[CHHapticEngine alloc] initAndReturnError:&err];
+    if (!eng) return;
+    __weak D2RApplePlatformState *weakSelf = self;
+    eng.stoppedHandler = ^(CHHapticEngineStoppedReason reason) {
+        (void)reason;
+        D2RApplePlatformState *s = weakSelf;
+        if (s) s->hapticEngineRunning = NO;
+    };
+    eng.resetHandler = ^{
+        D2RApplePlatformState *s = weakSelf;
+        if (!s || !s->live || s->background || !s->hapticEngine) return;
+        s->hapticEngineRunning = [s.hapticEngine startAndReturnError:nil];
+    };
+    self.hapticEngine = eng;
+}
+- (void)playHapticIntensity:(float)intensity sharpness:(float)sharpness duration:(double)duration {
+    if (!live || !hapticsEnabled || background || [NSProcessInfo processInfo].lowPowerModeEnabled) return;
+    if (intensity < 0.05f) return;
+    if (intensity > 1.0f) intensity = 1.0f;
+    if (sharpness < 0.0f) sharpness = 0.0f;
+    if (sharpness > 1.0f) sharpness = 1.0f;
+    if (self.hapticEngine) {
+        NSError *err = nil;
+        if (!hapticEngineRunning) {
+            hapticEngineRunning = [self.hapticEngine startAndReturnError:&err];
+            if (!hapticEngineRunning) {
+                [self.haptics impactOccurredWithIntensity:intensity];
+                return;
+            }
+        }
+        CHHapticEventParameter *pInt = [[CHHapticEventParameter alloc]
+            initWithParameterID:CHHapticEventParameterIDHapticIntensity value:intensity];
+        CHHapticEventParameter *pShp = [[CHHapticEventParameter alloc]
+            initWithParameterID:CHHapticEventParameterIDHapticSharpness value:sharpness];
+        CHHapticEvent *ev = (duration > 0.05)
+            ? [[CHHapticEvent alloc] initWithEventType:CHHapticEventTypeHapticContinuous
+                                            parameters:@[pInt, pShp]
+                                          relativeTime:0.0
+                                              duration:duration]
+            : [[CHHapticEvent alloc] initWithEventType:CHHapticEventTypeHapticTransient
+                                            parameters:@[pInt, pShp]
+                                          relativeTime:0.0];
+        CHHapticPattern *pat = ev ? [[CHHapticPattern alloc] initWithEvents:@[ev] parameters:@[] error:&err] : nil;
+        id<CHHapticPatternPlayer> player = pat ? [self.hapticEngine createPlayerWithPattern:pat error:&err] : nil;
+        if (!player || ![player startAtTime:CHHapticTimeImmediate error:&err]) {
+            hapticEngineRunning = NO;
+            [self.haptics impactOccurredWithIntensity:intensity];
+        }
+        return;
+    }
+    if (intensity >= 0.35f) [self.haptics impactOccurredWithIntensity:intensity];
+}
+- (void)showToast:(NSString *)message {
+    if (!live || !self.toastLabel || !message.length) return;
+    NSUInteger seq = ++toastSeq;
+    self.toastLabel.text = [NSString stringWithFormat:@"    %@    ", message];
+    self.toastLabel.hidden = NO;
+    self.toastLabel.alpha = 0.0;
+    [UIView animateWithDuration:0.15 animations:^{
+        self.toastLabel.alpha = 1.0;
+    }];
+    __weak D2RApplePlatformState *weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        D2RApplePlatformState *s = weakSelf;
+        if (!s || !s->live || s->toastSeq != seq) return;
+        [UIView animateWithDuration:0.25 animations:^{
+            s.toastLabel.alpha = 0.0;
+        } completion:^(BOOL finished) {
+            (void)finished;
+            if (s->toastSeq == seq) s.toastLabel.hidden = YES;
+        }];
+    });
+}
+- (void)handlePresetTap {
+    if (!live || !playing || !hooks.cycle_visual_preset) return;
+    const char *next = hooks.cycle_visual_preset(hooks.user);
+    if (!next || !next[0]) return;
+    NSString *presetStr = @(next);
+    [[NSUserDefaults standardUserDefaults] setObject:presetStr forKey:@"d2r_metal_preset"];
+    [self playHapticIntensity:0.55f sharpness:0.80f duration:0.0];
+    [self showToast:[NSString stringWithFormat:@"Display: %@", [presetStr uppercaseString]]];
+}
+- (void)updateIdleTimer {
+    UIApplication.sharedApplication.idleTimerDisabled = (live && playing && !background);
+}
 - (BOOL)activateControl:(int)control {
     if (!live || !playing || !hooks.control) return NO;
-    [self.haptics impactOccurred];
+    [self playHapticIntensity:0.50f sharpness:0.85f duration:0.0];
     hooks.control(hooks.user, (d2r_apple_hud_id)control, 1);
     __weak D2RApplePlatformState *weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.12 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -948,7 +1052,7 @@ static void D2RConfigureTextFields(UIView *root) {
 
 - (void)installControls {
     UIView *view = self.window.rootViewController.view;
-    self.haptics = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+    [self initHaptics];
     self.backdrop = [[D2RBackdropView alloc] initWithFrame:view.bounds];
     self.backdrop.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.backdrop.hidden = YES;
@@ -1049,6 +1153,32 @@ static void D2RConfigureTextFields(UIView *root) {
         [self.resumeButton.topAnchor constraintEqualToAnchor:view.safeAreaLayoutGuide.topAnchor constant:8]
     ]];
 
+    self.toastLabel = [[UILabel alloc] init];
+    self.toastLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    self.toastLabel.font = D2RCapsFont(13);
+    self.toastLabel.textColor = D2RColor(D2R_GOLD_LIT, 1);
+    self.toastLabel.backgroundColor = D2RColor(D2R_INK, 0.90);
+    self.toastLabel.layer.cornerRadius = 16;
+    self.toastLabel.layer.masksToBounds = YES;
+    self.toastLabel.layer.borderColor = D2RColor(D2R_GILT, 0.95).CGColor;
+    self.toastLabel.layer.borderWidth = 1.25;
+    self.toastLabel.textAlignment = NSTextAlignmentCenter;
+    self.toastLabel.userInteractionEnabled = NO;
+    self.toastLabel.isAccessibilityElement = NO;
+    self.toastLabel.hidden = YES;
+    [view addSubview:self.toastLabel];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.toastLabel.centerXAnchor constraintEqualToAnchor:view.safeAreaLayoutGuide.centerXAnchor],
+        [self.toastLabel.topAnchor constraintEqualToAnchor:view.safeAreaLayoutGuide.topAnchor constant:12],
+        [self.toastLabel.heightAnchor constraintGreaterThanOrEqualToConstant:32]
+    ]];
+
+    self.presetTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handlePresetTap)];
+    self.presetTap.numberOfTouchesRequired = 3;
+    self.presetTap.cancelsTouchesInView = NO;
+    self.presetTap.delaysTouchesBegan = NO;
+    [view addGestureRecognizer:self.presetTap];
+
     __weak D2RApplePlatformState *weakSelf = self;
     [self.observers addObject:[NSNotificationCenter.defaultCenter
         addObserverForName:UIKeyboardWillChangeFrameNotification object:nil
@@ -1115,7 +1245,7 @@ static void D2RConfigureTextFields(UIView *root) {
             if (!self.knob.image) self.knob.layer.cornerRadius = r;
         }
     }
-    if (pressed) [self.haptics impactOccurred];
+    if (pressed) [self playHapticIntensity:0.50f sharpness:0.85f duration:0.0];
     /* The keyboard is the control layer's; Done follows it. */
     keyboardVisible = shown && hud.keyboard;
     if (keyboardVisible) D2RConfigureTextFields(view);
@@ -1134,6 +1264,7 @@ static void D2RConfigureTextFields(UIView *root) {
     NSError *error = nil;
     if (![session setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeDefault options:0 error:&error])
         SDL_Log("audio session category: %s", error.localizedDescription.UTF8String);
+    [session setPreferredIOBufferDuration:0.005 error:nil];
     __weak D2RApplePlatformState *weakSelf = self;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [self.observers addObject:[center addObserverForName:AVAudioSessionInterruptionNotification object:session
@@ -1170,6 +1301,7 @@ static void D2RConfigureTextFields(UIView *root) {
     playing = value;
 #if TARGET_OS_IPHONE
     if (!playing && keyboardVisible) [self dismissKeyboard];
+    [self updateIdleTimer];
     [self refreshOverlay];
 #else
     self.importItem.enabled = !playing && !busy;
@@ -1178,10 +1310,13 @@ static void D2RConfigureTextFields(UIView *root) {
 - (void)setBackground:(BOOL)value {
     background = value;
 #if TARGET_OS_IPHONE
+    [self updateIdleTimer];
     if (value) {
         /* The shell lets go of everything on the way out, the keyboard
          * included; the HUD that follows shows it. */
         self.doneButton.hidden = YES;
+        hapticEngineRunning = NO;
+        [self.hapticEngine stopWithCompletionHandler:nil];
         [[AVAudioSession sharedInstance] setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:nil];
     } else {
         if (!interrupted) [self resumeAudio];
@@ -1415,13 +1550,110 @@ int d2r_apple_platform_hud(d2r_apple_platform *p, const d2r_apple_hud *hud) {
 void d2r_apple_platform_status(d2r_apple_platform *p, const char *message) {
     @autoreleasepool { [state(p) showStatus:message ? [NSString stringWithUTF8String:message] ?: @"" : @""]; }
 }
+void d2r_apple_platform_game_feedback(d2r_apple_platform *p, const d2r_game_snapshot *snap) {
+#if TARGET_OS_IPHONE
+    D2RApplePlatformState *s = state(p);
+    if (!s || !s->live) return;
+    if (!snap || !snap->in_game) {
+        s->hasPrevSnap = NO;
+        return;
+    }
+    uint64_t nowMs = (uint64_t)(CACurrentMediaTime() * 1000.0);
+    uint32_t mode = snap->hero.mode;
+    uint16_t level = snap->level;
+    uint64_t uiBits = snap->ui;
+    if (!s->hasPrevSnap) {
+        s->prevHeroMode = mode;
+        s->prevLevel = level;
+        s->prevUiBits = uiBits;
+        s->hasPrevSnap = YES;
+        return;
+    }
+    if (mode == 4u && s->prevHeroMode != 4u) {
+        if (nowMs - s->lastHitHapticMs >= 180u) {
+            [s playHapticIntensity:0.85f sharpness:0.30f duration:0.0];
+            s->lastHitHapticMs = nowMs;
+        }
+    } else if (mode >= 7u && mode <= 16u && !(s->prevHeroMode >= 7u && s->prevHeroMode <= 16u)) {
+        if (nowMs - s->lastAttackHapticMs >= 140u) {
+            [s playHapticIntensity:0.42f sharpness:0.55f duration:0.0];
+            s->lastAttackHapticMs = nowMs;
+        }
+    } else if ((mode == 0u || mode == 17u) && !(s->prevHeroMode == 0u || s->prevHeroMode == 17u)) {
+        [s playHapticIntensity:0.95f sharpness:0.15f duration:0.25];
+    }
+
+    uint64_t levelUpMask = D2R_GAME_UI_BIT(D2R_GAME_UI_NEW_STATS) | D2R_GAME_UI_BIT(D2R_GAME_UI_NEW_SKILL);
+    if (level != 0u && s->prevLevel == level &&
+        (uiBits & levelUpMask) != 0 && (s->prevUiBits & levelUpMask) == 0) {
+        [s playHapticIntensity:0.65f sharpness:0.75f duration:0.0];
+        __weak D2RApplePlatformState *weakSelf = s;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.09 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            D2RApplePlatformState *st = weakSelf;
+            if (st && st->live) [st playHapticIntensity:0.85f sharpness:0.90f duration:0.0];
+        });
+    } else if (level != 0u && s->prevLevel != 0u && level != s->prevLevel) {
+        if (nowMs - s->lastTransitionHapticMs >= 300u) {
+            [s playHapticIntensity:0.38f sharpness:0.80f duration:0.16];
+            s->lastTransitionHapticMs = nowMs;
+        }
+    }
+
+    s->prevHeroMode = mode;
+    s->prevLevel = level;
+    s->prevUiBits = uiBits;
+#else
+    (void)p; (void)snap;
+#endif
+}
+void d2r_apple_platform_set_haptics_enabled(d2r_apple_platform *p, int enabled) {
+#if TARGET_OS_IPHONE
+    D2RApplePlatformState *s = state(p);
+    if (s) s->hapticsEnabled = enabled != 0;
+#else
+    (void)p; (void)enabled;
+#endif
+}
+void d2r_apple_platform_toast(d2r_apple_platform *p, const char *message) {
+#if TARGET_OS_IPHONE
+    @autoreleasepool {
+        [state(p) showToast:message ? [NSString stringWithUTF8String:message] ?: @"" : @""];
+    }
+#else
+    (void)p; (void)message;
+#endif
+}
+int d2r_apple_platform_saved_preset(d2r_apple_platform *p, char *out, size_t capacity) {
+    (void)p;
+#if TARGET_OS_IPHONE
+    if (!out || capacity == 0) return 0;
+    @autoreleasepool {
+        NSString *saved = [[NSUserDefaults standardUserDefaults] stringForKey:@"d2r_metal_preset"];
+        const char *utf8 = saved.UTF8String;
+        if (!utf8 || !utf8[0]) return 0;
+        return strlcpy(out, utf8, capacity) < capacity;
+    }
+#else
+    if (out && capacity) out[0] = '\0';
+    return 0;
+#endif
+}
 void d2r_apple_platform_destroy(d2r_apple_platform *p) {
     if (!p) return;
     D2RApplePlatformState *s = (__bridge_transfer D2RApplePlatformState *)p->retained;
     s->live = NO;
     for (id observer in s.observers) [NSNotificationCenter.defaultCenter removeObserver:observer];
 #if TARGET_OS_IPHONE
+    UIApplication.sharedApplication.idleTimerDisabled = NO;
     [s endBackgroundTask];
+    s->hapticEngineRunning = NO;
+    [s.hapticEngine stopWithCompletionHandler:nil];
+    s.hapticEngine = nil;
+    if (s.presetTap) {
+        [s.presetTap.view removeGestureRecognizer:s.presetTap];
+        s.presetTap = nil;
+    }
+    [s.toastLabel removeFromSuperview];
     s.picker.delegate = nil;
     [s.picker dismissViewControllerAnimated:NO completion:nil];
     for (int which = 0; which < D2R_APPLE_HUD_COUNT; ++which) {

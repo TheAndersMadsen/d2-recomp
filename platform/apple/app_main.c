@@ -22,6 +22,9 @@
 #ifndef _WIN32
 #include <signal.h>
 #endif
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
 
 #ifdef D2R_APPLE_GAME
 #include "game_identity.h"
@@ -142,6 +145,10 @@ static void platform_keyboard(void *user, int visible) {
 static void platform_control(void *user, d2r_apple_hud_id id, int down) {
     d2r_apple_play_control(&((d2r_apple_app *)user)->play, id, down, SDL_GetTicks());
 }
+static const char *platform_cycle_preset(void *user) {
+    d2r_apple_app *app = user;
+    return app && app->video ? d2r_sdl_video_cycle_preset(app->video) : "classic";
+}
 /* Touches and the controller go to the control layer, which knows what is on
  * screen (apple_input_sdl.h routes them here instead of its plain mapping). */
 #ifdef D2R_APPLE_GAME_LAUNCH_REAL
@@ -217,7 +224,10 @@ static void take_game_state(d2r_apple_app *app) {
     if (fresh) app->state_seen = app->state;
     app->state_fresh = 0;
     SDL_UnlockMutex(app->state_lock);
-    if (fresh && app->guest_input.host) d2r_apple_play_snapshot(&app->play, &app->state_seen);
+    if (fresh && app->guest_input.host) {
+        d2r_apple_play_snapshot(&app->play, &app->state_seen);
+        d2r_apple_platform_game_feedback(app->platform, &app->state_seen);
+    }
 }
 /* --trace: a line for every finger that comes down and one when it goes: where
  * (window points), what it came down on (a control by name, the stick, the
@@ -597,6 +607,9 @@ static void standing_options(d2r_apple_app *app) {
         if (!strcmp(word, "--trace")) app->trace = 1;
         else if (!strcmp(word, "--snap-layouts")) app->snap_layouts = 1;
         else if (!strcmp(word, "--battlenet")) app->launch_cfg.battlenet = 1;
+        else if (!strcmp(word, "--no-haptics")) d2r_apple_platform_set_haptics_enabled(app->platform, 0);
+        else if (!strcmp(word, "--metal-preset") && fscanf(file, "%63s", word) == 1)
+            (void)d2r_sdl_video_set_preset(app->video, word);
         else SDL_Log("d2r-apple: Logs/launch-options.txt: %s is not taken from a file", word);
     }
     fclose(file);
@@ -617,7 +630,11 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     app->events_lock = SDL_CreateMutex();
     app->lifecycle = d2r_apple_lifecycle_create(save_on_suspend, app);
     if (!app->events_lock || !app->lifecycle) return SDL_APP_FAILURE;
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, "120");
+#else
     SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, "60");
+#endif
 #ifdef __APPLE__
     SDL_SetHint(SDL_HINT_RENDER_DRIVER, "metal");
 #endif
@@ -659,7 +676,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     const d2r_apple_sdl_route route = {app, route_touch, route_button, route_sticks};
     d2r_apple_sdl_input_route(&app->input, &route);
     const d2r_apple_platform_hooks hooks = {app, import_finished, audio_pause,
-        platform_control, platform_keyboard};
+        platform_control, platform_keyboard, platform_cycle_preset};
 #ifdef D2R_APPLE_GAME
     const char *hash = D2R_GAME_PE_SHA256;
 #else
@@ -670,6 +687,14 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     set_message(app, "Checking game files...");
     app->platform = d2r_apple_platform_create(app->window, &hooks, hash, error, sizeof error);
     if (!app->platform) { SDL_Log("platform: %s", error); return SDL_APP_FAILURE; }
+    {
+        const char *env_preset = getenv("D2R_METAL_PRESET");
+        char saved_preset[32] = {0};
+        if ((!env_preset || !env_preset[0]) &&
+            d2r_apple_platform_saved_preset(app->platform, saved_preset, sizeof saved_preset)) {
+            (void)d2r_sdl_video_set_preset(app->video, saved_preset);
+        }
+    }
     d2r_apple_ui_attach(&app->ui, app->platform);
     d2r_apple_ui_update(&app->ui, 0);
     app->arena_ready = d2r_apple_arena_check(&app->retained_arena, error, sizeof error);
@@ -714,6 +739,10 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
             /* The player's choice: this run's game may reach the Internet
              * and talk to Blizzard's classic Battle.net. Off by default. */
             app->launch_cfg.battlenet = 1;
+        } else if (!strcmp(argv[i], "--metal-preset") && i + 1 < argc) {
+            (void)d2r_sdl_video_set_preset(app->video, argv[++i]);
+        } else if (!strcmp(argv[i], "--no-haptics")) {
+            d2r_apple_platform_set_haptics_enabled(app->platform, 0);
         } else if (!strcmp(argv[i], "--net-log") && i + 1 < argc) {
             snprintf(app->net_log_path, sizeof app->net_log_path, "%s", argv[++i]);
         }
@@ -765,6 +794,9 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     }
     const char *env_trace = getenv("D2R_PLAY_TRACE");
     if (env_trace && env_trace[0] && env_trace[0] != '0') app->trace = 1;
+    const char *env_hap = getenv("D2R_HAPTICS");
+    if (env_hap && env_hap[0] == '0')
+        d2r_apple_platform_set_haptics_enabled(app->platform, 0);
     standing_options(app);
     /* Sound is part of the game, so a normal launch has it; --no-audio or
      * D2R_AUDIO=0 turns it off. A bounded automation run (frame or time

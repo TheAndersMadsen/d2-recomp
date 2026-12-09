@@ -100,6 +100,23 @@ void d2r_apple_platform_status(d2r_apple_platform *platform, const char *message
     (void)platform; (void)message; /* app_main draws the message itself */
 }
 
+void d2r_apple_platform_game_feedback(d2r_apple_platform *platform, const d2r_game_snapshot *snap) {
+    (void)platform; (void)snap;
+}
+
+void d2r_apple_platform_set_haptics_enabled(d2r_apple_platform *platform, int enabled) {
+    (void)platform; (void)enabled;
+}
+
+void d2r_apple_platform_toast(d2r_apple_platform *platform, const char *message) {
+    (void)platform; (void)message;
+}
+
+int d2r_apple_platform_saved_preset(d2r_apple_platform *platform, char *out, size_t capacity) {
+    (void)platform; (void)out; (void)capacity;
+    return 0;
+}
+
 void d2r_apple_platform_destroy(d2r_apple_platform *platform) {
     free(platform);
 }

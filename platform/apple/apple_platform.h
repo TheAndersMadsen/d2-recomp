@@ -13,6 +13,7 @@ typedef struct d2r_apple_platform_hooks {
      * (an accessibility activation). */
     void (*control)(void *user, d2r_apple_hud_id id, int down);
     void (*keyboard)(void *user, int visible);
+    const char *(*cycle_visual_preset)(void *user);
 } d2r_apple_platform_hooks;
 /* A phone shows nobody what the app writes to standard error. Where that
  * goes nowhere (an app started from the home screen), keep it instead:
@@ -58,5 +59,10 @@ int d2r_apple_platform_snapshot(d2r_apple_platform *platform, const char *name,
 int d2r_apple_platform_beside(d2r_apple_platform *platform, const char *relative, char *out, size_t size);
 /* One-line state for the native start panel ("Checking game files", errors). */
 void d2r_apple_platform_status(d2r_apple_platform *platform, const char *message);
+/* Gameplay CoreHaptics feedback driven purely by state snapshot diffs. */
+void d2r_apple_platform_game_feedback(d2r_apple_platform *platform, const d2r_game_snapshot *snap);
+void d2r_apple_platform_set_haptics_enabled(d2r_apple_platform *platform, int enabled);
+void d2r_apple_platform_toast(d2r_apple_platform *platform, const char *message);
+int d2r_apple_platform_saved_preset(d2r_apple_platform *platform, char *out, size_t capacity);
 void d2r_apple_platform_destroy(d2r_apple_platform *platform);
 #endif
