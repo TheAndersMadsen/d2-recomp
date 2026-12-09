@@ -4,7 +4,7 @@
 
 # D2 Recomp
 
-**Diablo II: Lord of Destruction, natively recompiled for Apple Silicon, iPhone, iPad, and Linux.**
+**Diablo II: Lord of Destruction, natively recompiled for Apple Silicon, iPhone, iPad, and Linux — with working Classic Battle.net.**
 
 MIT · macOS 13+ · iOS 16+ · Linux ARM64 / x64 · Bring your own 1.14d game files
 
