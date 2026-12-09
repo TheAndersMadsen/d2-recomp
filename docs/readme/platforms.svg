@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="440" viewBox="0 0 1200 440" role="img" aria-labelledby="title desc">
   <title id="title">Where d2-recomp runs today</title>
-  <desc id="desc">Five tiles, each with a plain device outline, a name and a status. Linux ARM64: runs; cinematics, TCP/IP, Battle.net. iOS simulator: runs; Metal, Perspective, Bink, Battle.net. iPhone: runs; Metal, touch overlay, haptics. Mac: builds; native Apple silicon bundle. iPad: universal; same iOS app bundle.</desc>
+  <desc id="desc">Five tiles, each with a plain device outline, a name and a status. Linux ARM64: runs; cinematics, TCP/IP, Battle.net. iOS simulator: runs; Metal, Perspective, Bink, Battle.net. iPhone: runs; Metal, touch overlay, haptics. Mac: runs; native Apple silicon MetalFX, Bink, PC controls. iPad: universal; same iOS app bundle (touch and KBM, untested on hardware).</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; text-anchor: middle; }
     .eyebrow { font-size: 15px; font-weight: 600; letter-spacing: 2.2px; fill: #4ade80; }
@@ -85,13 +85,13 @@
   <g transform="translate(819 0)">
     <rect class="panel" x="-102" y="160" width="204" height="228" rx="22"/>
     <rect class="dev" x="-40" y="186" width="80" height="50" rx="6"/>
-    <rect class="warm" x="-34" y="192" width="68" height="38" rx="3"/>
+    <rect class="lit l2" x="-34" y="192" width="68" height="38" rx="3"/>
     <path class="dev" d="M-52 236h104l7 11h-118z"/>
     <text class="name" x="0" y="286">Mac</text>
-    <rect class="builds" x="-46" y="298" width="92" height="24" rx="12"/>
-    <text class="pill-t builds-t" x="0" y="314.500">BUILDS</text>
-    <text class="note" x="0" y="344">native Apple silicon</text>
-    <text class="note" x="0" y="363">Metal + SDL3 app</text>
+    <rect class="runs" x="-40" y="298" width="80" height="24" rx="12"/>
+    <text class="pill-t runs-t" x="0" y="314.500">RUNS</text>
+    <text class="note" x="0" y="344">MetalFX, EDR &amp; Bink,</text>
+    <text class="note" x="0" y="363">native PC controls</text>
   </g>
 
   <!-- iPad: universal iOS app bundle. -->
@@ -101,7 +101,7 @@
     <text class="name" x="0" y="286">iPad</text>
     <rect class="idle" x="-52" y="298" width="104" height="24" rx="12"/>
     <text class="pill-t idle-t" x="0" y="314.500">UNIVERSAL</text>
-    <text class="note" x="0" y="344">same iOS app bundle,</text>
-    <text class="note" x="0" y="363">untested on hardware</text>
+    <text class="note" x="0" y="344">same iOS bundle, touch</text>
+    <text class="note" x="0" y="363">&amp; KBM (untested on iPad)</text>
   </g>
 </svg>
