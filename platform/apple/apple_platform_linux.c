@@ -117,6 +117,10 @@ int d2r_apple_platform_saved_preset(d2r_apple_platform *platform, char *out, siz
     return 0;
 }
 
+void d2r_apple_platform_refresh_pointer(d2r_apple_platform *platform) {
+    (void)platform;
+}
+
 void d2r_apple_platform_destroy(d2r_apple_platform *platform) {
     free(platform);
 }

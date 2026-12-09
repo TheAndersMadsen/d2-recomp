@@ -1251,6 +1251,7 @@ static int touch_want(const d2r_apple_play *p, want *w) {
                         (p->pic_unit || (on_field(p, w->x, w->y) && game_button_at(p, w->x, w->y, 0) < 0)));
     return 1;
 }
+static int assists_on(const d2r_apple_play *p) { return p->touch_ui || p->by_pad; }
 static void world_want(d2r_apple_play *p, want *w) {
     float sx, sy;
     stick_now(p, &sx, &sy);
@@ -1329,10 +1330,12 @@ static void world_want(d2r_apple_play *p, want *w) {
      * after the key. A cursor that followed a townsperson through those
      * frames left the menu on Save and Exit Game (in the lab, 2026-12-08).
      * An Esc pressed in the world has put it in a corner by then (parked). */
-    const d2r_game_unit *near = rest_unit(p);
-    if (near && !(p->aim_at && p->now - p->aim_at < AIM_MS) && !(p->esc_at && p->now - p->esc_at < ESC_MS)) {
-        d2r_game_unit_aim(near, &w->x, &w->y);
-        if (on_field(p, w->x, w->y)) w->has_point = 1;
+    if (assists_on(p)) {
+        const d2r_game_unit *near = rest_unit(p);
+        if (near && !(p->aim_at && p->now - p->aim_at < AIM_MS) && !(p->esc_at && p->now - p->esc_at < ESC_MS)) {
+            d2r_game_unit_aim(near, &w->x, &w->y);
+            if (on_field(p, w->x, w->y)) w->has_point = 1;
+        }
     }
 }
 /* The game's menu opens on Return to Game, but it can take the entry the
@@ -1757,6 +1760,7 @@ const char *d2r_apple_play_finger_on(const d2r_apple_play *p, int64_t finger,
 void d2r_apple_play_touch(d2r_apple_play *p, int64_t finger, int phase, int x, int y, uint64_t now) {
     follow_cancel(p);
     p->now = now;
+    if (!p->touch_ui) return;
     d2r_apple_play_finger *t = NULL, *spare = NULL;
     for (int i = 0; i < D2R_APPLE_PLAY_TOUCHES; ++i) {
         if (p->touches[i].active && p->touches[i].id == finger) t = &p->touches[i];
@@ -1992,7 +1996,7 @@ static void set_mode(d2r_apple_play *p, int mode) {
      * brought, and one opened by hand as well. Left up after a new hero was
      * named, it covered the lower part of the game that followed and kept the
      * picture pushed up (seen on a phone, 2026-12-08). */
-    if (mode == D2R_APPLE_PLAY_TEXT) set_keyboard(p, 1, 1);
+    if (p->touch_ui && mode == D2R_APPLE_PLAY_TEXT) set_keyboard(p, 1, 1);
     else if (p->keyboard) set_keyboard(p, 0, 0);
 }
 void d2r_apple_play_snapshot(d2r_apple_play *p, const d2r_game_snapshot *snapshot) {
@@ -2121,8 +2125,9 @@ void d2r_apple_play_tick(d2r_apple_play *p, uint64_t now) {
         }
     }
     /* Item labels: while the latch is on, or loot lay near a moment ago. Not
-     * while a key is being tapped (see key_down). */
-    int labels = p->mode == D2R_APPLE_PLAY_WORLD &&
+     * while a key is being tapped (see key_down), and never when neither
+     * touch UI nor controller assists are active. */
+    int labels = assists_on(p) && p->mode == D2R_APPLE_PLAY_WORLD &&
                  (p->latch_loot || (p->loot_seen && now - p->loot_seen < LOOT_MS)) && !keys_busy(p);
     /* The game lets go of its keys by itself at times (its window lost the
      * keyboard for a moment) and nobody presses Alt again as a keyboard's
@@ -2161,6 +2166,19 @@ void d2r_apple_play_cancel(d2r_apple_play *p) {
     d2r_apple_controls_target(p->controls, 0, 0);
     refresh(p);
 }
+void d2r_apple_play_pc_input(d2r_apple_play *p) {
+    if (!p) return;
+    follow_cancel(p);
+    int had_pad = p->by_pad;
+    p->by_pad = 0;
+    int active = p->out.left || p->out.right || p->out.shift || p->alt_down ||
+                 p->out.word0 || p->out.word1 || p->click_count || p->gesture ||
+                 p->stick_held || p->attack.held || p->attack.owed ||
+                 p->context.held || p->context.owed || p->cast.held || p->cast.owed ||
+                 p->pad_click || p->esc_asked || p->tap_wait;
+    if (active) d2r_apple_play_cancel(p);
+    else if (had_pad) refresh(p);
+}
 void d2r_apple_play_init(d2r_apple_play *p, d2r_apple_controls *controls) {
     memset(p, 0, sizeof *p);
     p->controls = controls;
@@ -2170,7 +2188,13 @@ void d2r_apple_play_init(d2r_apple_play *p, d2r_apple_controls *controls) {
     refresh(p);
 }
 void d2r_apple_play_touch_ui(d2r_apple_play *p, int enabled) {
-    p->touch_ui = enabled != 0;
+    enabled = enabled != 0;
+    if (p->touch_ui == enabled) return;
+    if (!enabled) {
+        if (p->keyboard_auto) set_keyboard(p, 0, 0);
+        d2r_apple_play_cancel(p);
+    }
+    p->touch_ui = enabled;
     refresh(p);
 }
 void d2r_apple_play_attached(d2r_apple_play *p, int attached) {

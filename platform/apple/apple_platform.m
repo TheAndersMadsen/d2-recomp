@@ -1295,9 +1295,10 @@ static void D2RConfigureTextFields(UIView *root) {
     /* The game image sits in a window cut out of the stone, where there is
      * stone: an upright screen, with the controls in a deck under it. */
     const d2r_apple_rect *game = &hud.layout.game;
-    self.backdrop.hidden = !playing;
-    [self.backdrop setBare:hud.layout.mode == D2R_APPLE_LAYOUT_OVER];
-    [self.backdrop frameGame:playing ? CGRectMake(game->x, game->y, game->w, game->h) : CGRectZero];
+    self.backdrop.hidden = !shown;
+    [self.backdrop setBare:hud.layout.mode != D2R_APPLE_LAYOUT_DECK];
+    [self.backdrop frameGame:shown ? CGRectMake(game->x, game->y, game->w, game->h) : CGRectZero];
+    self.presetTap.enabled = shown;
     self.home.hidden = playing;
     self.importButton.enabled = !playing && !busy;
 }
@@ -1753,6 +1754,30 @@ int d2r_apple_platform_saved_preset(d2r_apple_platform *p, char *out, size_t cap
         if (!utf8 || !utf8[0]) return 0;
         return strlcpy(out, utf8, capacity) < capacity;
     }
+}
+#if TARGET_OS_IPHONE
+static void D2RInvalidatePointerInteractions(UIView *view) API_AVAILABLE(ios(13.4)) {
+    if (!view) return;
+    for (id<UIInteraction> interaction in view.interactions) {
+        if ([interaction isKindOfClass:[UIPointerInteraction class]])
+            [(UIPointerInteraction *)interaction invalidate];
+    }
+    for (UIView *sub in view.subviews)
+        D2RInvalidatePointerInteractions(sub);
+}
+#endif
+void d2r_apple_platform_refresh_pointer(d2r_apple_platform *p) {
+#if TARGET_OS_IPHONE
+    @autoreleasepool {
+        D2RApplePlatformState *s = state(p);
+        UIView *view = s ? s.window.rootViewController.view : nil;
+        if (!view) return;
+        if (@available(iOS 13.4, *))
+            D2RInvalidatePointerInteractions(view);
+    }
+#else
+    (void)p;
+#endif
 }
 void d2r_apple_platform_destroy(d2r_apple_platform *p) {
     if (!p) return;

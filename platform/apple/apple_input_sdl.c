@@ -100,6 +100,13 @@ int d2r_apple_sdl_input_event(d2r_apple_sdl_input *in, const SDL_Event *event) {
     case SDL_EVENT_FINGER_MOTION:
     case SDL_EVENT_FINGER_UP:
     case SDL_EVENT_FINGER_CANCELED: {
+        /* Indirect trackpads (e.g. MacBook / Magic Trackpad) also emit
+         * SDL_EVENT_FINGER_* alongside cursor motion; never route them to
+         * the touchscreen play layer. */
+        SDL_TouchDeviceType dtype = SDL_GetTouchDeviceType(event->tfinger.touchID);
+        if (dtype == SDL_TOUCH_DEVICE_INDIRECT_RELATIVE ||
+            dtype == SDL_TOUCH_DEVICE_INDIRECT_ABSOLUTE)
+            return 0;
         int w = 0, h = 0;
         int phase = event->type == SDL_EVENT_FINGER_DOWN ? 1 :
                     event->type == SDL_EVENT_FINGER_MOTION ? 0 : -1;

@@ -93,6 +93,14 @@ typedef struct SDL_Texture  SDL_Texture;
 typedef struct SDL_Mutex    SDL_Mutex;
 typedef struct SDL_Gamepad  SDL_Gamepad;
 typedef Uint32 SDL_JoystickID;
+typedef Uint64 SDL_TouchID;
+
+typedef enum SDL_TouchDeviceType {
+    SDL_TOUCH_DEVICE_INVALID = -1,
+    SDL_TOUCH_DEVICE_DIRECT,
+    SDL_TOUCH_DEVICE_INDIRECT_ABSOLUTE,
+    SDL_TOUCH_DEVICE_INDIRECT_RELATIVE
+} SDL_TouchDeviceType;
 
 /* Placeholder enum values; the sources use the names symbolically only. */
 typedef enum SDL_AppResult {
@@ -133,6 +141,11 @@ enum {
     SDL_EVENT_MOUSE_BUTTON_DOWN         = 0x401,
     SDL_EVENT_MOUSE_BUTTON_UP           = 0x402,
     SDL_EVENT_MOUSE_WHEEL               = 0x403,
+    SDL_EVENT_MOUSE_ADDED               = 0x404,
+    SDL_EVENT_MOUSE_REMOVED             = 0x405,
+    SDL_EVENT_KEYBOARD_ADDED            = 0x307,
+    SDL_EVENT_KEYBOARD_REMOVED          = 0x308,
+    SDL_EVENT_FINGER_DOWN               = 0x700,
     SDL_EVENT_DROP_FILE                 = 0xf01,
     SDL_EVENT_DROP_TEXT                 = 0xf02
 };
@@ -165,6 +178,10 @@ typedef union SDL_Event {
         Uint32 type;
         Uint32 which;
     } wheel;
+    struct {
+        Uint32 type;
+        SDL_TouchID touchID;
+    } tfinger;
 } SDL_Event;
 
 extern void SDL_Log(const char *format, ...);
@@ -193,6 +210,10 @@ extern char *SDL_GetClipboardText(void);
 extern int SDL_ShowCursor(void);
 extern int SDL_HideCursor(void);
 extern int SDL_SetWindowTitle(SDL_Window *window, const char *title);
+extern int SDL_WarpMouseInWindow(SDL_Window *window, float x, float y);
+extern SDL_TouchDeviceType SDL_GetTouchDeviceType(SDL_TouchID touchID);
+extern int SDL_HasMouse(void);
+extern int SDL_HasKeyboard(void);
 
 #define SDL_HINT_MAIN_CALLBACK_RATE "SDL_MAIN_CALLBACK_RATE"
 #define SDL_HINT_RENDER_DRIVER      "SDL_RENDER_DRIVER"

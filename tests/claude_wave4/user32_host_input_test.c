@@ -588,6 +588,24 @@ static void test_pointer(void) {
     CHECK_EQ((int16_t)(m[1].wParam >> 16), -120);
     CHECK_EQ(m[0].lParam, d2r_host_point_lparam(100, 100));
 
+    /* Fractional smooth scroll (trackpad / Magic Mouse) accumulates until a notch. */
+    SDL_Event smooth = wheel_ev(0, 260.0f, 270.0f);
+    smooth.wheel.y = 0.4f;
+    CHECK_EQ(feed(h, smooth), 0);
+    smooth.wheel.y = 0.4f;
+    CHECK_EQ(feed(h, smooth), 0);
+    smooth.wheel.y = 0.4f;
+    CHECK_EQ(feed(h, smooth), 1);
+    CHECK_EQ(drain(h, m, 32), 1);
+    CHECK_EQ(m[0].message, D2R_WM_MOUSEWHEEL);
+    CHECK_EQ(m[0].wParam, d2r_host_wheel_wparam(120, 0));
+    smooth.wheel.y = -0.6f; /* direction flip resets remainder */
+    CHECK_EQ(feed(h, smooth), 0);
+    smooth.wheel.y = -0.6f;
+    CHECK_EQ(feed(h, smooth), 1);
+    CHECK_EQ(drain(h, m, 32), 1);
+    CHECK_EQ((int16_t)(m[0].wParam >> 16), -120);
+
     /* Without a view the pointer passes through unmapped (still clamped
      * nowhere): events must not crash or be dropped. */
     d2r_u32_host *nv = d2r_u32_host_create(NULL, NULL);
@@ -1243,6 +1261,15 @@ static void test_shim_end_to_end(void) {
     CHECK_EQ(d2r_ShowCursor(0), -1);
     d2r_u32_host_service(h);
     CHECK_EQ(r.cursor_calls, 1); CHECK_EQ(r.cursor_visible, 0);
+    CHECK_EQ(d2r_ShowCursor(1), 0);
+    d2r_u32_host_service(h);
+    CHECK_EQ(r.cursor_calls, 2); CHECK_EQ(r.cursor_visible, 1);
+    CHECK_EQ(d2r_SetCursor(0), 0u);
+    d2r_u32_host_service(h);
+    CHECK_EQ(r.cursor_calls, 3); CHECK_EQ(r.cursor_visible, 0);
+    CHECK_EQ(d2r_SetCursor(0x00040001u), 0u);
+    d2r_u32_host_service(h);
+    CHECK_EQ(r.cursor_calls, 4); CHECK_EQ(r.cursor_visible, 1);
 
     /* Held keys: shim key state follows, up clears it; dispatch reaches the
      * guest wndproc with the translator's exact wParam/lParam. */

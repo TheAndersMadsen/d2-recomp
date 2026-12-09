@@ -15,6 +15,7 @@
 #include "user32_host_input.h"
 
 #include <SDL3/SDL.h>
+#include <math.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -86,6 +87,7 @@ struct d2r_u32_host {
     uint32_t btn_up_pending;
     int active;                    /* focus gained and not yet lost        */
     unsigned fullscreen_toggles;   /* Alt+Enter requests for service()     */
+    float wheel_accum;             /* sub-notch trackpad scroll remainder  */
 
     /* service()/destroy() only (one main thread) */
     int text_enabled;
@@ -745,7 +747,18 @@ static int handle_button(d2r_u32_host *h, const SDL_MouseButtonEvent *e) {
 }
 
 static int handle_wheel(d2r_u32_host *h, const SDL_MouseWheelEvent *e) {
-    int32_t delta = (int32_t)e->integer_y * 120;
+    int32_t steps = e->integer_y;
+    if (steps != 0) {
+        h->wheel_accum = 0.0f;
+    } else if (e->y != 0.0f && isfinite(e->y)) {
+        if ((e->y > 0.0f && h->wheel_accum < 0.0f) ||
+            (e->y < 0.0f && h->wheel_accum > 0.0f))
+            h->wheel_accum = 0.0f;
+        h->wheel_accum += e->y;
+        steps = (int32_t)h->wheel_accum;
+        h->wheel_accum -= (float)steps;
+    }
+    int32_t delta = steps * 120;
     if (delta == 0) return 0;
     int gx, gy;
     map_point(h, e->mouse_x, e->mouse_y, &gx, &gy);
@@ -897,6 +910,7 @@ static int handle_focus(d2r_u32_host *h, int gained) {
         return 1;
     }
     release_everything(h); /* never leave a key or button stuck down */
+    h->wheel_accum = 0.0f;
     if (!h->active) return 1;
     h->active = 0;
     post1(h, D2R_WM_ACTIVATE, D2R_WA_INACTIVE, 0);

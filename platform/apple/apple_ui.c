@@ -133,18 +133,44 @@ static void draw_hud(void *user) {
 
 /* ---- window glue ----------------------------------------------------------- */
 
+int d2r_apple_ui_refresh_input_mode(d2r_apple_ui *ui, int mouse_event, int direct_touch) {
+    if (!ui) return 0;
+    int want_pads = 0;
+    int has_kbd = SDL_HasKeyboard() ? 1 : 0;
+    int has_mouse = SDL_HasMouse() ? 1 : 0;
+    if (ui->force_touch >= 0) {
+        want_pads = ui->force_touch;
+    } else if (!is_ios()) {
+        want_pads = 0;
+    } else {
+        if (mouse_event) ui->hw_pointer_seen = 1;
+        if (!has_kbd && !has_mouse) ui->hw_pointer_seen = 0;
+        if (direct_touch && !(has_kbd && has_mouse)) ui->hw_pointer_seen = 0;
+        int pc_mode = has_kbd && (has_mouse || ui->hw_pointer_seen);
+        want_pads = !pc_mode;
+    }
+    if (want_pads == ui->pads_wanted) return 0;
+    ui->pads_wanted = want_pads;
+    SDL_Log("d2r-apple: input mode -> %s (kbd=%d mouse=%d ptr=%d)",
+            want_pads ? "touch" : "pc", has_kbd, has_mouse, ui->hw_pointer_seen);
+    return 1;
+}
+
 void d2r_apple_ui_init(d2r_apple_ui *ui, SDL_Window *window, d2r_sdl_video *video,
                        d2r_apple_play *play) {
     memset(ui, 0, sizeof *ui);
     ui->window = window;
     ui->video = video;
     ui->play = play;
-    /* Touch controls belong to touch hosts. D2R_TOUCH_UI=1/0 overrides, which
-     * is how they are exercised on a desktop build; 2 is 1 without drawing
-     * them, for a picture of the game as it lies under them. */
+    /* Touch controls belong to touch hosts without hardware keyboard+mouse.
+     * D2R_TOUCH_UI=1/0 overrides, which is how they are exercised on a desktop
+     * build; 2 is 1 without drawing them, for a picture of the game as it lies
+     * under them. */
     const char *force = getenv("D2R_TOUCH_UI");
-    ui->pads_wanted = force && force[0] ? force[0] != '0' : is_ios();
+    ui->force_touch = (force && force[0]) ? (force[0] != '0') : -1;
     ui->undrawn = force && force[0] == '2';
+    ui->pads_wanted = -1;
+    (void)d2r_apple_ui_refresh_input_mode(ui, 0, 0);
     d2r_sdl_video_set_overlay(video, draw_hud, ui);
 }
 void d2r_apple_ui_attach(d2r_apple_ui *ui, d2r_apple_platform *platform) {
@@ -209,6 +235,11 @@ void d2r_apple_ui_show(d2r_apple_ui *ui) {
 }
 void d2r_apple_ui_keyboard(d2r_apple_ui *ui, int visible) {
     if (!ui || !ui->window) return;
+    if (visible && is_ios() && SDL_HasKeyboard() && !ui->pads_wanted) {
+        ui->keyboard = 0;
+        SDL_StopTextInput(ui->window);
+        return;
+    }
     ui->keyboard = visible != 0;
     if (visible) {
         text_area(ui);

@@ -315,6 +315,9 @@ void d2r_apple_play_keyboard(d2r_apple_play *p, int visible);
 void d2r_apple_play_tick(d2r_apple_play *p, uint64_t now_ms);
 /* Let go of everything (focus lost, backgrounded, session over). */
 void d2r_apple_play_cancel(d2r_apple_play *p);
+/* A physical mouse or keyboard is driving the game directly: yield controller
+ * assist and release any active touch/pad hold or target override. */
+void d2r_apple_play_pc_input(d2r_apple_play *p);
 const d2r_apple_hud *d2r_apple_play_hud(const d2r_apple_play *p);
 /* Press or release a control as a finger would (accessibility, scripts). */
 void d2r_apple_play_control(d2r_apple_play *p, d2r_apple_hud_id id, int down, uint64_t now_ms);

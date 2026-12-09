@@ -902,10 +902,13 @@ if(D2R_APPLE_FFMPEG AND D2R_FFMPEG_ROOT)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         set(D2R_BUNDLE_RPATH "@executable_path/Frameworks")
+        set(D2R_FFMPEG_NOTICE_DIR "$<TARGET_BUNDLE_CONTENT_DIR:${D2R_APP_TARGET}>/Frameworks")
     else()
         set(D2R_BUNDLE_RPATH "@executable_path/../Frameworks")
+        set(D2R_FFMPEG_NOTICE_DIR "$<TARGET_BUNDLE_CONTENT_DIR:${D2R_APP_TARGET}>/Resources")
     endif()
     set_target_properties(${D2R_APP_TARGET} PROPERTIES
+        BUILD_WITH_INSTALL_RPATH ON
         BUILD_RPATH "${D2R_BUNDLE_RPATH}"
         INSTALL_RPATH "${D2R_BUNDLE_RPATH}"
         XCODE_ATTRIBUTE_LD_RUNPATH_SEARCH_PATHS "${D2R_BUNDLE_RPATH}")
@@ -914,9 +917,10 @@ if(D2R_APPLE_FFMPEG AND D2R_FFMPEG_ROOT)
     endif()
     add_custom_command(TARGET ${D2R_APP_TARGET} POST_BUILD
         COMMAND "${Python3_EXECUTABLE}" -c
-            "import os, shutil, sys; src, dst, notice = sys.argv[1], sys.argv[2], sys.argv[3]; os.makedirs(dst, exist_ok=True); seen = set(); [shutil.copy2(rp, os.path.join(dst, os.path.basename(rp))) for f in sorted(os.listdir(src)) if f.endswith('.dylib') and (rp := os.path.realpath(os.path.join(src, f))) not in seen and not seen.add(rp)]; (shutil.copy2(notice, os.path.join(dst, 'COPYING.LGPLv2.1')) if os.path.isfile(notice) else None)"
+            "import os, shutil, sys; src, dst, notice_dst, notice = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]; os.makedirs(dst, exist_ok=True); os.makedirs(notice_dst, exist_ok=True); seen = set(); [shutil.copy2(rp, os.path.join(dst, os.path.basename(rp))) for f in sorted(os.listdir(src)) if f.endswith('.dylib') and (rp := os.path.realpath(os.path.join(src, f))) not in seen and not seen.add(rp)]; (shutil.copy2(notice, os.path.join(notice_dst, 'COPYING.LGPLv2.1')) if os.path.isfile(notice) else None)"
             "${D2R_FFMPEG_ROOT}/lib"
             "$<TARGET_BUNDLE_CONTENT_DIR:${D2R_APP_TARGET}>/Frameworks"
+            "${D2R_FFMPEG_NOTICE_DIR}"
             "${D2R_FFMPEG_ROOT}/share/ffmpeg/COPYING.LGPLv2.1"
         COMMENT "Embed dynamic LGPL FFmpeg libraries into bundle Frameworks" VERBATIM)
 endif()

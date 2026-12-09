@@ -3855,6 +3855,38 @@ static void edge_swipes(void) {
     d2r_apple_play_cancel(&play);
 }
 
+static void pc_mode_and_handoff(void) {
+    /* On desktop / KBM hosts (touch_ui=0), touches and pointer/Alt assists
+     * stay completely silent: no rest_unit cursor pull, no auto-Alt on loot,
+     * no auto software keyboard in chat, and touches are ignored. */
+    start(1280, 720, (d2r_apple_rect){0, 0, 1280, 720}, 800, 600);
+    d2r_apple_play_touch_ui(&play, 0);
+    world();
+    unit(D2R_GAME_UNIT_MONSTER, D2R_GAME_ROLE_NPC, 55, 220, 180, 6);
+    unit(D2R_GAME_UNIT_ITEM, D2R_GAME_ROLE_ITEM, 56, 360, 260, 8);
+    look();
+    int from = mark();
+    finger(1, 1, 400, 300);
+    run(120);
+    finger(1, -1, 400, 300);
+    run(1600);
+    assert(event_count == from);
+    assert(!key_state[D2R_VK_MENU]);
+    /* Chat UI does not summon an on-screen keyboard in PC mode. */
+    game.ui |= BIT(CHAT);
+    look();
+    assert(!keyboard_shown && play.mode == MODE(TEXT));
+    /* Controller assist yields immediately when real mouse/keyboard arrives. */
+    game.ui &= ~BIT(CHAT);
+    look();
+    pad(PAD(SOUTH), 1);
+    run(100);
+    assert(play.by_pad && cur_buttons == LB);
+    d2r_apple_play_pc_input(&play);
+    assert(!play.by_pad && !cur_buttons && by_cursor());
+    d2r_apple_play_cancel(&play);
+}
+
 int main(int argc, char **argv) {
     front_end();
     walking();
@@ -3886,6 +3918,7 @@ int main(int argc, char **argv) {
     fingers_described();
     between_the_keys();
     edge_swipes();
+    pc_mode_and_handoff();
     printf("apple play layer: PASS (front end, stick, attack, casts, what is at hand, touches "
            "given to what they land beside, belt and globes, loot labels and key taps, panel "
            "taps drags and long presses with zoom, lists, skill fly-out, chat keyboard, screen "

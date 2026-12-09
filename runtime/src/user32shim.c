@@ -313,6 +313,7 @@ static uint32_t g_main_hwnd;
 static uint32_t g_focus_hwnd, g_active_hwnd;
 static int      g_quit_pending, g_quit_code;
 static int      g_cursor_count;          /* ShowCursor counter          */
+static int      g_cursor_hidden_by_set;  /* SetCursor(0) hides cursor   */
 static uint32_t g_cursor_handle;
 static int32_t  g_cursor_x, g_cursor_y;  /* last known (game px)        */
 static int32_t  g_mode_w = 640, g_mode_h = 480;
@@ -1556,7 +1557,7 @@ int d2r_SetCursorPos(int32_t x, int32_t y) {
 int d2r_ShowCursor(int show) {
     u32_lock();
     g_cursor_count += show ? 1 : -1;
-    backend_call_show_cursor(g_cursor_count >= 0);
+    backend_call_show_cursor(g_cursor_count >= 0 && !g_cursor_hidden_by_set);
     int c = g_cursor_count;
     u32_unlock();
     return c;
@@ -1566,6 +1567,8 @@ uint32_t d2r_SetCursor(uint32_t cursor) {
     u32_lock();
     uint32_t prev = g_cursor_handle;
     g_cursor_handle = cursor;
+    g_cursor_hidden_by_set = (cursor == 0);
+    backend_call_show_cursor(g_cursor_count >= 0 && !g_cursor_hidden_by_set);
     u32_unlock();
     return prev;
 }
@@ -2772,6 +2775,7 @@ void d2r_user32_reset(void) {
     g_quit_pending = 0;
     g_quit_code = 0;
     g_cursor_count = 0;
+    g_cursor_hidden_by_set = 0;
     g_cursor_handle = 0;
     g_cursor_x = 0;
     g_cursor_y = 0;

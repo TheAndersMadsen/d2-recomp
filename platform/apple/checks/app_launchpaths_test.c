@@ -107,6 +107,7 @@ int d2r_apple_platform_saved_preset(d2r_apple_platform *p, char *out, size_t cap
     (void)p; (void)out; (void)capacity;
     return 0;
 }
+void d2r_apple_platform_refresh_pointer(d2r_apple_platform *p) { (void)p; }
 
 /* Stub runner in place of apple_game_launch.c. Runs on the session worker;
  * waits until main has overwritten the accessor storage, then reads the

@@ -64,5 +64,7 @@ void d2r_apple_platform_game_feedback(d2r_apple_platform *platform, const d2r_ga
 void d2r_apple_platform_set_haptics_enabled(d2r_apple_platform *platform, int enabled);
 void d2r_apple_platform_toast(d2r_apple_platform *platform, const char *message);
 int d2r_apple_platform_saved_preset(d2r_apple_platform *platform, char *out, size_t capacity);
+/* Invalidate iOS/iPadOS UIPointerInteraction state when SDL cursor visibility changes. */
+void d2r_apple_platform_refresh_pointer(d2r_apple_platform *platform);
 void d2r_apple_platform_destroy(d2r_apple_platform *platform);
 #endif

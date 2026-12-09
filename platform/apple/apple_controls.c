@@ -23,7 +23,6 @@ static uint32_t buttons_now(const d2r_apple_controls *c) {
 void d2r_apple_controls_init(d2r_apple_controls *c, const d2r_apple_control_sink *sink) {
     memset(c, 0, sizeof *c);
     if (sink) c->sink = *sink;
-    c->pointer_dirty = 1;
 }
 void d2r_apple_controls_flush(d2r_apple_controls *c) {
     for (int i = D2R_APPLE_SHIFT; i < D2R_APPLE_ACTION_COUNT; ++i) {
@@ -55,6 +54,9 @@ void d2r_apple_controls_view(d2r_apple_controls *c, const d2r_host_view *view) {
     if (c->cursor_x >= (float)view->game_w) c->cursor_x = (float)view->game_w - 1;
     if (c->cursor_y >= (float)view->game_h) c->cursor_y = (float)view->game_h - 1;
     c->x = (int)c->cursor_x; c->y = (int)c->cursor_y;
+    if (!c->pointer_dirty && !buttons_now(c)) {
+        c->sent_x = c->x; c->sent_y = c->y;
+    }
 }
 void d2r_apple_controls_action(d2r_apple_controls *c, d2r_apple_action action,
                               unsigned source, int down) {
@@ -86,6 +88,7 @@ void d2r_apple_controls_touch(d2r_apple_controls *c, int64_t finger, int phase,
     } else if (!c->finger_active || c->finger != finger) return;
     c->x = x; c->y = y;
     c->cursor_x = (float)x; c->cursor_y = (float)y;
+    c->pointer_dirty = 1;
     if (phase < 0) c->finger_active = c->finger2_active = 0;
     d2r_apple_controls_action(c, D2R_APPLE_LEFT, D2R_APPLE_SOURCE_TOUCH, phase >= 0);
 }
@@ -97,6 +100,7 @@ void d2r_apple_controls_pointer(d2r_apple_controls *c, int x, int y) {
     if (y > c->view.game_h - 1) y = c->view.game_h - 1;
     c->x = x; c->y = y;
     c->cursor_x = (float)x; c->cursor_y = (float)y;
+    c->pointer_dirty = 1;
     d2r_apple_controls_flush(c);
 }
 void d2r_apple_controls_target(d2r_apple_controls *c, uint32_t word0, uint32_t word1) {
@@ -124,6 +128,7 @@ void d2r_apple_controls_stick(d2r_apple_controls *c, float x, float y, float dt)
     if (c->cursor_x > (float)c->view.game_w - 1) c->cursor_x = (float)c->view.game_w - 1;
     if (c->cursor_y > (float)c->view.game_h - 1) c->cursor_y = (float)c->view.game_h - 1;
     c->x = (int)c->cursor_x; c->y = (int)c->cursor_y;
+    c->pointer_dirty = 1;
     d2r_apple_controls_flush(c);
 }
 void d2r_apple_controls_keyboard(d2r_apple_controls *c, int visible) {

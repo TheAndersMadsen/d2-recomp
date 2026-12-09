@@ -18,6 +18,8 @@ typedef struct d2r_apple_ui {
     d2r_apple_platform *platform;   /* optional; shown the controls */
     d2r_apple_play *play;
     int pads_wanted;                /* this host shows touch controls while playing */
+    int force_touch;                /* -1 auto, 0 forced off, 1 forced on */
+    int hw_pointer_seen;            /* indirect/hardware pointer active on touch OS */
     int keyboard;
     int applied;                    /* `serial` and `picture` are what is on screen */
     uint32_t serial;
@@ -35,6 +37,11 @@ unsigned d2r_apple_ui_window_flags(void);
 void d2r_apple_ui_init(d2r_apple_ui *ui, struct SDL_Window *window, d2r_sdl_video *video,
                        d2r_apple_play *play);
 void d2r_apple_ui_attach(d2r_apple_ui *ui, d2r_apple_platform *platform);
+/* Refresh whether this host should show touch controls (0 = PC mode, 1 = touch UI).
+ * On macOS/desktop this stays 0 unless D2R_TOUCH_UI forces otherwise; on iOS/iPadOS
+ * it switches to PC mode when both a hardware keyboard and mouse/trackpad are present.
+ * Returns 1 when ui->pads_wanted changed. */
+int d2r_apple_ui_refresh_input_mode(d2r_apple_ui *ui, int mouse_event, int direct_touch);
 /* Tell the control layer about the window, its safe area, the size of the
  * game's image and whether a game is running (`playing`), then apply what it
  * shows. Call before events are mapped. */
