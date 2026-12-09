@@ -24,9 +24,9 @@ def packet(pid: int, body: bytes) -> bytes:
 
 
 def auth_check_request(keys, exe_info: bytes, owner: bytes) -> bytes:
-    body = struct.pack("<4I", 0x11111111, 0x22222222, 0x43324456, len(keys))
+    body = struct.pack("<5I", 0x11111111, 0x22222222, 0x43324456, len(keys), 0)
     for k in keys:
-        body += struct.pack("<6I", *k)
+        body += struct.pack("<6I", *k) + b"\0" * 12
     return packet(0x51, body + exe_info + b"\0" + owner + b"\0")
 
 

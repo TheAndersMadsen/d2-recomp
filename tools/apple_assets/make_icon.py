@@ -91,201 +91,302 @@ def bezier(p0, p1, p2, p3, t):
             u ** 3 * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t ** 3 * p3[1])
 
 
-# ---- icon and emblem --------------------------------------------------------
+# ---- icon and emblem (Diablo II Rune Stone with carved glowing II) --------
 
-# The shard: a tall crystal lit from the upper left.
-TOP, BOTTOM = (512, 228), (512, 858)
-UL, UR = (392, 404), (632, 404)
-LL, LR = (414, 652), (610, 652)
-RIDGE_U, RIDGE_L = (494, 440), (498, 618)          # central ridge, off centre
-FACETS = (                                          # name, polygon, light, dark
-    ("ul", (TOP, UL, RIDGE_U), "#ffd9a0", "#ff7438"),
-    ("ur", (TOP, RIDGE_U, UR), "#f2562c", "#b42316"),
-    ("ml", (UL, LL, RIDGE_L, RIDGE_U), "#ff6a30", "#c12a17"),
-    ("mr", (RIDGE_U, RIDGE_L, LR, UR), "#b3221a", "#5e0c0b"),
-    ("ll", (LL, BOTTOM, RIDGE_L), "#d2351c", "#6f0f0c"),
-    ("lr", (RIDGE_L, BOTTOM, LR), "#7a1210", "#2e0505"),
+# Hand-hewn asymmetric 13-sided granite rune stone silhouette (fits cleanly
+# inside both the 1024 iOS squircle and macOS rounded-rect safe areas).
+STONE_OUTER = (
+    (496, 114),
+    (674, 134),
+    (826, 232),
+    (864, 398),
+    (844, 628),
+    (754, 796),
+    (614, 886),
+    (468, 906),
+    (304, 862),
+    (198, 728),
+    (158, 520),
+    (184, 304),
+    (304, 162),
 )
-SHARD = (TOP, UR, LR, BOTTOM, LL, UL)
-
-# The left horn as two bezier chains: outer edge base -> tip, inner edge back.
-HORN_OUT = (((460, 520), (330, 566), (158, 520), (140, 330)),
-            ((140, 330), (130, 236), (150, 150), (196, 84)))
-HORN_IN = (((196, 84), (196, 184), (216, 270), (268, 318)),
-           ((268, 318), (326, 372), (410, 380), (486, 368)))
-RING = (512, 500, 380)                               # seal ring: cx, cy, r
-FIRE_BASE = 1110                                     # below the canvas: no flat edge
-FIRE_BACK = ((250, 170, 580, -34), (372, 170, 680, 26), (512, 250, 840, 30), (652, 170, 700, -30),
-             (776, 170, 600, 40), (176, 130, 410, 20), (850, 130, 430, -22))
-FIRE_MID = ((312, 130, 480, 24), (412, 140, 410, -18), (612, 140, 430, 20), (712, 130, 500, -26),
-            (226, 100, 330, -14), (800, 100, 340, 16))
-FIRE_FRONT = ((286, 90, 290, -18), (372, 112, 400, 22), (462, 84, 280, -10), (540, 120, 330, 16),
-              (636, 100, 420, -22), (730, 92, 300, 16), (420, 60, 230, 10), (588, 64, 250, -10),
-              (806, 70, 230, -8), (214, 70, 220, 10))
-# Square embers: sparks that are also pixels, the one nod to what the app does.
-EMBERS = ((690, 470, 24, "#ffb347", .95), (742, 392, 18, "#ff8a3a", .85), (716, 300, 14, "#ffcf7a", .75),
-          (770, 250, 10, "#ffb347", .6), (318, 500, 18, "#ff8a3a", .8), (286, 410, 12, "#ffb347", .65),
-          (330, 330, 9, "#ffcf7a", .5))
 
 
-def flame(cx, base, width, height, sway):
-    """One tongue of fire: wide at the base, S-curved to a point."""
-    x0, x1 = cx - width / 2, cx + width / 2
-    tip = (cx + sway, base - height)
-    return (f"M{x0:g},{base:g} "
-            f"C{x0 - width * 0.10:g},{base - height * 0.38:g} {cx - width * 0.34 - sway * 0.5:g},"
-            f"{base - height * 0.52:g} {cx - sway * 0.35:g},{base - height * 0.74:g} "
-            f"C{cx + sway * 0.2:g},{base - height * 0.86:g} {tip[0] - width * 0.04:g},"
-            f"{tip[1] + height * 0.08:g} {tip[0]:g},{tip[1]:g} "
-            f"C{tip[0] + width * 0.10:g},{tip[1] + height * 0.22:g} {cx + width * 0.42 + sway * 0.2:g},"
-            f"{base - height * 0.50:g} {x1 + width * 0.06:g},{base - height * 0.24:g} "
-            f"C{x1 + width * 0.10:g},{base - height * 0.10:g} {x1:g},{base:g} {x1:g},{base:g} Z")
+def _contract_stone(outer, center=(512, 512), factor=0.815, tweaks=()):
+    cx, cy = center
+    out = []
+    for idx, (x, y) in enumerate(outer):
+        dx, dy = tweaks[idx] if idx < len(tweaks) else (0, 0)
+        out.append((round(cx + (x - cx) * factor + dx), round(cy + (y - cy) * factor + dy)))
+    return tuple(out)
 
 
-def flames(tongues, fill):
-    return "".join(f'<path d="{flame(cx, FIRE_BASE, w, h, s)}" fill="url(#{fill})"/>'
-                   for cx, w, h, s in tongues)
+STONE_INNER = _contract_stone(
+    STONE_OUTER,
+    factor=0.81,
+    tweaks=(
+        (2, 6), (-4, 8), (-8, 4), (-6, -2), (-2, -6), (2, -4), (0, -8),
+        (2, -4), (6, -2), (8, 0), (6, 4), (4, 6), (2, 4),
+    ),
+)
+
+# Twin Gothic-runic II pillars incised cleanly inside the center stone face
+# (with breathing margin all around STONE_INNER so the rune never overlaps the bezel).
+RUNE_L_OUT_TOP = (324, 294)
+RUNE_L_IN_TOP = (474, 308)
+RUNE_L_IN_BOT = (476, 712)
+RUNE_L_OUT_BOT = (322, 728)
 
 
-def chain(segments):
-    return "".join(f"C{a[0]},{a[1]} {b[0]},{b[1]} {c[0]},{c[1]} " for _, a, b, c in segments)
+def _mirror_x(pts_seq):
+    return [(1024 - x, y) for x, y in pts_seq]
 
 
-def horn_path():
-    start = HORN_OUT[0][0]
-    return f"M{start[0]},{start[1]} " + chain(HORN_OUT) + chain(HORN_IN) + "Z"
+def _rune_pillar_poly(mirror=False):
+    """Crisp angular Gothic-runic pillar polygon (readable at both 1024px and 32px)."""
+    poly_pts = (
+        RUNE_L_OUT_TOP,
+        (402, 314),
+        RUNE_L_IN_TOP,
+        (440, 362),
+        (428, 408),
+        (430, 510),
+        (428, 612),
+        (442, 658),
+        RUNE_L_IN_BOT,
+        (402, 702),
+        RUNE_L_OUT_BOT,
+        (360, 660),
+        (376, 610),
+        (378, 510),
+        (376, 410),
+        (362, 360),
+    )
+    return tuple(_mirror_x(poly_pts)) if mirror else poly_pts
 
 
-def chain_point(segments, t):
-    index = min(len(segments) - 1, int(t * len(segments)))
-    return bezier(*segments[index], t * len(segments) - index)
+def _rune_spine_strokes(mirror=False):
+    """Glowing incised core channels running down the heart of each pillar & serifs."""
+    def tr(seq):
+        return tuple(_mirror_x(seq)) if mirror else seq
+
+    main_stem = tr(((402, 326), (403, 510), (403, 694)))
+    top_wing = tr(((344, 304), (402, 326), (458, 315)))
+    bot_wing = tr(((342, 718), (403, 694), (460, 705)))
+    return main_stem, top_wing, bot_wing
 
 
-def horn():
-    start = HORN_OUT[0][0]
-    out = [f'<path d="{horn_path()}" fill="url(#horn)" stroke="#120a05" stroke-width="9" '
-           'stroke-linejoin="round"/>', '<g clip-path="url(#horn-clip)">']
-    for k in range(1, 7):                            # growth ridges
-        t = k / 7.2
-        a, b = chain_point(HORN_OUT, t), chain_point(HORN_IN, 1 - t)
-        out.append(f'<path d="M{a[0]:.1f},{a[1]:.1f} Q{(a[0] + b[0]) / 2 + 10:.1f},'
-                   f'{(a[1] + b[1]) / 2 + 14:.1f} {b[0]:.1f},{b[1]:.1f}" fill="none" stroke="#0d0704" '
-                   f'stroke-opacity="{0.50 - k * 0.04:.2f}" stroke-width="{6 - k * 0.5:.1f}" '
-                   'stroke-linecap="round"/>')
-    # The fire below lights the outer edge.
-    out.append(f'<path d="M{start[0]},{start[1]} {chain(HORN_OUT)}" fill="none" stroke="#ff7a2a" '
-               'stroke-opacity="0.62" stroke-width="22" filter="url(#soft)"/></g>')
+def _stone_bevel_colour(p0, p1):
+    """Shaded granite bevel hex color from outer edge normal vs upper-left light."""
+    ex, ey = p1[0] - p0[0], p1[1] - p0[1]
+    # Outward normal for clockwise winding in screen coordinates (y down): (ey, -ex)
+    nx, ny = ey, -ex
+    length = math.hypot(nx, ny) or 1.0
+    nx /= length
+    ny /= length
+    lit = -(nx * 0.72 + ny * 0.69)
+    t = max(0.0, min(1.0, (lit + 1.0) * 0.5))
+    # Map t in [0,1] across dark basalt (#1a1615) -> weathered slate (#8a8076)
+    r = int(26 + (142 - 26) * (t ** 1.15))
+    g = int(22 + (132 - 22) * (t ** 1.18))
+    b = int(21 + (122 - 21) * (t ** 1.22))
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+# Fractures & chips carved into the rune stone bevels for aged Diablo texture.
+STONE_CRACKS = (
+    ((180, 358), (244, 376), (226, 404), (272, 418)),
+    ((802, 238), (754, 286), (772, 314), (728, 342)),
+    ((664, 872), (646, 816), (670, 782)),
+    ((254, 764), (304, 734), (290, 700)),
+    ((542, 120), (534, 174), (552, 200)),
+    ((464, 904), (476, 846), (456, 816)),
+)
+
+# Subtle glowing ember sparks drifting off the engraved rune.
+RUNE_SPARKS = (
+    (512, 240, 9, "#ffbe48", 0.85),
+    (502, 198, 6, "#ff8b28", 0.70),
+    (252, 418, 8, "#ff9e38", 0.68),
+    (772, 408, 8, "#ff9e38", 0.68),
+    (514, 780, 9, "#ffbe48", 0.82),
+    (260, 618, 7, "#ff741e", 0.64),
+    (762, 608, 7, "#ff741e", 0.64),
+    (360, 212, 6, "#ffd278", 0.62),
+    (664, 214, 6, "#ffd278", 0.62),
+)
+
+
+def _polyline(seq):
+    return "M" + " L".join(f"{x:g},{y:g}" for x, y in seq)
+
+
+def rune_stone_art(cast_shadow=True):
+    """Complete carved D2 Rune Stone with glowing incised II."""
+    out = ['<g id="emblem">']
+    if cast_shadow:
+        out.append(
+            f'<polygon points="{pts(STONE_OUTER)}" transform="translate(8 20)" '
+            'fill="#000" fill-opacity="0.72" filter="url(#blur)"/>'
+        )
+    # 1. Outer stone base + beveled 3D facets + full-stone weathered granite grain
+    out.append(f'<polygon points="{pts(STONE_OUTER)}" fill="#120f0f" stroke="#080606" '
+               'stroke-width="10" stroke-linejoin="round"/>')
+    out.append('<g clip-path="url(#stone-clip)">')
+    n = len(STONE_OUTER)
+    for i in range(n):
+        j = (i + 1) % n
+        quad = (STONE_OUTER[i], STONE_OUTER[j], STONE_INNER[j], STONE_INNER[i])
+        col = _stone_bevel_colour(STONE_OUTER[i], STONE_OUTER[j])
+        out.append(
+            f'<polygon points="{pts(quad)}" fill="{col}" stroke="{col}" stroke-width="1" '
+            'stroke-linejoin="round"/>'
+        )
+    out.append('<rect x="140" y="100" width="744" height="824" filter="url(#stone-grain)" opacity="0.24"/>')
+    out.append('</g>')
+    out.append(
+        f'<polygon points="{pts(STONE_OUTER)}" fill="none" stroke="url(#stone-rim)" '
+        'stroke-width="6" stroke-linejoin="round"/>'
+    )
+
+    # 2. Carved granite face + deeper stone grain + molten fire spill on the surface
+    out.append(f'<polygon points="{pts(STONE_INNER)}" fill="url(#stone-face)"/>')
+    out.append('<g clip-path="url(#stone-face-clip)">')
+    out.append('<rect x="140" y="100" width="744" height="824" filter="url(#stone-grain)" opacity="0.34"/>')
+    out.append(
+        f'<polygon points="{pts(STONE_INNER)}" fill="none" stroke="#090707" '
+        'stroke-width="10" stroke-linejoin="round"/>'
+    )
+    out.append(
+        f'<polygon points="{pts(STONE_INNER)}" fill="none" stroke="url(#inner-rim)" '
+        'stroke-width="3.5" stroke-linejoin="round"/>'
+    )
+    # Warm ember illumination spilling from the incised II channels onto the granite
+    out.append('<ellipse cx="403" cy="510" rx="135" ry="235" fill="url(#rune-spill)" filter="url(#blur)"/>')
+    out.append('<ellipse cx="621" cy="510" rx="135" ry="235" fill="url(#rune-spill)" filter="url(#blur)"/>')
+    out.append('</g>')
+
+    # 3. Rock cracks & fractures across the stone edges
+    out.append('<g clip-path="url(#stone-clip)">')
+    for crack in STONE_CRACKS:
+        d = _polyline(crack)
+        out.append(
+            f'<path d="{d}" fill="none" stroke="#9e958b" stroke-opacity="0.24" '
+            'stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(2 2)"/>'
+        )
+        out.append(
+            f'<path d="{d}" fill="none" stroke="#090707" stroke-opacity="0.90" '
+            'stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        )
+    out.append('</g>')
+
+    # 4. Deeply carved glowing molten II glyph
+    left_poly = _rune_pillar_poly(False)
+    right_poly = _rune_pillar_poly(True)
+    for poly_pts, mirror in ((left_poly, False), (right_poly, True)):
+        p_str = pts(poly_pts)
+        # Ambient molten orange glow spilling onto the stone
+        out.append(
+            f'<polygon points="{p_str}" fill="#ff540f" fill-opacity="0.52" '
+            'stroke="#ff540f" stroke-width="26" stroke-linejoin="round" filter="url(#aura)"/>'
+        )
+        # Carved lower-right lit stone chisel lip + deep upper-left recessed shadow trench
+        out.append(
+            f'<polygon points="{p_str}" transform="translate(3 4)" fill="none" '
+            'stroke="#b59472" stroke-opacity="0.62" stroke-width="7.5" stroke-linejoin="round"/>'
+        )
+        out.append(
+            f'<polygon points="{p_str}" transform="translate(-4 -4)" fill="#070201" '
+            'stroke="#070201" stroke-width="9" stroke-linejoin="round"/>'
+        )
+        # Recessed molten channel fill & dark scorched rim
+        out.append(
+            f'<polygon points="{p_str}" fill="url(#rune-fire)" stroke="#9e1e05" '
+            'stroke-width="4.5" stroke-linejoin="round"/>'
+        )
+        # Incandescent glowing rune heart & runic serif veins inside the carved trench
+        stem, top_w, bot_w = _rune_spine_strokes(mirror)
+        for seg, w in ((stem, 15), (top_w, 10.5), (bot_w, 10.5)):
+            d = _polyline(seg)
+            out.append(
+                f'<path d="{d}" fill="none" stroke="#ff9d22" stroke-opacity="0.82" '
+                f'stroke-width="{w * 1.65:g}" stroke-linecap="round" stroke-linejoin="round" '
+                'filter="url(#soft)"/>'
+            )
+            out.append(
+                f'<path d="{d}" fill="none" stroke="#fff4c4" '
+                f'stroke-width="{w * 0.72:g}" stroke-linecap="round" stroke-linejoin="round"/>'
+            )
+
+    # 5. Subtle floating sparks
+    for x, y, size, colour, alpha in RUNE_SPARKS:
+        cx, cy = x + size / 2, y + size / 2
+        out.append(
+            f'<rect x="{x:g}" y="{y:g}" width="{size}" height="{size}" rx="1.5" '
+            f'fill="{colour}" fill-opacity="{alpha:g}" transform="rotate(45 {cx:g} {cy:g})"/>'
+        )
+    out.append('</g>')
     return "".join(out)
-
-
-def ring():
-    cx, cy, r = RING
-    out = [f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="url(#gilt)" stroke-width="16"/>',
-           f'<circle cx="{cx}" cy="{cy}" r="{r - 26}" fill="none" stroke="#c8a55a" stroke-opacity="0.45" '
-           'stroke-width="4"/>']
-    for k in range(24):                              # studs between the two lines
-        a = math.radians(k * 15)
-        x, y = cx + (r - 13) * math.cos(a), cy + (r - 13) * math.sin(a)
-        out.append(f'<rect x="{x - 5:.1f}" y="{y - 5:.1f}" width="10" height="10" fill="#e8cf8a" '
-                   f'fill-opacity="0.55" transform="rotate(45 {x:.1f} {y:.1f})"/>')
-    return "".join(out)
-
-
-def shard():
-    out = [f'<polygon points="{pts(SHARD)}" fill="none" stroke="#ff8a3a" stroke-opacity="0.75" '
-           'stroke-width="26" filter="url(#aura)"/>']
-    for name, polygon, _, _ in FACETS:
-        out.append(f'<polygon points="{pts(polygon)}" fill="url(#g-{name})"/>')
-    out.append('<g clip-path="url(#shard-clip)"><ellipse cx="478" cy="500" rx="120" ry="230" fill="url(#core)"/>'
-               '<polygon points="436,392 478,300 486,420 452,430" fill="#fff6dc" fill-opacity="0.50"/></g>')
-    for a, b in ((TOP, RIDGE_U), (RIDGE_U, RIDGE_L), (RIDGE_L, BOTTOM), (UL, RIDGE_U), (RIDGE_U, UR),
-                 (LL, RIDGE_L), (RIDGE_L, LR)):
-        out.append(f'<line x1="{a[0]}" y1="{a[1]}" x2="{b[0]}" y2="{b[1]}" stroke="#ffe0b0" '
-                   'stroke-opacity="0.42" stroke-width="5" stroke-linecap="round"/>')
-    out.append(f'<polygon points="{pts(SHARD)}" fill="none" stroke="#260404" stroke-width="7" '
-               'stroke-linejoin="round"/>')
-    return "".join(out)
-
-
-def horns():
-    return f'<g>{horn()}</g><g transform="translate(1024 0) scale(-1 1)">{horn()}</g>'
-
-
-def embers():
-    return "".join(f'<rect x="{x}" y="{y}" width="{size}" height="{size}" rx="2" fill="{colour}" '
-                   f'fill-opacity="{alpha:g}"/>' for x, y, size, colour, alpha in EMBERS)
 
 
 def icon_art():
-    """Full bleed: the fire runs off the bottom edge, in front of the ring."""
+    """App icon: dark obsidian furnace backdrop + floating carved D2 Rune II."""
     return "".join([
-        '<g id="emblem">',
-        '<ellipse cx="512" cy="800" rx="440" ry="350" fill="url(#hell)"/>',
-        ring(), flames(FIRE_BACK, "f-back"),
-        '<ellipse cx="512" cy="540" rx="250" ry="330" fill="#000" fill-opacity="0.38" filter="url(#blur)"/>',
-        horns(), flames(FIRE_MID, "f-mid"), shard(), flames(FIRE_FRONT, "f-front"),
-        f'<ellipse cx="512" cy="{FIRE_BASE - 20}" rx="300" ry="90" fill="#fff6c8" fill-opacity="0.55" '
-        'filter="url(#blur)"/>',
-        embers(), '</g>'])
+        '<ellipse cx="512" cy="540" rx="450" ry="420" fill="url(#hell)"/>',
+        rune_stone_art(cast_shadow=True),
+    ])
 
 
 def seal_art():
-    """The emblem on its own: the fire stays inside the ring, the horns break out of it."""
-    cx, cy, r = RING
-    fire = f'<g transform="translate(512 {cy + r}) scale(0.62) translate(-512 -{FIRE_BASE})">'
-    return "".join([
-        '<g id="emblem" transform="translate(0 30)">',
-        f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="url(#seal)"/>',
-        '<g clip-path="url(#seal-clip)">', fire, flames(FIRE_BACK, "f-back"), '</g></g>',
-        ring(), horns(),
-        '<g clip-path="url(#seal-clip)">', fire, flames(FIRE_MID, "f-mid"), '</g></g>',
-        shard(),
-        '<g clip-path="url(#seal-clip)">', fire, flames(FIRE_FRONT, "f-front"), '</g></g>',
-        embers(), '</g>'])
+    """Start-panel emblem: carved D2 Rune II on a transparent canvas."""
+    return f'<g transform="translate(512 512) scale(0.95) translate(-512 -512)">{rune_stone_art(True)}</g>'
 
 
 def icon_defs():
-    cx, cy, r = RING
-    out = ['<defs>',
-           '<radialGradient id="bg" cx="50%" cy="62%" r="78%"><stop offset="0" stop-color="#3b140b"/>'
-           '<stop offset="0.45" stop-color="#1b0c08"/><stop offset="1" stop-color="#050303"/></radialGradient>',
-           '<radialGradient id="seal" cx="50%" cy="70%" r="75%"><stop offset="0" stop-color="#4a160c"/>'
-           '<stop offset="0.6" stop-color="#1b0c08"/><stop offset="1" stop-color="#0a0605"/></radialGradient>',
-           '<radialGradient id="hell" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ff6a1f" '
-           'stop-opacity="0.75"/><stop offset="0.5" stop-color="#c22a10" stop-opacity="0.35"/>'
-           '<stop offset="1" stop-color="#c22a10" stop-opacity="0"/></radialGradient>',
-           '<radialGradient id="vignette" cx="50%" cy="50%" r="72%"><stop offset="0.62" stop-color="#000" '
-           'stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.78"/></radialGradient>',
-           '<radialGradient id="core" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#fff2c8" '
-           'stop-opacity="0.85"/><stop offset="0.45" stop-color="#ffb060" stop-opacity="0.38"/>'
-           '<stop offset="1" stop-color="#ff7030" stop-opacity="0"/></radialGradient>',
-           '<linearGradient id="horn" gradientUnits="userSpaceOnUse" x1="470" y1="500" x2="180" y2="90">'
-           '<stop offset="0" stop-color="#1c120a"/><stop offset="0.40" stop-color="#3a2614"/>'
-           '<stop offset="0.72" stop-color="#7a5a2c"/><stop offset="0.93" stop-color="#d9c08a"/>'
-           '<stop offset="1" stop-color="#fff0c8"/></linearGradient>',
-           '<linearGradient id="gilt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0d890"/>'
-           '<stop offset="0.5" stop-color="#b98a3a"/><stop offset="1" stop-color="#5a3c14"/></linearGradient>',
-           '<linearGradient id="f-back" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#e2401a"/>'
-           '<stop offset="0.55" stop-color="#a81c0e"/><stop offset="1" stop-color="#5a0c08" stop-opacity="0.2"/>'
-           '</linearGradient>',
-           '<linearGradient id="f-mid" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ffb23e"/>'
-           '<stop offset="0.5" stop-color="#ff6a1f"/><stop offset="1" stop-color="#d5330f" stop-opacity="0.55"/>'
-           '</linearGradient>',
-           '<linearGradient id="f-front" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#fff3b0"/>'
-           '<stop offset="0.45" stop-color="#ffc94a"/><stop offset="1" stop-color="#ff7a1f" stop-opacity="0.7"/>'
-           '</linearGradient>',
-           '<filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>',
-           '<filter id="blur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="38"/></filter>',
-           '<filter id="aura" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="16"/></filter>',
-           f'<clipPath id="horn-clip"><path d="{horn_path()}"/></clipPath>',
-           f'<clipPath id="shard-clip"><polygon points="{pts(SHARD)}"/></clipPath>',
-           f'<clipPath id="seal-clip"><circle cx="{cx}" cy="{cy}" r="{r}"/></clipPath>']
-    for name, polygon, light, dark in FACETS:
-        ys = [p[1] for p in polygon]
-        out.append(f'<linearGradient id="g-{name}" gradientUnits="userSpaceOnUse" x1="0" y1="{min(ys)}" '
-                   f'x2="0" y2="{max(ys)}"><stop offset="0" stop-color="{light}"/>'
-                   f'<stop offset="1" stop-color="{dark}"/></linearGradient>')
-    out.append('</defs>')
+    out = [
+        '<defs>',
+        '<radialGradient id="bg" cx="50%" cy="54%" r="76%">'
+        '<stop offset="0" stop-color="#2a1109"/><stop offset="0.52" stop-color="#110908"/>'
+        '<stop offset="1" stop-color="#050405"/></radialGradient>',
+        '<radialGradient id="hell" cx="50%" cy="54%" r="54%">'
+        '<stop offset="0" stop-color="#ff6518" stop-opacity="0.52"/>'
+        '<stop offset="0.55" stop-color="#8f1c08" stop-opacity="0.22"/>'
+        '<stop offset="1" stop-color="#601005" stop-opacity="0"/></radialGradient>',
+        '<radialGradient id="vignette" cx="50%" cy="50%" r="74%">'
+        '<stop offset="0.58" stop-color="#000" stop-opacity="0"/>'
+        '<stop offset="1" stop-color="#000" stop-opacity="0.78"/></radialGradient>',
+        '<linearGradient id="stone-face" x1="0" y1="0" x2="1" y2="1">'
+        '<stop offset="0" stop-color="#58534d"/><stop offset="0.48" stop-color="#37332f"/>'
+        '<stop offset="1" stop-color="#1b1817"/></linearGradient>',
+        '<linearGradient id="stone-rim" x1="0" y1="0" x2="1" y2="1">'
+        '<stop offset="0" stop-color="#b6aea3" stop-opacity="0.55"/>'
+        '<stop offset="0.5" stop-color="#5c564f" stop-opacity="0.22"/>'
+        '<stop offset="1" stop-color="#080606" stop-opacity="0.80"/></linearGradient>',
+        '<linearGradient id="inner-rim" x1="0" y1="0" x2="1" y2="1">'
+        '<stop offset="0" stop-color="#24201d" stop-opacity="0.85"/>'
+        '<stop offset="0.55" stop-color="#5c554d" stop-opacity="0.35"/>'
+        '<stop offset="1" stop-color="#9e958a" stop-opacity="0.52"/></linearGradient>',
+        '<radialGradient id="rune-spill" cx="50%" cy="50%" r="55%">'
+        '<stop offset="0" stop-color="#ff6e14" stop-opacity="0.52"/>'
+        '<stop offset="0.6" stop-color="#b82908" stop-opacity="0.20"/>'
+        '<stop offset="1" stop-color="#601005" stop-opacity="0"/></radialGradient>',
+        '<linearGradient id="rune-fire" x1="0" y1="1" x2="0" y2="0">'
+        '<stop offset="0" stop-color="#ff4d0a"/><stop offset="0.5" stop-color="#ff8c1e"/>'
+        '<stop offset="1" stop-color="#ffbf38"/></linearGradient>',
+        '<linearGradient id="rune-core" x1="0" y1="0" x2="0" y2="1">'
+        '<stop offset="0" stop-color="#fff8d6"/><stop offset="0.5" stop-color="#ffe072"/>'
+        '<stop offset="1" stop-color="#fff6cc"/></linearGradient>',
+        '<filter id="stone-grain" x="0" y="0" width="100%" height="100%">'
+        '<feTurbulence type="fractalNoise" baseFrequency="0.065" numOctaves="4" seed="11"/>'
+        '<feColorMatrix type="matrix" values="0 0 0 0 0.85  0 0 0 0 0.81  0 0 0 0 0.76  0.65 0.65 0 0 -0.45"/>'
+        '</filter>',
+        '<filter id="soft" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="8"/></filter>',
+        '<filter id="blur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="28"/></filter>',
+        '<filter id="aura" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="16"/></filter>',
+        f'<clipPath id="stone-clip"><polygon points="{pts(STONE_OUTER)}"/></clipPath>',
+        f'<clipPath id="stone-face-clip"><polygon points="{pts(STONE_INNER)}"/></clipPath>',
+        '</defs>',
+    ]
     return "\n".join(out)
 
 
@@ -297,9 +398,9 @@ def icon_tile():
     return "\n".join([
         icon_defs(),
         '<rect width="1024" height="1024" fill="url(#bg)"/>',
-        # A little air between the horn tips and the corner mask.
-        '<g transform="translate(512 548) scale(0.93) translate(-512 -548)">', icon_art(), '</g>',
-        '<rect width="1024" height="1024" fill="url(#vignette)"/>'])
+        '<g transform="translate(512 512) scale(0.95) translate(-512 -512)">', icon_art(), '</g>',
+        '<rect width="1024" height="1024" fill="url(#vignette)"/>',
+    ])
 
 
 def icon_svg():

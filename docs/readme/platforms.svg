@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="440" viewBox="0 0 1200 440" role="img" aria-labelledby="title desc">
   <title id="title">Where d2-recomp runs today</title>
-  <desc id="desc">Five tiles, each with a plain device outline, a name and a status. Linux ARM64: runs; the reference host, built with GCC and Clang. iOS simulator: runs; new hero, save, relaunch and load. iPhone: runs; played with the touch overlay on one phone. Mac: builds; the app has never been launched. iPad: not run; the same universal app, no run recorded. The screens of the platforms that run glow slowly.</desc>
+  <desc id="desc">Five tiles, each with a plain device outline, a name and a status. Linux ARM64: runs; cinematics, TCP/IP, Battle.net. iOS simulator: runs; Metal, Perspective, Bink, Battle.net. iPhone: runs; Metal, touch overlay, haptics. Mac: builds; native Apple silicon bundle. iPad: universal; same iOS app bundle.</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; text-anchor: middle; }
     .eyebrow { font-size: 15px; font-weight: 600; letter-spacing: 2.2px; fill: #4ade80; }
@@ -52,8 +52,8 @@
     <text class="name" x="0" y="286">Linux ARM64</text>
     <rect class="runs" x="-40" y="298" width="80" height="24" rx="12"/>
     <text class="pill-t runs-t" x="0" y="314.500">RUNS</text>
-    <text class="note" x="0" y="344">the reference host,</text>
-    <text class="note" x="0" y="363">GCC and Clang</text>
+    <text class="note" x="0" y="344">cinematics, TCP/IP,</text>
+    <text class="note" x="0" y="363">Battle.net 1.14d</text>
   </g>
 
   <!-- iOS simulator: a phone inside a dashed frame. -->
@@ -65,8 +65,8 @@
     <text class="name" x="0" y="286">iOS simulator</text>
     <rect class="runs" x="-40" y="298" width="80" height="24" rx="12"/>
     <text class="pill-t runs-t" x="0" y="314.500">RUNS</text>
-    <text class="note" x="0" y="344">new hero, save,</text>
-    <text class="note" x="0" y="363">relaunch and load</text>
+    <text class="note" x="0" y="344">Metal, Perspective,</text>
+    <text class="note" x="0" y="363">Bink &amp; Battle.net</text>
   </g>
 
   <!-- iPhone: a phone in landscape. -->
@@ -77,8 +77,8 @@
     <text class="name" x="0" y="286">iPhone</text>
     <rect class="runs" x="-40" y="298" width="80" height="24" rx="12"/>
     <text class="pill-t runs-t" x="0" y="314.500">RUNS</text>
-    <text class="note" x="0" y="344">played with the touch</text>
-    <text class="note" x="0" y="363">overlay, on one phone</text>
+    <text class="note" x="0" y="344">touch overlay, Metal,</text>
+    <text class="note" x="0" y="363">CoreHaptics</text>
   </g>
 
   <!-- Mac: a laptop. -->
@@ -90,18 +90,18 @@
     <text class="name" x="0" y="286">Mac</text>
     <rect class="builds" x="-46" y="298" width="92" height="24" rx="12"/>
     <text class="pill-t builds-t" x="0" y="314.500">BUILDS</text>
-    <text class="note" x="0" y="344">the app builds,</text>
-    <text class="note" x="0" y="363">never launched</text>
+    <text class="note" x="0" y="344">native Apple silicon</text>
+    <text class="note" x="0" y="363">Metal + SDL3 app</text>
   </g>
 
-  <!-- iPad: a tablet, not run. -->
+  <!-- iPad: universal iOS app bundle. -->
   <g transform="translate(1038 0)">
     <rect class="panel" x="-102" y="160" width="204" height="228" rx="22"/>
     <rect class="ghost" x="-40" y="185" width="80" height="60" rx="10"/>
     <text class="name" x="0" y="286">iPad</text>
-    <rect class="idle" x="-50" y="298" width="100" height="24" rx="12"/>
-    <text class="pill-t idle-t" x="0" y="314.500">NOT RUN</text>
-    <text class="note" x="0" y="344">same universal app,</text>
-    <text class="note" x="0" y="363">no run recorded</text>
+    <rect class="idle" x="-52" y="298" width="104" height="24" rx="12"/>
+    <text class="pill-t idle-t" x="0" y="314.500">UNIVERSAL</text>
+    <text class="note" x="0" y="344">same iOS app bundle,</text>
+    <text class="note" x="0" y="363">untested on hardware</text>
   </g>
 </svg>

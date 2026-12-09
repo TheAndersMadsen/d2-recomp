@@ -106,8 +106,10 @@ typedef struct SDL_AtomicInt { int value; } SDL_AtomicInt;
 typedef Uint32 SDL_Keycode;
 typedef Uint16 SDL_Keymod;
 #define SDLK_O        ((SDL_Keycode)'o')
+#define SDLK_V        ((SDL_Keycode)'v')
 #define SDLK_ESCAPE   ((SDL_Keycode)27)
 #define SDL_KMOD_CTRL ((SDL_Keymod)0x00c0u)
+#define SDL_KMOD_GUI  ((SDL_Keymod)0x0c00u)
 
 /* Event type constants: distinct placeholders (see banner), not SDL3 ABI. */
 enum {
@@ -116,8 +118,10 @@ enum {
     SDL_EVENT_WILL_ENTER_BACKGROUND     = 0x103,
     SDL_EVENT_DID_ENTER_BACKGROUND      = 0x104,
     SDL_EVENT_DID_ENTER_FOREGROUND      = 0x106,
+    SDL_EVENT_WINDOW_FOCUS_GAINED       = 0x20d,
     SDL_EVENT_WINDOW_FOCUS_LOST         = 0x20e,
     SDL_EVENT_WINDOW_CLOSE_REQUESTED    = 0x20f,
+    SDL_EVENT_CLIPBOARD_UPDATE          = 0x2000,
     SDL_EVENT_KEY_DOWN                  = 0x300,
     SDL_EVENT_TEXT_EDITING              = 0x304,
     SDL_EVENT_TEXT_INPUT                = 0x305,
@@ -165,6 +169,8 @@ extern int SDL_SetRenderDrawColor(SDL_Renderer *renderer, Uint8 r, Uint8 g,
 extern int SDL_RenderDebugText(SDL_Renderer *renderer, float x, float y,
                                const char *str);
 extern int SDL_RenderPresent(SDL_Renderer *renderer);
+extern int SDL_SetClipboardText(const char *text);
+extern char *SDL_GetClipboardText(void);
 
 #define SDL_HINT_MAIN_CALLBACK_RATE "SDL_MAIN_CALLBACK_RATE"
 #define SDL_HINT_RENDER_DRIVER      "SDL_RENDER_DRIVER"
@@ -585,9 +591,8 @@ class MetalShaderTest(unittest.TestCase):
 
     def test_vertex_stage_exists(self):
         vertices = [f for f in self.functions if f["stage"] == "vertex"]
-        self.assertEqual(len(vertices), 1,
-                         f"expected exactly one vertex function, got "
-                         f"{[f['name'] for f in vertices]}")
+        self.assertGreaterEqual(len(vertices), 1,
+                                "expected at least one vertex function")
 
     def test_fragment_variants_exist(self):
         fragments = [f for f in self.functions if f["stage"] == "fragment"]
@@ -596,22 +601,25 @@ class MetalShaderTest(unittest.TestCase):
     def test_vertex_out_links_to_fragment_stage_in(self):
         vertices = [f for f in self.functions if f["stage"] == "vertex"]
         self.assertTrue(vertices, "no vertex function")
-        out_type = vertices[0]["type"]
-        self.assertIn(out_type, self.structs,
-                      f"vertex return type {out_type} is not a known struct")
-        positions = [field for field in self.structs[out_type]
-                     if "position" in field[2]]
-        self.assertEqual(len(positions), 1,
-                         "vertex out struct needs exactly one [[position]]")
-        self.assertEqual(positions[0][0], "float4",
-                         "[[position]] field must be float4")
+        out_types = set()
+        for vertex in vertices:
+            out_type = vertex["type"]
+            out_types.add(out_type)
+            with self.subTest(vertex=vertex["name"]):
+                self.assertIn(out_type, self.structs,
+                              f"vertex return type {out_type} is not a known struct")
+                positions = [field for field in self.structs[out_type]
+                             if "position" in field[2]]
+                self.assertEqual(len(positions), 1,
+                                 "vertex out struct needs exactly one [[position]]")
+                self.assertEqual(positions[0][0], "float4",
+                                 "[[position]] field must be float4")
         for fragment in (f for f in self.functions if f["stage"] == "fragment"):
             with self.subTest(fragment=fragment["name"]):
                 self.assertIsNotNone(fragment["stage_in"],
                                      "fragment lacks [[stage_in]] input")
-                self.assertEqual(fragment["stage_in"], out_type,
-                                 "fragment [[stage_in]] type differs from the "
-                                 "vertex out struct")
+                self.assertIn(fragment["stage_in"], out_types,
+                              "fragment [[stage_in]] type matches no vertex out struct")
 
     def test_resource_indices_unique_per_function(self):
         for function in self.functions:
@@ -622,12 +630,15 @@ class MetalShaderTest(unittest.TestCase):
                         f"duplicate [[{kind}(n)]] indices: {indices}")
 
     def test_texture_bindings_are_consistent_across_fragments(self):
-        fragments = [f for f in self.functions if f["stage"] == "fragment"]
+        fragments = [f for f in self.functions
+                     if f["stage"] == "fragment"
+                     and f["name"].startswith("d2r_fragment_palette_")]
+        self.assertGreaterEqual(len(fragments), 1)
         bindings = {f["name"]: tuple(sorted(f["resource"].get("texture", [])))
                     for f in fragments}
         values = set(bindings.values())
         self.assertLessEqual(len(values), 1,
-                             f"fragment variants disagree on texture slots: "
+                             f"palette fragment variants disagree on texture slots: "
                              f"{bindings}")
 
     def test_msl_types_are_sane(self):
@@ -635,6 +646,8 @@ class MetalShaderTest(unittest.TestCase):
         for fields in self.structs.values():
             declared.update(field[0] for field in fields)
         for function in self.functions:
+            if function["stage"] == "kernel" and function["type"] == "void":
+                continue
             declared.add(function["type"])
         for name in sorted(declared):
             if name in self.structs:

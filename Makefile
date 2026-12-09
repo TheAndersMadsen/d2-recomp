@@ -1469,9 +1469,11 @@ DEPS_winshim :=
 # w40-crt-exit outbox request (Blocking: yes): crt_native's bounded stop
 # checks call d2r_guest_stopped, so the generic runtime rule must link cpu.c.
 DEPS_crt_native := runtime/src/cpu.c
+DEPS_glide3x := runtime/src/glide3x_adapters.c runtime/src/misc_adapters.c runtime/src/kernel32_diag_adapters.c runtime/src/kernel32_process_adapters.c runtime/src/kernel32_rsrc_adapters.c runtime/src/user32shim.c runtime/src/dispatch.c runtime/src/pe_image.c runtime/src/cpu.c runtime/src/winshim.c
 LDLIBS_winshim := -pthread
 LDLIBS_dispatch := -pthread
 LDLIBS_user32shim := -pthread
+LDLIBS_glide3x := -pthread -lm
 LDLIBS_mpq := -lz -lbz2 -pthread
 # mixer_test spawns a stress thread; pthread must be explicit so the generic
 # rule links on libcs where pthreads are not folded into libc (glibc < 2.34).

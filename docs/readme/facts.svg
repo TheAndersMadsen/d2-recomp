@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="168" viewBox="0 0 1200 168" role="img" aria-labelledby="title desc">
   <title id="title">d2-recomp at a glance</title>
-  <desc id="desc">Six facts in a row. Game: 1.14d, Lord of Destruction. Lifted: 100 percent of 3,800,882 P-code operations. Imports: 371 of 371 bound. Functions: 14,638 in 77 translation units. Updated: Wave 94, 8 December 2026. License: MIT, code only. A faint light passes along the top edge.</desc>
+  <desc id="desc">Six facts in a row. Game: 1.14d, Lord of Destruction. Lifted: 100 percent of 3,800,882 P-code operations. Imports: 371 of 371 bound. Renderer: Metal + Bink cinematics. Status: Battle.net 1.14d enabled. License: MIT, code only. A faint light passes along the top edge.</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; text-anchor: middle; }
     .cap { font-size: 13.5px; font-weight: 600; letter-spacing: 1.8px; fill: #8e8e99; }
@@ -49,13 +49,13 @@
   <text class="val" x="501.5" y="102">371/371</text>
   <text class="sub" x="501.5" y="131">all bound</text>
 
-  <text class="cap" x="698.5" y="56">FUNCTIONS</text>
-  <text class="val" x="698.5" y="102">14,638</text>
-  <text class="sub" x="698.5" y="131">77 translation units</text>
+  <text class="cap" x="698.5" y="56">GRAPHICS</text>
+  <text class="val" x="698.5" y="102">Metal</text>
+  <text class="sub" x="698.5" y="131">Perspective + Bink</text>
 
-  <text class="cap" x="895.5" y="56">UPDATED</text>
-  <text class="val" x="895.5" y="102">Wave 94</text>
-  <text class="sub" x="895.5" y="131">8 December 2026</text>
+  <text class="cap" x="895.5" y="56">FUNCTIONS</text>
+  <text class="val" x="895.5" y="102">14,638</text>
+  <text class="sub" x="895.5" y="131">77 translation units</text>
 
   <text class="cap" x="1092.5" y="56">LICENSE</text>
   <text class="val" x="1092.5" y="102">MIT</text>
