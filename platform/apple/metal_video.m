@@ -14,11 +14,13 @@
 #endif
 
 #include "host_video.h"
+#include "d2r/glide3x.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_metal.h>
 #include <dispatch/dispatch.h>
 #include <math.h>
+#include <pthread.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -27,6 +29,7 @@
 
 #define D2R_METAL_MAX_SURFACES 4
 #define D2R_METAL_INFLIGHT 3
+#define D2R_GLIDE_RTS 4
 
 typedef enum D2RMetalPreset {
     D2R_PRESET_CLASSIC = 0,
@@ -53,9 +56,24 @@ typedef struct D2RDecodeUniforms {
     uint32_t enable_deband;
     float    deband_threshold;
     float    emissive_threshold;
-    uint32_t _pad0;
+    float    gamma_exp;
     uint32_t _pad1;
 } D2RDecodeUniforms;
+
+typedef struct D2RGlideUniforms {
+    float    fb_size[2];
+    uint32_t flags;
+    uint32_t _pad0;
+} D2RGlideUniforms;
+
+typedef struct D2RGlideBatch {
+    int32_t  tex_idx;
+    int32_t  pal_idx;
+    uint32_t flags;
+    uint32_t blend;
+    uint32_t vert_offset;
+    uint32_t vert_count;
+} D2RGlideBatch;
 
 typedef struct D2RBloomUniforms {
     float inv_src_size[2];
@@ -113,6 +131,82 @@ typedef struct D2RCompositeUniforms {
 }
 @end
 
+@interface D2RMetalGlideTexObj : NSObject {
+@public
+    id<MTLTexture> tex;
+    uint32_t       w;
+    uint32_t       h;
+    uint32_t       format;
+    uint64_t       lastWriteSeq;
+    uint64_t       lastDrawSeq;
+}
+@end
+
+@implementation D2RMetalGlideTexObj
+@end
+
+@interface D2RMetalGlideObj : NSObject {
+@public
+    pthread_mutex_t lock;
+    BOOL            active;
+    uint32_t        w;
+    uint32_t        h;
+    uint32_t        activeW;
+    uint32_t        activeH;
+    float           gammaExp;
+
+    id<MTLTexture>       rtTex[D2R_GLIDE_RTS];
+    id<MTLBuffer>        vtxBuf[D2R_GLIDE_RTS];
+    id<MTLTexture>       activeRt;
+    id<MTLTexture>       lastSubmittedRt;
+    uint32_t             rtCursor;
+    uint64_t             swapSeq;
+    dispatch_semaphore_t glideSem;
+
+    NSMutableDictionary<NSNumber *, D2RMetalGlideTexObj *> *texCache;
+    id<MTLTexture>       curPalTex;
+    uint64_t             palWriteSeq;
+    uint64_t             palUsedSeq;
+
+    id<MTLTexture>       dummyIdxTex;
+    id<MTLTexture>       dummyPalTex;
+    id<MTLTexture>       dummyRgbTex;
+
+    BOOL                 hasClear;
+    MTLClearColor        clearColor;
+    d2r_glide_vertex    *verts;
+    uint32_t             vertCount;
+    uint32_t             vertCap;
+    D2RGlideBatch       *batches;
+    uint32_t             batchCount;
+    uint32_t             batchCap;
+    NSMutableArray      *batchTextures;
+    NSMutableArray      *batchPalettes;
+}
+@end
+
+@implementation D2RMetalGlideObj
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        pthread_mutex_init(&lock, NULL);
+        gammaExp = 1.0f;
+        texCache = [NSMutableDictionary dictionary];
+        batchTextures = [NSMutableArray array];
+        batchPalettes = [NSMutableArray array];
+        clearColor = MTLClearColorMake(0.0, 0.0, 0.0, 1.0);
+    }
+    return self;
+}
+- (void)dealloc {
+    free(verts);
+    verts = NULL;
+    free(batches);
+    batches = NULL;
+    pthread_mutex_destroy(&lock);
+}
+@end
+
 @class D2RMetalRendererObj;
 
 API_AVAILABLE(ios(17.0))
@@ -132,6 +226,10 @@ API_AVAILABLE(ios(17.0))
     // Legacy single-pass Classic pipelines
     id<MTLRenderPipelineState>  pipeModeB;
     id<MTLRenderPipelineState>  pipeRgba32;
+
+    // Glide3 hardware Metal pipelines (one per d2r_glide_blend mode)
+    id<MTLRenderPipelineState>  pipeGlide[4];
+    D2RMetalGlideObj           *glide;
 
     // Multi-pass compute + display pipelines
     id<MTLComputePipelineState> compDecodePalette;
@@ -168,8 +266,9 @@ API_AVAILABLE(ios(17.0))
     API_AVAILABLE(ios(17.0))
     D2RMetalDisplayLinkTarget  *dlTarget;
 
-    BOOL                        needsPresent;
+    _Atomic(int)                needsPresent;
     BOOL                        loggedActive;
+    uint8_t                     loggedMode;
     NSString                   *legacyFilterName;
     D2RMetalPreset              userPreset;
     NSInteger                   thermalState;
@@ -203,6 +302,7 @@ struct d2r_sdl_video {
     int           has_pal;
     uint32_t      slot_cursor;
 
+    atomic_ullong glide_frames;
     atomic_ullong stat_frames;
     atomic_ullong stat_cpu_us;
     atomic_ullong stat_gpu_us;
@@ -355,10 +455,50 @@ static int current_view(const d2r_sdl_video *v, int game_w, int game_h,
     return 1;
 }
 
+static BOOL current_frame_source(const d2r_sdl_video *v, D2RMetalRendererObj *m,
+                                 D2RMetalSurfaceObj * __strong *surfOut,
+                                 id<MTLTexture> __strong *glideTexOut,
+                                 uint32_t *wOut, uint32_t *hOut, float *gammaOut) {
+    if (surfOut) *surfOut = nil;
+    if (glideTexOut) *glideTexOut = nil;
+    if (wOut) *wOut = 0u;
+    if (hOut) *hOut = 0u;
+    if (gammaOut) *gammaOut = 1.0f;
+    if (!v || !m) return NO;
+
+    D2RMetalGlideObj *gl = m->glide;
+    if (gl) {
+        pthread_mutex_lock(&gl->lock);
+        if (gl->active && gl->activeRt && gl->activeW > 0u && gl->activeH > 0u) {
+            if (glideTexOut) *glideTexOut = gl->activeRt;
+            if (wOut) *wOut = gl->activeW;
+            if (hOut) *hOut = gl->activeH;
+            if (gammaOut) *gammaOut = gl->gammaExp;
+            pthread_mutex_unlock(&gl->lock);
+            return YES;
+        }
+        pthread_mutex_unlock(&gl->lock);
+    }
+
+    D2RMetalSurfaceObj *s = shown_surface(v);
+    if (s && s->live && s->w > 0u && s->h > 0u) {
+        if (surfOut) *surfOut = s;
+        if (wOut) *wOut = s->w;
+        if (hOut) *hOut = s->h;
+        return YES;
+    }
+    return NO;
+}
+
 void d2r_sdl_video_get_view(d2r_sdl_video *v, d2r_host_view *out) {
     if (!v || !out) return;
-    D2RMetalSurfaceObj *s = shown_surface(v);
-    int game_w = s ? (int)s->w : 0, game_h = s ? (int)s->h : 0;
+    D2RMetalRendererObj *m = metal_obj(v);
+    uint32_t srcW = 0u, srcH = 0u;
+    if (!current_frame_source(v, m, NULL, NULL, &srcW, &srcH, NULL)) {
+        memset(out, 0, sizeof *out);
+        return;
+    }
+    int game_w = (int)srcW, game_h = (int)srcH;
     SDL_Rect part;
     if (!source_part(v, game_w, game_h, &part)) {
         if (!current_view(v, game_w, game_h, out)) memset(out, 0, sizeof *out);
@@ -396,7 +536,7 @@ void d2r_sdl_video_set_content_rect(d2r_sdl_video *v, int x, int y, int w, int h
     D2RMetalRendererObj *m = metal_obj(v);
     if (m) {
         sync_layer_drawable_size(v, m);
-        m->needsPresent = YES;
+        atomic_store(&m->needsPresent, 1);
     }
 }
 
@@ -405,7 +545,7 @@ void d2r_sdl_video_set_source_rect(d2r_sdl_video *v, int x, int y, int w, int h)
     v->source_set = w > 0 && h > 0;
     v->sx = x; v->sy = y; v->sw = w; v->sh = h;
     D2RMetalRendererObj *m = metal_obj(v);
-    if (m) m->needsPresent = YES;
+    if (m) atomic_store(&m->needsPresent, 1);
 }
 
 void d2r_sdl_video_set_overlay(d2r_sdl_video *v, d2r_sdl_video_overlay draw, void *user) {
@@ -415,10 +555,12 @@ void d2r_sdl_video_set_overlay(d2r_sdl_video *v, d2r_sdl_video_overlay draw, voi
 }
 
 int d2r_sdl_video_frame_size(d2r_sdl_video *v, int *w, int *h) {
-    D2RMetalSurfaceObj *s = v ? shown_surface(v) : nil;
-    if (w) *w = s ? (int)s->w : 0;
-    if (h) *h = s ? (int)s->h : 0;
-    return s != nil;
+    D2RMetalRendererObj *m = metal_obj(v);
+    uint32_t srcW = 0u, srcH = 0u;
+    BOOL ok = current_frame_source(v, m, NULL, NULL, &srcW, &srcH, NULL);
+    if (w) *w = (int)srcW;
+    if (h) *h = (int)srcH;
+    return ok ? 1 : 0;
 }
 
 void d2r_sdl_video_toggle_fullscreen(d2r_sdl_video *v) {
@@ -440,7 +582,7 @@ void d2r_sdl_video_set_background(d2r_sdl_video *v, int background) {
         }
     }
     if (!bg) {
-        m->needsPresent = YES;
+        atomic_store(&m->needsPresent, 1);
     }
 }
 
@@ -463,7 +605,7 @@ int d2r_sdl_video_set_preset(d2r_sdl_video *v, const char *name) {
     D2RMetalPreset preset = preset_from_name(name, &ok);
     if (!ok) return 0;
     m->userPreset = preset;
-    m->needsPresent = YES;
+    atomic_store(&m->needsPresent, 1);
     SDL_Log("d2r-metal: visual preset -> %s", preset_to_name(preset));
     return 1;
 }
@@ -478,7 +620,7 @@ const char *d2r_sdl_video_cycle_preset(d2r_sdl_video *v) {
     case D2R_PRESET_CLASSIC:
     default:                  m->userPreset = D2R_PRESET_ENHANCED; break;
     }
-    m->needsPresent = YES;
+    atomic_store(&m->needsPresent, 1);
     const char *name = preset_to_name(m->userPreset);
     SDL_Log("d2r-metal: cycled visual preset -> %s", name);
     return name;
@@ -543,8 +685,9 @@ static BOOL ensure_idx8_slot(d2r_sdl_video *v, D2RMetalRendererObj *m,
         s->isLinear = NO;
         s->idxTex[slot] = [m->device newTextureWithDescriptor:desc];
 #endif
-        if (!m->loggedActive && s->idxTex[slot]) {
+        if (m->loggedMode != 1u && s->idxTex[slot]) {
             m->loggedActive = YES;
+            m->loggedMode = 1u;
             BOOL hasDL = NO;
             if (@available(iOS 17.0, *)) hasDL = m->displayLink != nil;
             float hr = current_edr_headroom(v, m);
@@ -770,11 +913,14 @@ static void dispatch_2d(id<MTLComputeCommandEncoder> comp,
 }
 
 static void encode_surface_pass(d2r_sdl_video *v, D2RMetalRendererObj *m,
-                                D2RMetalSurfaceObj *s, uint32_t slot,
-                                id<MTLCommandBuffer> cmd, id<MTLTexture> targetTex,
-                                int pw, int ph, BOOL offscreen_bgra8) {
+                                D2RMetalSurfaceObj *s, id<MTLTexture> glideTex,
+                                uint32_t srcW, uint32_t srcH, float glideGamma,
+                                uint32_t slot, id<MTLCommandBuffer> cmd,
+                                id<MTLTexture> targetTex, int pw, int ph,
+                                BOOL offscreen_bgra8) {
+    if (srcW == 0u || srcH == 0u) return;
     SDL_Rect part;
-    (void)source_part(v, (int)s->w, (int)s->h, &part);
+    (void)source_part(v, (int)srcW, (int)srcH, &part);
     d2r_host_view view;
     if (!current_view(v, part.w, part.h, &view)) return;
 
@@ -808,8 +954,10 @@ static void encode_surface_pass(d2r_sdl_video *v, D2RMetalRendererObj *m,
     id<MTLRenderPipelineState> compositePso =
         target_linear ? m->pipeCompositeHdr : m->pipeCompositeSdr;
 
+    id<MTLComputePipelineState> decodePso =
+        (glideTex != nil) ? m->compDecodeRgba32 : m->compDecodePalette;
     BOOL can_multipass = (preset != D2R_PRESET_CLASSIC || target_linear) &&
-                         compositePso && m->compDecodePalette && m->compBloomDownPre &&
+                         compositePso && decodePso && m->compBloomDownPre &&
                          m->compBloomDown && m->compBloomUp;
 
     uint32_t dstW_px = (uint32_t)llround(fw);
@@ -817,11 +965,12 @@ static void encode_surface_pass(d2r_sdl_video *v, D2RMetalRendererObj *m,
     if (dstW_px < 1u) dstW_px = 1u;
     if (dstH_px < 1u) dstH_px = 1u;
 
+    BOOL has_input = (glideTex != nil) ||
+                     (s != nil && ((s->isIndexed8 && s->idxTex[slot] && m->palTex[slot]) ||
+                                   (!s->isIndexed8 && s->rgbaTex[slot])));
     BOOL use_multipass = NO;
     BOOL use_metalfx = NO;
-    if (can_multipass &&
-        ((s->isIndexed8 && s->idxTex[slot] && m->palTex[slot]) ||
-         (!s->isIndexed8 && s->rgbaTex[slot]))) {
+    if (can_multipass && has_input) {
         BOOL wantFX = (preset == D2R_PRESET_ENHANCED) && !offscreen_bgra8 &&
                       crop_uw > 0.999 && crop_vh > 0.999;
         if (ensure_multipass_resources(m, (uint32_t)part.w, (uint32_t)part.h,
@@ -840,20 +989,26 @@ static void encode_surface_pass(d2r_sdl_video *v, D2RMetalRendererObj *m,
             du.src_rect[1] = (uint32_t)part.y;
             du.src_rect[2] = (uint32_t)part.w;
             du.src_rect[3] = (uint32_t)part.h;
-            du.tex_size[0] = s->w;
-            du.tex_size[1] = s->h;
-            du.bottom_up = (s->isIndexed8 && s->bottomUp) ? 1u : 0u;
-            du.enable_deband = (preset != D2R_PRESET_CLASSIC) ? 1u : 0u;
+            du.tex_size[0] = srcW;
+            du.tex_size[1] = srcH;
+            du.bottom_up = (glideTex == nil && s && s->isIndexed8 && s->bottomUp) ? 1u : 0u;
+            du.enable_deband = (glideTex == nil && preset != D2R_PRESET_CLASSIC) ? 1u : 0u;
             du.deband_threshold = 0.026f;
             du.emissive_threshold = 0.40f;
+            du.gamma_exp = (glideTex != nil && glideGamma > 0.01f) ? glideGamma : 1.0f;
 
-            if (s->isIndexed8) {
+            if (glideTex != nil) {
+                [comp setBytes:&du length:sizeof du atIndex:0];
+                [comp setTexture:glideTex atIndex:0];
+                [comp setTexture:m->decodedTex atIndex:1];
+                dispatch_2d(comp, m->compDecodeRgba32, (uint32_t)part.w, (uint32_t)part.h);
+            } else if (s && s->isIndexed8) {
                 [comp setBytes:&du length:sizeof du atIndex:0];
                 [comp setTexture:s->idxTex[slot] atIndex:0];
                 [comp setTexture:m->palTex[slot] atIndex:1];
                 [comp setTexture:m->decodedTex atIndex:2];
                 dispatch_2d(comp, m->compDecodePalette, (uint32_t)part.w, (uint32_t)part.h);
-            } else {
+            } else if (s) {
                 [comp setBytes:&du length:sizeof du atIndex:0];
                 [comp setTexture:s->rgbaTex[slot] atIndex:0];
                 [comp setTexture:m->decodedTex atIndex:1];
@@ -981,23 +1136,26 @@ static void encode_surface_pass(d2r_sdl_video *v, D2RMetalRendererObj *m,
     // Legacy single-pass Classic fallback (SDR BGRA8Unorm only)
     D2RPresentUniforms u;
     memset(&u, 0, sizeof u);
-    u.uv_rect[0] = (float)(((double)part.x + crop_u0 * (double)part.w) / (double)s->w);
-    u.uv_rect[1] = (float)(((double)part.y + crop_v0 * (double)part.h) / (double)s->h);
-    u.uv_rect[2] = (float)((crop_uw * (double)part.w) / (double)s->w);
-    u.uv_rect[3] = (float)((crop_vh * (double)part.h) / (double)s->h);
-    u.tex_size[0] = (float)s->w;
-    u.tex_size[1] = (float)s->h;
+    u.uv_rect[0] = (float)(((double)part.x + crop_u0 * (double)part.w) / (double)srcW);
+    u.uv_rect[1] = (float)(((double)part.y + crop_v0 * (double)part.h) / (double)srcH);
+    u.uv_rect[2] = (float)((crop_uw * (double)part.w) / (double)srcW);
+    u.uv_rect[3] = (float)((crop_vh * (double)part.h) / (double)srcH);
+    u.tex_size[0] = (float)srcW;
+    u.tex_size[1] = (float)srcH;
     u.dst_size[0] = (float)fw;
     u.dst_size[1] = (float)fh;
-    u.bottom_up = s->isIndexed8 && s->bottomUp ? 1u : 0u;
+    u.bottom_up = (glideTex == nil && s && s->isIndexed8 && s->bottomUp) ? 1u : 0u;
 
     [enc setVertexBytes:&u length:sizeof u atIndex:0];
-    if (s->isIndexed8 && s->idxTex[slot] && m->palTex[slot] && m->pipeModeB) {
+    if (glideTex != nil && m->pipeRgba32) {
+        [enc setRenderPipelineState:m->pipeRgba32];
+        [enc setFragmentTexture:glideTex atIndex:0];
+    } else if (s && s->isIndexed8 && s->idxTex[slot] && m->palTex[slot] && m->pipeModeB) {
         [enc setRenderPipelineState:m->pipeModeB];
         [enc setFragmentBytes:&u length:sizeof u atIndex:0];
         [enc setFragmentTexture:s->idxTex[slot] atIndex:0];
         [enc setFragmentTexture:m->palTex[slot] atIndex:1];
-    } else if (s->rgbaTex[slot] && m->pipeRgba32) {
+    } else if (s && s->rgbaTex[slot] && m->pipeRgba32) {
         [enc setRenderPipelineState:m->pipeRgba32];
         [enc setFragmentTexture:s->rgbaTex[slot] atIndex:0];
     } else {
@@ -1012,8 +1170,12 @@ static void render_drawable_frame(d2r_sdl_video *v, D2RMetalRendererObj *m,
                                 id<CAMetalDrawable> drawable) {
     if (!v || !m) return;
     dispatch_semaphore_t sem = m->inflightSem;
-    D2RMetalSurfaceObj *s = shown_surface(v);
-    if (!drawable || atomic_load(&v->background) || !s || !s->live) {
+    D2RMetalSurfaceObj *s = nil;
+    id<MTLTexture> glideTex = nil;
+    uint32_t srcW = 0u, srcH = 0u;
+    float glideGamma = 1.0f;
+    if (!drawable || atomic_load(&v->background) ||
+        !current_frame_source(v, m, &s, &glideTex, &srcW, &srcH, &glideGamma)) {
         if (sem) dispatch_semaphore_signal(sem);
         return;
     }
@@ -1030,10 +1192,11 @@ static void render_drawable_frame(d2r_sdl_video *v, D2RMetalRendererObj *m,
         int dw = (int)drawable.texture.width;
         int dh = (int)drawable.texture.height;
         if (dw > 0 && dh > 0) {
-            sync_slot_resources(v, m, s, slot, &dirty_rows);
+            if (!glideTex && s) sync_slot_resources(v, m, s, slot, &dirty_rows);
             id<MTLCommandBuffer> cmd = [m->queue commandBuffer];
             if (cmd) {
-                encode_surface_pass(v, m, s, slot, cmd, drawable.texture, dw, dh, NO);
+                encode_surface_pass(v, m, s, glideTex, srcW, srcH, glideGamma,
+                                    slot, cmd, drawable.texture, dw, dh, NO);
                 [cmd presentDrawable:drawable];
                 [cmd addCompletedHandler:^(id<MTLCommandBuffer> _Nonnull cb) {
                     if (cb.GPUEndTime > cb.GPUStartTime) {
@@ -1049,6 +1212,26 @@ static void render_drawable_frame(d2r_sdl_video *v, D2RMetalRendererObj *m,
     }
     if (!committed) dispatch_semaphore_signal(sem);
 
+    uint8_t modeId = glideTex ? 2u : 1u;
+    const char *modeName = glideTex ? "Glide-Metal" : "B-R8Uint";
+    if (glideTex && m->loggedMode != modeId) {
+        m->loggedActive = YES;
+        m->loggedMode = modeId;
+        BOOL hasDL = NO;
+        if (@available(iOS 17.0, *)) hasDL = m->displayLink != nil;
+        float hr = current_edr_headroom(v, m);
+        m->lastEdrHeadroom = hr;
+        SDL_Log("d2r-metal: active (%s, mode=%s, preset=%s, linear=%d, layer=%s, edr=%.2f, displayLink=%d, thermal=%s)",
+                m->device.name.UTF8String,
+                modeName,
+                preset_to_name(effective_preset(m)),
+                0,
+                m->layerLinear ? "RGBA16Float" : "BGRA8Unorm",
+                hr,
+                hasDL ? 1 : 0,
+                thermal_name(m->thermalState, m->lowPower));
+    }
+
     Uint64 t1 = SDL_GetTicksNS();
     uint64_t cpu_us = (t1 >= t0) ? (t1 - t0) / 1000u : 0u;
     uint64_t nframes = atomic_fetch_add(&v->stat_frames, 1u) + 1u;
@@ -1060,8 +1243,9 @@ static void render_drawable_frame(d2r_sdl_video *v, D2RMetalRendererObj *m,
         uint64_t c = atomic_exchange(&v->stat_cpu_us, 0u);
         uint64_t g = atomic_exchange(&v->stat_gpu_us, 0u);
         uint64_t r = atomic_exchange(&v->stat_dirty_rows, 0u);
-        SDL_Log("d2r-metal: frames=%llu avg_cpu_ms=%.2f avg_gpu_ms=%.2f avg_dirty_rows=%.1f metalfx=%d edr=%.2f preset=%s thermal=%s",
+        SDL_Log("d2r-metal: frames=%llu mode=%s avg_cpu_ms=%.2f avg_gpu_ms=%.2f avg_dirty_rows=%.1f metalfx=%d edr=%.2f preset=%s thermal=%s",
                 (unsigned long long)nframes,
+                modeName,
                 (double)c / (win * 1000.0),
                 (double)g / (win * 1000.0),
                 (double)r / win,
@@ -1077,11 +1261,11 @@ static void render_drawable_frame(d2r_sdl_video *v, D2RMetalRendererObj *m,
     (void)link;
     d2r_sdl_video *v = video;
     D2RMetalRendererObj *m = metal_obj(v);
-    if (!v || !m || !m->needsPresent || atomic_load(&v->background)) return;
-    if (!shown_surface(v)) return;
+    if (!v || !m || !atomic_load(&m->needsPresent) || atomic_load(&v->background)) return;
+    if (!current_frame_source(v, m, NULL, NULL, NULL, NULL, NULL)) return;
     if (dispatch_semaphore_wait(m->inflightSem, DISPATCH_TIME_NOW) != 0)
         return;
-    m->needsPresent = NO;
+    atomic_store(&m->needsPresent, 0);
     id<CAMetalDrawable> drawable = update.drawable;
     if (!drawable) {
         dispatch_semaphore_signal(m->inflightSem);
@@ -1221,7 +1405,7 @@ static void metal_present(void *ctx, int handle) {
         if (m->displayLink) {
             // Non-blocking: CAMetalDisplayLink renders on next display vsync with zero stall.
             sync_layer_drawable_size(v, m);
-            m->needsPresent = YES;
+            atomic_store(&m->needsPresent, 1);
             return;
         }
     }
@@ -1247,15 +1431,32 @@ static void metal_present(void *ctx, int handle) {
 
 int d2r_sdl_video_redraw(d2r_sdl_video *v) {
     D2RMetalRendererObj *m = metal_obj(v);
-    D2RMetalSurfaceObj *s = v ? shown_surface(v) : nil;
-    if (!v || !m || !s || atomic_load(&v->background)) return 0;
-    for (int i = 0; i < D2R_METAL_MAX_SURFACES; i++) {
-        if (m->surf[i] == s) {
-            metal_present(v, i + 1);
+    if (!v || !m || !m->layer || atomic_load(&v->background)) return 0;
+    if (!current_frame_source(v, m, NULL, NULL, NULL, NULL, NULL)) return 0;
+
+    if (@available(iOS 17.0, *)) {
+        if (m->displayLink) {
+            atomic_store(&m->needsPresent, 1);
             return 1;
         }
     }
-    return 0;
+
+    int ww = 0, wh = 0;
+    SDL_GetWindowSize(v->window, &ww, &wh);
+    if (ww <= 0 || wh <= 0) return 0;
+    if (dispatch_semaphore_wait(
+            m->inflightSem, dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC)) != 0)
+        return 0;
+    id<CAMetalDrawable> drawable = nil;
+    @autoreleasepool {
+        drawable = [m->layer nextDrawable];
+    }
+    if (!drawable) {
+        dispatch_semaphore_signal(m->inflightSem);
+        return 0;
+    }
+    render_drawable_frame(v, m, drawable);
+    return 1;
 }
 
 d2r_video_backend *d2r_sdl_video_backend(d2r_sdl_video *v) {
@@ -1360,6 +1561,666 @@ static id<MTLComputePipelineState> make_compute_pso(id<MTLDevice> dev,
                 nserr ? nserr.localizedDescription.UTF8String : "failed");
     }
     return pso;
+}
+
+static id<MTLRenderPipelineState> make_glide_pso(id<MTLDevice> dev,
+                                                 id<MTLLibrary> lib,
+                                                 uint32_t blendMode,
+                                                 char *err, size_t errlen) {
+    id<MTLFunction> vf = [lib newFunctionWithName:@"d2r_glide_vertex"];
+    id<MTLFunction> ff = [lib newFunctionWithName:@"d2r_glide_fragment"];
+    if (!vf || !ff) {
+        if (err) snprintf(err, errlen, "missing Glide Metal shader functions");
+        return nil;
+    }
+    MTLRenderPipelineDescriptor *desc = [[MTLRenderPipelineDescriptor alloc] init];
+    desc.vertexFunction = vf;
+    desc.fragmentFunction = ff;
+    MTLRenderPipelineColorAttachmentDescriptor *att = desc.colorAttachments[0];
+    att.pixelFormat = MTLPixelFormatRGBA16Float;
+    if (blendMode == D2R_GLIDE_BLEND_ADD) {
+        att.blendingEnabled = YES;
+        att.rgbBlendOperation = MTLBlendOperationAdd;
+        att.alphaBlendOperation = MTLBlendOperationAdd;
+        att.sourceRGBBlendFactor = MTLBlendFactorOne;
+        att.destinationRGBBlendFactor = MTLBlendFactorOne;
+        att.sourceAlphaBlendFactor = MTLBlendFactorOne;
+        att.destinationAlphaBlendFactor = MTLBlendFactorZero;
+    } else if (blendMode == D2R_GLIDE_BLEND_MUL) {
+        att.blendingEnabled = YES;
+        att.rgbBlendOperation = MTLBlendOperationAdd;
+        att.alphaBlendOperation = MTLBlendOperationAdd;
+        att.sourceRGBBlendFactor = MTLBlendFactorZero;
+        att.destinationRGBBlendFactor = MTLBlendFactorSourceColor;
+        att.sourceAlphaBlendFactor = MTLBlendFactorOne;
+        att.destinationAlphaBlendFactor = MTLBlendFactorZero;
+    } else if (blendMode == D2R_GLIDE_BLEND_ALPHA) {
+        att.blendingEnabled = YES;
+        att.rgbBlendOperation = MTLBlendOperationAdd;
+        att.alphaBlendOperation = MTLBlendOperationAdd;
+        att.sourceRGBBlendFactor = MTLBlendFactorSourceAlpha;
+        att.destinationRGBBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
+        att.sourceAlphaBlendFactor = MTLBlendFactorOne;
+        att.destinationAlphaBlendFactor = MTLBlendFactorZero;
+    } else {
+        att.blendingEnabled = NO;
+    }
+    NSError *nserr = nil;
+    id<MTLRenderPipelineState> pso = [dev newRenderPipelineStateWithDescriptor:desc error:&nserr];
+    if (!pso && err) {
+        snprintf(err, errlen, "glide pipeline %u: %s", blendMode,
+                 nserr ? nserr.localizedDescription.UTF8String : "failed");
+    }
+    return pso;
+}
+
+static float glide_f16_to_f32(uint16_t h) {
+    uint32_t s = (uint32_t)(h & 0x8000u) << 16;
+    uint32_t e = (h >> 10) & 0x1fu;
+    uint32_t m = h & 0x3ffu;
+    uint32_t bits;
+    if (e == 0u) {
+        if (m == 0u) {
+            bits = s;
+        } else {
+            int32_t ee = 0;
+            while ((m & 0x400u) == 0u) { m <<= 1; ee--; }
+            ee += 113;
+            m &= ~0x400u;
+            bits = s | ((uint32_t)ee << 23) | (m << 13);
+        }
+    } else if (e == 31u) {
+        bits = s | 0x7f800000u | (m << 13);
+    } else {
+        bits = s | ((e + 112u) << 23) | (m << 13);
+    }
+    float f = 0.0f;
+    memcpy(&f, &bits, 4);
+    return f;
+}
+
+static uint16_t glide_f32_to_f16(float x) {
+    uint32_t bits = 0u;
+    memcpy(&bits, &x, 4);
+    uint16_t s = (uint16_t)((bits >> 16) & 0x8000u);
+    int32_t e = (int32_t)((bits >> 23) & 0xffu) - 112;
+    uint32_t m = bits & 0x7fffffu;
+    if (e <= 0) {
+        if (e < -10) return s;
+        m = (m | 0x800000u) >> (1 - e);
+        return (uint16_t)(s | (m >> 13));
+    }
+    if (e >= 31) return (uint16_t)(s | 0x7bffu);
+    return (uint16_t)(s | ((uint32_t)e << 10) | (m >> 13));
+}
+
+static BOOL ensure_glide_dummies(D2RMetalRendererObj *m) {
+    D2RMetalGlideObj *gl = m->glide;
+    if (!gl || !m->device) return NO;
+    if (!gl->dummyIdxTex) {
+        MTLTextureDescriptor *d =
+            [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR8Uint
+                                                               width:1 height:1 mipmapped:NO];
+        d.storageMode = MTLStorageModeShared;
+        d.usage = MTLTextureUsageShaderRead;
+        gl->dummyIdxTex = [m->device newTextureWithDescriptor:d];
+        uint8_t zero = 0u;
+        if (gl->dummyIdxTex) {
+            [gl->dummyIdxTex replaceRegion:MTLRegionMake2D(0, 0, 1, 1)
+                               mipmapLevel:0 withBytes:&zero bytesPerRow:1];
+        }
+    }
+    if (!gl->dummyPalTex) {
+        MTLTextureDescriptor *d =
+            [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+                                                               width:256 height:1 mipmapped:NO];
+        d.storageMode = MTLStorageModeShared;
+        d.usage = MTLTextureUsageShaderRead;
+        gl->dummyPalTex = [m->device newTextureWithDescriptor:d];
+        if (gl->dummyPalTex) {
+            uint32_t rgba[256];
+            for (uint32_t i = 0; i < 256u; i++)
+                rgba[i] = i | (i << 8) | (i << 16) | (0xffu << 24);
+            [gl->dummyPalTex replaceRegion:MTLRegionMake2D(0, 0, 256, 1)
+                               mipmapLevel:0 withBytes:rgba bytesPerRow:256 * 4u];
+        }
+    }
+    if (!gl->dummyRgbTex) {
+        MTLTextureDescriptor *d =
+            [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+                                                               width:1 height:1 mipmapped:NO];
+        d.storageMode = MTLStorageModeShared;
+        d.usage = MTLTextureUsageShaderRead;
+        gl->dummyRgbTex = [m->device newTextureWithDescriptor:d];
+        uint32_t white = 0xffffffffu;
+        if (gl->dummyRgbTex) {
+            [gl->dummyRgbTex replaceRegion:MTLRegionMake2D(0, 0, 1, 1)
+                               mipmapLevel:0 withBytes:&white bytesPerRow:4];
+        }
+    }
+    return gl->dummyIdxTex && gl->dummyPalTex && gl->dummyRgbTex;
+}
+
+static int glide_open_window(void *ctx, uint32_t w, uint32_t h) {
+    d2r_sdl_video *v = ctx;
+    D2RMetalRendererObj *m = metal_obj(v);
+    if (!m || !m->glide || !m->device || w == 0u || h == 0u || w > 4096u || h > 4096u)
+        return 0;
+    d2r_sdl_video_drain_gpu(v);
+    D2RMetalGlideObj *gl = m->glide;
+    @autoreleasepool {
+        id<MTLTexture> newRts[D2R_GLIDE_RTS];
+        MTLTextureDescriptor *desc =
+            [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA16Float
+                                                               width:w height:h mipmapped:NO];
+        desc.storageMode = MTLStorageModeShared;
+        desc.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+        for (uint32_t i = 0; i < D2R_GLIDE_RTS; i++) {
+            newRts[i] = [m->device newTextureWithDescriptor:desc];
+            if (!newRts[i]) return 0;
+        }
+        pthread_mutex_lock(&gl->lock);
+        for (uint32_t i = 0; i < D2R_GLIDE_RTS; i++) {
+            gl->rtTex[i] = newRts[i];
+        }
+        gl->w = w;
+        gl->h = h;
+        gl->activeW = 0u;
+        gl->activeH = 0u;
+        gl->activeRt = nil;
+        gl->lastSubmittedRt = nil;
+        gl->gammaExp = 1.0f;
+        gl->active = YES;
+        pthread_mutex_unlock(&gl->lock);
+
+        gl->vertCount = 0u;
+        gl->batchCount = 0u;
+        [gl->batchTextures removeAllObjects];
+        [gl->batchPalettes removeAllObjects];
+        [gl->texCache removeAllObjects];
+        gl->curPalTex = nil;
+        gl->hasClear = NO;
+        ensure_glide_dummies(m);
+        return 1;
+    }
+}
+
+static void glide_close_window(void *ctx) {
+    d2r_sdl_video *v = ctx;
+    D2RMetalRendererObj *m = metal_obj(v);
+    if (!m || !m->glide) return;
+    d2r_sdl_video_drain_gpu(v);
+    D2RMetalGlideObj *gl = m->glide;
+    pthread_mutex_lock(&gl->lock);
+    gl->active = NO;
+    gl->activeRt = nil;
+    gl->lastSubmittedRt = nil;
+    gl->activeW = 0u;
+    gl->activeH = 0u;
+    pthread_mutex_unlock(&gl->lock);
+    gl->vertCount = 0u;
+    gl->batchCount = 0u;
+    [gl->batchTextures removeAllObjects];
+    [gl->batchPalettes removeAllObjects];
+    gl->hasClear = NO;
+}
+
+static void glide_set_palette(void *ctx, const uint32_t argb[256]) {
+    d2r_sdl_video *v = ctx;
+    D2RMetalRendererObj *m = metal_obj(v);
+    if (!m || !m->glide || !m->device || !argb) return;
+    D2RMetalGlideObj *gl = m->glide;
+    uint32_t rgba[256];
+    for (int i = 0; i < 256; i++) {
+        uint32_t c = argb[i];
+        uint32_t r = (c >> 16) & 0xffu;
+        uint32_t g8 = (c >> 8) & 0xffu;
+        uint32_t b = c & 0xffu;
+        rgba[i] = r | (g8 << 8) | (b << 16) | (0xffu << 24);
+    }
+    @autoreleasepool {
+        uint64_t lastSeq = gl->palWriteSeq > gl->palUsedSeq ? gl->palWriteSeq : gl->palUsedSeq;
+        BOOL canReuse = (gl->curPalTex != nil) &&
+                        (gl->swapSeq >= lastSeq + D2R_GLIDE_RTS);
+        if (!canReuse) {
+            MTLTextureDescriptor *desc =
+                [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+                                                                   width:256 height:1 mipmapped:NO];
+            desc.storageMode = MTLStorageModeShared;
+            desc.usage = MTLTextureUsageShaderRead;
+            id<MTLTexture> pt = [m->device newTextureWithDescriptor:desc];
+            if (!pt) return;
+            gl->curPalTex = pt;
+        }
+        [gl->curPalTex replaceRegion:MTLRegionMake2D(0, 0, 256, 1)
+                         mipmapLevel:0
+                           withBytes:rgba
+                         bytesPerRow:256 * sizeof(uint32_t)];
+        gl->palWriteSeq = gl->swapSeq;
+    }
+}
+
+static void glide_set_gamma(void *ctx, float gamma_exp) {
+    d2r_sdl_video *v = ctx;
+    D2RMetalRendererObj *m = metal_obj(v);
+    if (!m || !m->glide) return;
+    if (gamma_exp < 0.35f) gamma_exp = 0.35f;
+    if (gamma_exp > 2.50f) gamma_exp = 2.50f;
+    pthread_mutex_lock(&m->glide->lock);
+    m->glide->gammaExp = gamma_exp;
+    pthread_mutex_unlock(&m->glide->lock);
+    atomic_store(&m->needsPresent, 1);
+}
+
+static void glide_upload_tex(void *ctx, uint32_t addr, uint32_t w, uint32_t h,
+                             uint32_t format, const void *pixels) {
+    d2r_sdl_video *v = ctx;
+    D2RMetalRendererObj *m = metal_obj(v);
+    if (!m || !m->glide || !m->device || !pixels || w == 0u || h == 0u || w > 2048u || h > 2048u)
+        return;
+    D2RMetalGlideObj *gl = m->glide;
+    @autoreleasepool {
+        NSNumber *key = @(addr);
+        D2RMetalGlideTexObj *obj = gl->texCache[key];
+        if (!obj) {
+            obj = [[D2RMetalGlideTexObj alloc] init];
+            gl->texCache[key] = obj;
+        }
+        uint64_t lastSeq = obj->lastWriteSeq > obj->lastDrawSeq ? obj->lastWriteSeq : obj->lastDrawSeq;
+        BOOL canReuse = (obj->tex != nil) && obj->w == w && obj->h == h && obj->format == format &&
+                        (gl->swapSeq >= lastSeq + D2R_GLIDE_RTS);
+        if (!canReuse) {
+            MTLPixelFormat pf = (format == D2R_GLIDE_FMT_RGB565)
+                ? MTLPixelFormatRGBA8Unorm : MTLPixelFormatR8Uint;
+            MTLTextureDescriptor *desc =
+                [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:pf
+                                                                   width:w height:h mipmapped:NO];
+            desc.storageMode = MTLStorageModeShared;
+            desc.usage = MTLTextureUsageShaderRead;
+            id<MTLTexture> nt = [m->device newTextureWithDescriptor:desc];
+            if (!nt) return;
+            obj->tex = nt;
+        }
+        if (format == D2R_GLIDE_FMT_RGB565) {
+            size_t count = (size_t)w * h;
+            uint32_t stackTmp[4096];
+            uint32_t *tmp = (count <= 4096u) ? stackTmp : (uint32_t *)malloc(count * 4u);
+            if (!tmp) return;
+            const uint16_t *src = (const uint16_t *)pixels;
+            for (size_t i = 0; i < count; i++) {
+                uint16_t p = src[i];
+                uint32_t r = ((p >> 11) & 31u) * 255u / 31u;
+                uint32_t g8 = ((p >> 5) & 63u) * 255u / 63u;
+                uint32_t b = (p & 31u) * 255u / 31u;
+                tmp[i] = r | (g8 << 8) | (b << 16) | (0xffu << 24);
+            }
+            [obj->tex replaceRegion:MTLRegionMake2D(0, 0, w, h)
+                       mipmapLevel:0
+                         withBytes:tmp
+                       bytesPerRow:(NSUInteger)w * 4u];
+            if (tmp != stackTmp) free(tmp);
+        } else {
+            [obj->tex replaceRegion:MTLRegionMake2D(0, 0, w, h)
+                       mipmapLevel:0
+                         withBytes:pixels
+                       bytesPerRow:(NSUInteger)w];
+        }
+        obj->w = w;
+        obj->h = h;
+        obj->format = format;
+        obj->lastWriteSeq = gl->swapSeq;
+    }
+}
+
+static void glide_clear(void *ctx, float r, float g8, float b, float a) {
+    d2r_sdl_video *v = ctx;
+    D2RMetalRendererObj *m = metal_obj(v);
+    if (!m || !m->glide) return;
+    D2RMetalGlideObj *gl = m->glide;
+    gl->hasClear = YES;
+    gl->clearColor = MTLClearColorMake(r, g8, b, a);
+    gl->vertCount = 0u;
+    gl->batchCount = 0u;
+    [gl->batchTextures removeAllObjects];
+    [gl->batchPalettes removeAllObjects];
+}
+
+static void glide_draw_tris(void *ctx, uint32_t tex_addr, uint32_t flags,
+                            uint32_t blend, const d2r_glide_vertex *verts,
+                            uint32_t vert_count) {
+    d2r_sdl_video *v = ctx;
+    D2RMetalRendererObj *m = metal_obj(v);
+    if (!m || !m->glide || !verts || vert_count < 3u) return;
+    D2RMetalGlideObj *gl = m->glide;
+
+    id texRef = [NSNull null];
+    if (flags & D2R_GLIDE_FLAG_TEXTURED) {
+        D2RMetalGlideTexObj *cached = gl->texCache[@(tex_addr)];
+        if (!cached || !cached->tex) return;
+        cached->lastDrawSeq = gl->swapSeq;
+        texRef = cached->tex;
+    }
+    id palRef = gl->curPalTex ? (id)gl->curPalTex : (id)gl->dummyPalTex;
+    if (!palRef) palRef = [NSNull null];
+    else if (gl->curPalTex) gl->palUsedSeq = gl->swapSeq;
+
+    if (gl->vertCount + vert_count > gl->vertCap) {
+        uint32_t ncap = gl->vertCap ? gl->vertCap : 2048u;
+        while (ncap < gl->vertCount + vert_count) ncap *= 2u;
+        d2r_glide_vertex *nv = realloc(gl->verts, (size_t)ncap * sizeof *nv);
+        if (!nv) return;
+        gl->verts = nv;
+        gl->vertCap = ncap;
+    }
+    uint32_t voff = gl->vertCount;
+    memcpy(gl->verts + voff, verts, (size_t)vert_count * sizeof *verts);
+    gl->vertCount += vert_count;
+
+    if (gl->batchCount > 0u) {
+        D2RGlideBatch *prev = &gl->batches[gl->batchCount - 1u];
+        id prevTex = gl->batchTextures[(NSUInteger)prev->tex_idx];
+        id prevPal = gl->batchPalettes[(NSUInteger)prev->pal_idx];
+        if (prev->flags == flags && prev->blend == blend &&
+            prevTex == texRef && prevPal == palRef &&
+            prev->vert_offset + prev->vert_count == voff) {
+            prev->vert_count += vert_count;
+            return;
+        }
+    }
+
+    if (gl->batchCount == gl->batchCap) {
+        uint32_t ncap = gl->batchCap ? gl->batchCap * 2u : 256u;
+        D2RGlideBatch *nb = realloc(gl->batches, (size_t)ncap * sizeof *nb);
+        if (!nb) return;
+        gl->batches = nb;
+        gl->batchCap = ncap;
+    }
+    int32_t tidx = (int32_t)gl->batchTextures.count;
+    [gl->batchTextures addObject:texRef];
+    int32_t pidx;
+    if (gl->batchPalettes.count > 0u && gl->batchPalettes.lastObject == palRef) {
+        pidx = (int32_t)(gl->batchPalettes.count - 1u);
+    } else {
+        pidx = (int32_t)gl->batchPalettes.count;
+        [gl->batchPalettes addObject:palRef];
+    }
+    D2RGlideBatch *b = &gl->batches[gl->batchCount++];
+    b->tex_idx = tidx;
+    b->pal_idx = pidx;
+    b->flags = flags;
+    b->blend = blend;
+    b->vert_offset = voff;
+    b->vert_count = vert_count;
+}
+
+static void glide_reset_queued(D2RMetalGlideObj *gl) {
+    gl->vertCount = 0u;
+    gl->batchCount = 0u;
+    [gl->batchTextures removeAllObjects];
+    [gl->batchPalettes removeAllObjects];
+    gl->hasClear = NO;
+}
+
+static void glide_swap(void *ctx) {
+    d2r_sdl_video *v = ctx;
+    D2RMetalRendererObj *m = metal_obj(v);
+    if (!v || !m || !m->glide || !m->queue) return;
+    D2RMetalGlideObj *gl = m->glide;
+
+    if (atomic_load(&v->background)) {
+        glide_reset_queued(gl);
+        return;
+    }
+
+    pthread_mutex_lock(&gl->lock);
+    BOOL active = gl->active;
+    uint32_t w = gl->w, h = gl->h;
+    id<MTLTexture> prevRt = gl->lastSubmittedRt;
+    pthread_mutex_unlock(&gl->lock);
+    if (!active || w == 0u || h == 0u) {
+        glide_reset_queued(gl);
+        return;
+    }
+
+    dispatch_semaphore_t gsem = gl->glideSem;
+    if (!gsem || dispatch_semaphore_wait(
+            gsem, dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC)) != 0) {
+        glide_reset_queued(gl);
+        return;
+    }
+
+    BOOL committed = NO;
+    id<MTLTexture> publishedRt = nil;
+    @autoreleasepool {
+        uint32_t slot = gl->rtCursor % D2R_GLIDE_RTS;
+        gl->rtCursor++;
+        id<MTLTexture> rt = gl->rtTex[slot];
+        if (gl->vertCount > 0u) {
+            size_t need = (size_t)gl->vertCount * sizeof(d2r_glide_vertex);
+            if (!gl->vtxBuf[slot] || gl->vtxBuf[slot].length < need) {
+                size_t cap = (need + 4095u) & ~(size_t)4095u;
+                gl->vtxBuf[slot] = [m->device newBufferWithLength:cap
+                                                         options:MTLResourceStorageModeShared];
+            }
+            if (gl->vtxBuf[slot]) {
+                memcpy(gl->vtxBuf[slot].contents, gl->verts, need);
+            }
+        }
+        id<MTLCommandBuffer> cmd = rt ? [m->queue commandBuffer] : nil;
+        if (cmd) {
+            BOOL preservePrev = (!gl->hasClear && prevRt != nil && prevRt != rt &&
+                                 prevRt.width == rt.width && prevRt.height == rt.height);
+            if (preservePrev) {
+                id<MTLBlitCommandEncoder> blit = [cmd blitCommandEncoder];
+                if (blit) {
+                    [blit copyFromTexture:prevRt
+                              sourceSlice:0 sourceLevel:0
+                             sourceOrigin:MTLOriginMake(0, 0, 0)
+                               sourceSize:MTLSizeMake(rt.width, rt.height, 1)
+                                toTexture:rt
+                         destinationSlice:0 destinationLevel:0
+                        destinationOrigin:MTLOriginMake(0, 0, 0)];
+                    [blit endEncoding];
+                }
+            }
+            MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
+            rp.colorAttachments[0].texture = rt;
+            rp.colorAttachments[0].loadAction = preservePrev ? MTLLoadActionLoad : MTLLoadActionClear;
+            rp.colorAttachments[0].storeAction = MTLStoreActionStore;
+            rp.colorAttachments[0].clearColor =
+                gl->hasClear ? gl->clearColor : MTLClearColorMake(0.0, 0.0, 0.0, 1.0);
+            id<MTLRenderCommandEncoder> enc = [cmd renderCommandEncoderWithDescriptor:rp];
+            if (enc) {
+                MTLViewport vp = {0.0, 0.0, (double)w, (double)h, 0.0, 1.0};
+                [enc setViewport:vp];
+                if (gl->vertCount > 0u && gl->vtxBuf[slot]) {
+                    [enc setVertexBuffer:gl->vtxBuf[slot] offset:0 atIndex:0];
+                }
+                uint32_t curBlend = 0xffffffffu;
+                uint32_t curFlags = 0xffffffffu;
+                for (uint32_t i = 0; i < gl->batchCount && gl->vtxBuf[slot]; i++) {
+                    const D2RGlideBatch *b = &gl->batches[i];
+                    id<MTLRenderPipelineState> pso = m->pipeGlide[b->blend & 3u];
+                    if (!pso) continue;
+                    if (b->blend != curBlend) {
+                        [enc setRenderPipelineState:pso];
+                        curBlend = b->blend;
+                    }
+                    if (b->flags != curFlags) {
+                        D2RGlideUniforms gu;
+                        gu.fb_size[0] = (float)w;
+                        gu.fb_size[1] = (float)h;
+                        gu.flags = b->flags;
+                        gu._pad0 = 0u;
+                        [enc setVertexBytes:&gu length:sizeof gu atIndex:1];
+                        [enc setFragmentBytes:&gu length:sizeof gu atIndex:0];
+                        curFlags = b->flags;
+                    }
+                    id texObj = gl->batchTextures[(NSUInteger)b->tex_idx];
+                    id palObj = gl->batchPalettes[(NSUInteger)b->pal_idx];
+                    id<MTLTexture> tReal = (texObj && texObj != [NSNull null]) ? (id<MTLTexture>)texObj : nil;
+                    id<MTLTexture> pReal = (palObj && palObj != [NSNull null]) ? (id<MTLTexture>)palObj : gl->dummyPalTex;
+                    id<MTLTexture> idxBind =
+                        ((b->flags & D2R_GLIDE_FLAG_TEXTURED) && !(b->flags & D2R_GLIDE_FLAG_RGB565) && tReal)
+                        ? tReal : gl->dummyIdxTex;
+                    id<MTLTexture> rgbBind =
+                        ((b->flags & D2R_GLIDE_FLAG_TEXTURED) && (b->flags & D2R_GLIDE_FLAG_RGB565) && tReal)
+                        ? tReal : gl->dummyRgbTex;
+                    [enc setFragmentTexture:idxBind atIndex:0];
+                    [enc setFragmentTexture:pReal atIndex:1];
+                    [enc setFragmentTexture:rgbBind atIndex:2];
+                    [enc drawPrimitives:MTLPrimitiveTypeTriangle
+                            vertexStart:b->vert_offset
+                            vertexCount:b->vert_count];
+                }
+                [enc endEncoding];
+            }
+            NSArray *keepTex = [gl->batchTextures copy];
+            NSArray *keepPal = [gl->batchPalettes copy];
+            [cmd addCompletedHandler:^(id<MTLCommandBuffer> _Nonnull cb) {
+                (void)cb;
+                (void)keepTex;
+                (void)keepPal;
+                dispatch_semaphore_signal(gsem);
+            }];
+            [cmd commit];
+            committed = YES;
+            publishedRt = rt;
+        }
+    }
+    if (!committed) {
+        dispatch_semaphore_signal(gsem);
+        glide_reset_queued(gl);
+        return;
+    }
+
+    pthread_mutex_lock(&gl->lock);
+    if (gl->active && gl->w == w && gl->h == h) {
+        gl->activeRt = publishedRt;
+        gl->activeW = w;
+        gl->activeH = h;
+        gl->lastSubmittedRt = publishedRt;
+    }
+    pthread_mutex_unlock(&gl->lock);
+    glide_reset_queued(gl);
+    gl->swapSeq++;
+    atomic_fetch_add(&v->glide_frames, 1u);
+    atomic_store(&m->needsPresent, 1);
+}
+
+static int glide_read_rgb565(void *ctx, uint16_t *dst, uint32_t stride_px,
+                             uint32_t w, uint32_t h) {
+    d2r_sdl_video *v = ctx;
+    D2RMetalRendererObj *m = metal_obj(v);
+    if (!v || !m || !m->glide || !dst || w == 0u || h == 0u || atomic_load(&v->background))
+        return 0;
+    D2RMetalGlideObj *gl = m->glide;
+    d2r_sdl_video_drain_gpu(v);
+
+    id<MTLTexture> src = nil;
+    pthread_mutex_lock(&gl->lock);
+    src = gl->activeRt;
+    pthread_mutex_unlock(&gl->lock);
+    if (!src || src.width < w || src.height < h) return 0;
+
+    @autoreleasepool {
+        size_t npx = (size_t)w * h;
+        uint16_t *tmp = malloc(npx * 8u);
+        if (!tmp) return 0;
+        [src getBytes:tmp
+          bytesPerRow:(NSUInteger)w * 8u
+           fromRegion:MTLRegionMake2D(0, 0, w, h)
+          mipmapLevel:0];
+        for (uint32_t y = 0; y < h; y++) {
+            const uint16_t *sr = tmp + (size_t)y * w * 4u;
+            uint16_t *dr = dst + (size_t)y * stride_px;
+            for (uint32_t x = 0; x < w; x++) {
+                float r = glide_f16_to_f32(sr[x * 4u + 0u]);
+                float g8 = glide_f16_to_f32(sr[x * 4u + 1u]);
+                float b = glide_f16_to_f32(sr[x * 4u + 2u]);
+                if (r < 0.0f) r = 0.0f; else if (r > 1.0f) r = 1.0f;
+                if (g8 < 0.0f) g8 = 0.0f; else if (g8 > 1.0f) g8 = 1.0f;
+                if (b < 0.0f) b = 0.0f; else if (b > 1.0f) b = 1.0f;
+                uint16_t r5 = (uint16_t)llroundf(r * 31.0f);
+                uint16_t g6 = (uint16_t)llroundf(g8 * 63.0f);
+                uint16_t b5 = (uint16_t)llroundf(b * 31.0f);
+                dr[x] = (uint16_t)((r5 << 11) | (g6 << 5) | b5);
+            }
+        }
+        free(tmp);
+    }
+    return 1;
+}
+
+static void glide_blit_lfb_rgb565(void *ctx, const uint16_t *src, uint32_t stride_px,
+                                  uint32_t w, uint32_t h) {
+    d2r_sdl_video *v = ctx;
+    D2RMetalRendererObj *m = metal_obj(v);
+    if (!v || !m || !m->glide || !src || w == 0u || h == 0u || atomic_load(&v->background))
+        return;
+    D2RMetalGlideObj *gl = m->glide;
+    d2r_sdl_video_drain_gpu(v);
+
+    pthread_mutex_lock(&gl->lock);
+    BOOL ok = gl->active && gl->w >= w && gl->h >= h;
+    uint32_t slot = gl->rtCursor % D2R_GLIDE_RTS;
+    gl->rtCursor++;
+    id<MTLTexture> rt = ok ? gl->rtTex[slot] : nil;
+    pthread_mutex_unlock(&gl->lock);
+    if (!rt) return;
+
+    @autoreleasepool {
+        size_t npx = (size_t)w * h;
+        uint16_t *tmp = malloc(npx * 8u);
+        if (!tmp) return;
+        const uint16_t one = glide_f32_to_f16(1.0f);
+        for (uint32_t y = 0; y < h; y++) {
+            const uint16_t *sr = src + (size_t)y * stride_px;
+            uint16_t *dr = tmp + (size_t)y * w * 4u;
+            for (uint32_t x = 0; x < w; x++) {
+                uint16_t p = sr[x];
+                dr[x * 4u + 0u] = glide_f32_to_f16((float)((p >> 11) & 31u) / 31.0f);
+                dr[x * 4u + 1u] = glide_f32_to_f16((float)((p >> 5) & 63u) / 63.0f);
+                dr[x * 4u + 2u] = glide_f32_to_f16((float)(p & 31u) / 31.0f);
+                dr[x * 4u + 3u] = one;
+            }
+        }
+        [rt replaceRegion:MTLRegionMake2D(0, 0, w, h)
+              mipmapLevel:0
+                withBytes:tmp
+              bytesPerRow:(NSUInteger)w * 8u];
+        free(tmp);
+    }
+    pthread_mutex_lock(&gl->lock);
+    gl->activeRt = rt;
+    gl->lastSubmittedRt = rt;
+    gl->activeW = w;
+    gl->activeH = h;
+    pthread_mutex_unlock(&gl->lock);
+    atomic_store(&m->needsPresent, 1);
+}
+
+const d2r_glide_backend *d2r_sdl_video_glide_backend(d2r_sdl_video *v) {
+    static d2r_glide_backend gb = {
+        NULL,
+        glide_open_window,
+        glide_close_window,
+        glide_set_palette,
+        glide_set_gamma,
+        glide_upload_tex,
+        glide_clear,
+        glide_draw_tris,
+        glide_swap,
+        glide_read_rgb565,
+        glide_blit_lfb_rgb565,
+    };
+    if (!v || !metal_obj(v)) return NULL;
+    gb.ctx = v;
+    return &gb;
+}
+
+uint64_t d2r_sdl_video_glide_frames(const d2r_sdl_video *v) {
+    return v ? (uint64_t)atomic_load(&v->glide_frames) : 0u;
 }
 
 int d2r_sdl_video_init_renderer(d2r_sdl_video *v, int vsync,
@@ -1477,6 +2338,12 @@ int d2r_sdl_video_init_renderer(d2r_sdl_video *v, int vsync,
         m->pipeRgba32 = pipeRgba;
         m->pipeCompositeSdr = pipeCompSdr;
         m->pipeCompositeHdr = pipeCompHdr;
+        m->pipeGlide[D2R_GLIDE_BLEND_OPAQUE] = make_glide_pso(dev, lib, D2R_GLIDE_BLEND_OPAQUE, NULL, 0);
+        m->pipeGlide[D2R_GLIDE_BLEND_ADD]    = make_glide_pso(dev, lib, D2R_GLIDE_BLEND_ADD, NULL, 0);
+        m->pipeGlide[D2R_GLIDE_BLEND_MUL]    = make_glide_pso(dev, lib, D2R_GLIDE_BLEND_MUL, NULL, 0);
+        m->pipeGlide[D2R_GLIDE_BLEND_ALPHA]  = make_glide_pso(dev, lib, D2R_GLIDE_BLEND_ALPHA, NULL, 0);
+        m->glide = [[D2RMetalGlideObj alloc] init];
+        m->glide->glideSem = dispatch_semaphore_create(D2R_GLIDE_RTS);
         m->compDecodePalette = make_compute_pso(dev, lib, @"d2r_kernel_decode_palette");
         m->compDecodeRgba32 = make_compute_pso(dev, lib, @"d2r_kernel_decode_rgba32");
         m->compBloomDownPre = make_compute_pso(dev, lib, @"d2r_kernel_bloom_downsample_prefilter");
@@ -1517,7 +2384,7 @@ int d2r_sdl_video_init_renderer(d2r_sdl_video *v, int vsync,
             if (!rm) return;
             rm->thermalState = (NSInteger)[NSProcessInfo processInfo].thermalState;
             update_display_link_rate(rm);
-            rm->needsPresent = YES;
+            atomic_store(&rm->needsPresent, 1);
             SDL_Log("d2r-metal: thermal state -> %s (preset=%s)",
                     thermal_name(rm->thermalState, rm->lowPower),
                     preset_to_name(effective_preset(rm)));
@@ -1531,7 +2398,7 @@ int d2r_sdl_video_init_renderer(d2r_sdl_video *v, int vsync,
             if (!rm) return;
             rm->lowPower = [NSProcessInfo processInfo].lowPowerModeEnabled;
             update_display_link_rate(rm);
-            rm->needsPresent = YES;
+            atomic_store(&rm->needsPresent, 1);
             SDL_Log("d2r-metal: power state -> %s (preset=%s)",
                     thermal_name(rm->thermalState, rm->lowPower),
                     preset_to_name(effective_preset(rm)));
@@ -1608,8 +2475,12 @@ unsigned char *d2r_sdl_video_grab_rgba(d2r_sdl_video *v, int *w, int *h) {
     if (!v || !w || !h || atomic_load(&v->background)) return NULL;
     d2r_sdl_video_drain_gpu(v);
     D2RMetalRendererObj *m = metal_obj(v);
-    D2RMetalSurfaceObj *s = shown_surface(v);
-    if (!m || !s) return NULL;
+    D2RMetalSurfaceObj *s = nil;
+    id<MTLTexture> glideTex = nil;
+    uint32_t srcW = 0u, srcH = 0u;
+    float glideGamma = 1.0f;
+    if (!m || !current_frame_source(v, m, &s, &glideTex, &srcW, &srcH, &glideGamma))
+        return NULL;
 
     int ww = 0, wh = 0, pw = 0, ph = 0;
     SDL_GetWindowSize(v->window, &ww, &wh);
@@ -1634,8 +2505,9 @@ unsigned char *d2r_sdl_video_grab_rgba(d2r_sdl_video *v, int *w, int *h) {
 
         uint32_t slot = v->slot_cursor;
         v->slot_cursor = (slot + 1u) % D2R_METAL_INFLIGHT;
-        sync_slot_resources(v, m, s, slot, NULL);
-        encode_surface_pass(v, m, s, slot, cmd, off, pw, ph, YES);
+        if (!glideTex && s) sync_slot_resources(v, m, s, slot, NULL);
+        encode_surface_pass(v, m, s, glideTex, srcW, srcH, glideGamma,
+                            slot, cmd, off, pw, ph, YES);
         [cmd commit];
         [cmd waitUntilCompleted];
 

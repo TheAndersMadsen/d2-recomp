@@ -23,6 +23,7 @@ extern "C" {
 #endif
 
 struct d2r_game_snapshot;
+struct d2r_glide_backend;
 
 typedef struct d2r_apple_launch_config {
     const char *game_root;   /* Host directory containing Game.exe + MPQs */
@@ -35,6 +36,8 @@ typedef struct d2r_apple_launch_config {
     const char *save_set;
     const char *cmdline;     /* Optional command line (NULL -> default) */
     int enable_audio;        /* 1 to omit -ns and bind DirectSound output */
+    int use_glide;           /* 1 to launch -3dfx Glide (Perspective) mode */
+    const struct d2r_glide_backend *glide_backend; /* Optional Metal Glide backend (NULL -> SW fallback) */
     /* The game keeps its options in the registry. With a save_root they are
      * stored in <save_root>/d2r-registry.txt and brought back at the next
      * launch. Touch hosts set this to start the game at 640x480, where
@@ -62,6 +65,7 @@ typedef struct d2r_apple_launch_config {
     uint32_t iat_total;
     uint32_t iat_bound;
     uint32_t gdi_presents;
+    uint32_t glide_presents;
     uint32_t guest_exit_code;
     uint32_t entry_va;
     int stopped_by_host;     /* the run ended because the session was stopped */

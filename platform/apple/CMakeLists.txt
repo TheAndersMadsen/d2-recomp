@@ -436,6 +436,7 @@ if(D2R_APPLE_BUILD_PRIMARY_HOST)
         "${D2R_ROOT}/runtime/src/advapi_adapters.c"
         "${D2R_ROOT}/runtime/src/user32_adapters.c"
         "${D2R_ROOT}/runtime/src/gdi32_adapters.c"
+        "${D2R_ROOT}/runtime/src/glide3x_adapters.c"
         "${D2R_ROOT}/runtime/src/misc_adapters.c"
         "${D2R_ROOT}/runtime/src/kernel32_rsrc_adapters.c"
         "${D2R_ROOT}/runtime/src/kernel32_diag_adapters.c"
@@ -547,6 +548,13 @@ if(D2R_APPLE_BUILD_CHECKS AND NOT CMAKE_CROSSCOMPILING)
     add_test(NAME apple-image-rect COMMAND "${CMAKE_COMMAND}" -E env
         SDL_VIDEO_DRIVER=offscreen $<TARGET_FILE:d2r-image-rect-check>
         "${CMAKE_CURRENT_BINARY_DIR}/content_rect_test.ppm")
+    if(D2R_APPLE_BUILD_PRIMARY_HOST)
+        add_executable(d2r-glide3x-check "${D2R_ROOT}/runtime/src/glide3x_test.c")
+        d2r_c11(d2r-glide3x-check)
+        target_compile_options(d2r-glide3x-check PRIVATE -UNDEBUG)
+        target_link_libraries(d2r-glide3x-check PRIVATE d2rgame_primary_host m)
+        add_test(NAME apple-glide3x COMMAND d2r-glide3x-check)
+    endif()
 endif()
 if(NOT APPLE)
     add_executable(d2r-app-entry-check "${D2R_APPLE_DIR}/app_main.c"

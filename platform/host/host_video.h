@@ -25,12 +25,14 @@
 #include "d2r/video_driver.h"
 
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 typedef struct d2r_sdl_video d2r_sdl_video;
+struct d2r_glide_backend;
 
 /* Window half — MAIN THREAD: SDL_Init(SDL_INIT_VIDEO) + window + text
  * input. The RENDERER is created separately on the thread that will draw
@@ -115,6 +117,10 @@ void d2r_sdl_video_drain_gpu(d2r_sdl_video *v);
 int d2r_sdl_video_set_preset(d2r_sdl_video *v, const char *name);
 const char *d2r_sdl_video_cycle_preset(d2r_sdl_video *v);
 const char *d2r_sdl_video_preset_name(const d2r_sdl_video *v);
+
+/* Hardware Glide3 -> Metal bridge (NULL / 0 on pure SDL host). */
+const struct d2r_glide_backend *d2r_sdl_video_glide_backend(d2r_sdl_video *v);
+uint64_t d2r_sdl_video_glide_frames(const d2r_sdl_video *v);
 
 /* Toggle windowed/fullscreen. MAIN THREAD ONLY (called through the input
  * pump's Alt+Enter hook). */

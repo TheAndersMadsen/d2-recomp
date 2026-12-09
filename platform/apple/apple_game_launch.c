@@ -13,6 +13,7 @@
 #include "d2r/dispatch.h"
 #include "d2r/dsound_adapters.h"
 #include "d2r/gdi32_adapters.h"
+#include "d2r/glide3x.h"
 #include "d2r/ijl11_ordinals.h"
 #include "d2r/import_gap_adapters.h"
 #include "d2r/kernel32_boot_adapters.h"
@@ -346,6 +347,22 @@ static void launch_pump_gdi(d2r_launch_ctx *ctx) {
     }
 }
 
+static void launch_on_glide_frame(void *user, uint32_t w, uint32_t h) {
+    (void)w;
+    (void)h;
+    d2r_launch_ctx *ctx = user;
+    if (!ctx) return;
+    if (ctx->cfg) ctx->cfg->glide_presents++;
+    if (ctx->cfg && ctx->cfg->game_state && launch_on_owner(ctx)) {
+        (void)d2r_game_snapshot_read(d2r_game_read_memory, ctx->mem, &ctx->snap);
+        ctx->snap.serial = ++ctx->snap_serial;
+        ctx->cfg->game_state(ctx->cfg->game_state_user, &ctx->snap);
+    }
+    launch_leave_if_asked(ctx);
+    if (ctx->session && !d2r_apple_session_checkpoint(ctx->session))
+        launch_leave_if_asked(ctx);
+}
+
 static int launch_check_stop_locked(d2r_launch_ctx *ctx, d2r_user32_msg *out, int remove) {
     (void)remove;
     if (!ctx || !ctx->session) return 0;
@@ -473,7 +490,8 @@ static int reg_ends_with(const char *path, const char *tail) {
     return n >= m && reg_same(path + n - m, tail, m);
 }
 /* Bring the stored values back. Returns 1 when the resolution is among them. */
-static int launch_registry_load(void) {
+static int launch_registry_load(int *has_perspective_out) {
+    if (has_perspective_out) *has_perspective_out = 0;
     FILE *f = g_reg_file[0] ? fopen(g_reg_file, "r") : NULL;
     if (!f) return 0;
     int resolution = 0;
@@ -496,9 +514,13 @@ static int launch_registry_load(void) {
             data[len++] = (uint8_t)(reg_hex(v[0]) << 4 | reg_hex(v[1]));
         }
         if (bad || (*v && *v != '\n' && *v != '\r')) continue;
-        if (d2r_registry_import(line, type, data, len) &&
-            reg_ends_with(line, "\\Diablo II\\Resolution"))
-            resolution = 1;
+        if (d2r_registry_import(line, type, data, len)) {
+            if (reg_ends_with(line, "\\Diablo II\\Resolution"))
+                resolution = 1;
+            else if (has_perspective_out &&
+                     reg_ends_with(line, "\\Diablo II\\Perspective"))
+                *has_perspective_out = 1;
+        }
     }
     fclose(f);
     return resolution;
@@ -616,6 +638,9 @@ static int register_all_adapters(d2r_memory *mem, const d2r_apple_launch_config 
     if (d2r_register_user32() < 0) return -1;
     if (d2r_register_gdi32() < 0) return -1;
     if (d2r_register_misc() < 0) return -1;
+    if (cfg->use_glide &&
+        d2r_misc_register_native_module("glide3x.dll", d2r_glide3x_proc_address) < 0)
+        return -1;
     if (d2r_register_ijl11() < 0) return -1;
     if (d2r_register_audio_stubs() < 0) return -1;
     if (d2r_register_audio_deferred() < 0) return -1;
@@ -660,6 +685,32 @@ static void reset_all_adapters(int skip_sync_reset, int skip_registry_reset) {
     d2r_file_set_root(NULL);
 }
 
+static const d2r_target *merge_sorted_targets(const d2r_target *a, uint32_t na,
+                                              const d2r_target *b, uint32_t nb,
+                                              uint32_t *out_n,
+                                              d2r_target **owned_buf) {
+    if (!b || nb == 0u) {
+        *out_n = na;
+        return a;
+    }
+    d2r_target *buf = (d2r_target *)malloc(((size_t)na + (size_t)nb) * sizeof *buf);
+    if (!buf) {
+        *out_n = na;
+        return a;
+    }
+    uint32_t i = 0u, j = 0u, k = 0u;
+    while (i < na && j < nb) {
+        if (a[i].addr <= b[j].addr) buf[k++] = a[i++];
+        else buf[k++] = b[j++];
+    }
+    while (i < na) buf[k++] = a[i++];
+    while (j < nb) buf[k++] = b[j++];
+    free(*owned_buf);
+    *owned_buf = buf;
+    *out_n = k;
+    return buf;
+}
+
 int d2r_apple_game_launch_run(d2r_apple_session *session,
                               d2r_u32_host *boot_host,
                               d2r_memory *arena,
@@ -701,23 +752,16 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
     if (cfg->enable_audio) {
         uint32_t ds_count = 0;
         const d2r_target *ds_targets = d2r_dsound_targets(&ds_count);
-        if (ds_targets && ds_count > 0) {
-            merged_targets = (d2r_target *)malloc(
-                ((size_t)g_d2r_target_count + (size_t)ds_count) * sizeof(d2r_target));
-            if (merged_targets) {
-                uint32_t i = 0, j = 0, k = 0;
-                while (i < g_d2r_target_count && j < ds_count) {
-                    if (g_d2r_targets[i].addr <= ds_targets[j].addr)
-                        merged_targets[k++] = g_d2r_targets[i++];
-                    else
-                        merged_targets[k++] = ds_targets[j++];
-                }
-                while (i < g_d2r_target_count) merged_targets[k++] = g_d2r_targets[i++];
-                while (j < ds_count) merged_targets[k++] = ds_targets[j++];
-                use_targets = merged_targets;
-                use_target_count = k;
-            }
-        }
+        use_targets = merge_sorted_targets(use_targets, use_target_count,
+                                           ds_targets, ds_count,
+                                           &use_target_count, &merged_targets);
+    }
+    if (cfg->use_glide) {
+        uint32_t gl_count = 0;
+        const d2r_target *gl_targets = d2r_glide3x_targets(&gl_count);
+        use_targets = merge_sorted_targets(use_targets, use_target_count,
+                                           gl_targets, gl_count,
+                                           &use_target_count, &merged_targets);
     }
 
     const d2r_import_contract *use_contracts = g_d2r_import_contracts;
@@ -803,8 +847,12 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
 #endif
 
     const char *cmdline = cfg->cmdline ? cfg->cmdline
-        : (cfg->enable_audio ? "Game.exe -w" : "Game.exe -w -ns");
+        : (cfg->use_glide
+           ? (cfg->enable_audio ? "Game.exe -w -3dfx" : "Game.exe -w -3dfx -ns")
+           : (cfg->enable_audio ? "Game.exe -w" : "Game.exe -w -ns"));
     d2r_shim_set_command_line(arena, cmdline);
+    fprintf(stderr, "d2r-launch: cmdline=\"%s\" video=%s\n",
+            cmdline, cfg->use_glide ? (cfg->glide_backend ? "glide-metal" : "glide-sw") : "gdi");
     d2r_shim_set_module_path("C:\\Game.exe");
     d2r_file_set_root(cfg->game_root);
     /* The game's temp folder is C:\Temp\ to it (GetTempPathA's fixed answer),
@@ -846,7 +894,8 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
         int m = snprintf(g_reg_file, sizeof g_reg_file, "%s/d2r-registry.txt", cfg->save_root);
         if (m <= 0 || (size_t)m >= sizeof g_reg_file) g_reg_file[0] = '\0';
     }
-    int has_resolution = launch_registry_load();
+    int has_perspective = 0;
+    int has_resolution = launch_registry_load(&has_perspective);
     static const char k_install_path[] = "C:\\";
     (void)d2r_registry_import(
         "HKLM\\SOFTWARE\\Blizzard Entertainment\\Diablo II\\InstallPath",
@@ -859,6 +908,12 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
         (void)d2r_registry_import(
             "HKCU\\Software\\Blizzard Entertainment\\Diablo II\\Resolution",
             4u /* REG_DWORD */, k_640x480, (uint32_t)sizeof k_640x480);
+    }
+    if (cfg->use_glide && !has_perspective) {
+        static const uint8_t k_one[4] = {1, 0, 0, 0};
+        (void)d2r_registry_import(
+            "HKCU\\Software\\Blizzard Entertainment\\Diablo II\\Perspective",
+            4u /* REG_DWORD */, k_one, (uint32_t)sizeof k_one);
     }
     g_save_folder[0] = '\0';
     if (cfg->save_set && cfg->save_set[0]) {
@@ -992,6 +1047,12 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
     d2r_cpu_set_trap(launch_on_cpu_trap, &ctx);
     d2r_mem_set_trap(arena, launch_on_mem_trap, &ctx);
 
+    if (cfg->use_glide) {
+        d2r_glide3x_init(arena, cfg->glide_backend,
+                         cfg->glide_backend ? NULL : ctx.capture);
+        d2r_glide3x_set_frame_callback(launch_on_glide_frame, &ctx);
+    }
+
     int rc = 0;
     ctx.cleanup_base = launch_cleanup_top();
     volatile int jmp_rc = setjmp(ctx.unwind);
@@ -1051,6 +1112,7 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
             ctx.thread_group = 0;
         }
         d2r_guest_hook_reset();
+        if (cfg->use_glide) d2r_glide3x_shutdown();
         reset_all_adapters(0, 1);
         d2r_dispatch_shutdown();
         d2r_dynamic_module_unbind();
@@ -1065,7 +1127,8 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
                 rem_workers);
         cfg->threads_retained = 1;
     }
-    fprintf(stderr, "d2r-launch: DONE rc=%d exit_code=%u gdi_presents=%u iat=%u/%u\n",
-            rc, cfg->guest_exit_code, cfg->gdi_presents, cfg->iat_bound, cfg->iat_total);
+    fprintf(stderr, "d2r-launch: DONE rc=%d exit_code=%u gdi_presents=%u glide_presents=%u iat=%u/%u\n",
+            rc, cfg->guest_exit_code, cfg->gdi_presents, cfg->glide_presents,
+            cfg->iat_bound, cfg->iat_total);
     return rc;
 }

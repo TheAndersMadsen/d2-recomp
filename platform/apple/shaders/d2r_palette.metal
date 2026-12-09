@@ -20,7 +20,7 @@ struct D2RDecodeUniforms {
     uint  enable_deband;      // non-zero: edge-preserving shadow deband
     float deband_threshold;   // max linear channel delta treated as smooth band
     float emissive_threshold; // chroma-weighted luminance threshold for bloom/EDR
-    uint  _pad0;
+    float gamma_exp;          // optional normalized gamma exponent (1.0 = neutral)
     uint  _pad1;
 };
 
@@ -245,7 +245,11 @@ kernel void d2r_kernel_decode_rgba32(
     uint2                           gid      [[thread_position_in_grid]])
 {
     if (gid.x >= u.src_rect.z || gid.y >= u.src_rect.w) return;
-    float3 c = d2r_srgb_to_linear(rgba_tex.read(d2r_src_coord(int2(gid), u)).rgb);
+    float3 raw = max(rgba_tex.read(d2r_src_coord(int2(gid), u)).rgb, 0.0f);
+    if (u.gamma_exp > 0.01f && abs(u.gamma_exp - 1.0f) > 0.005f) {
+        raw = pow(min(raw, 1.0f), float3(u.gamma_exp)) + max(raw - 1.0f, 0.0f);
+    }
+    float3 c = d2r_srgb_to_linear(min(raw, 1.0f)) + max(raw - 1.0f, 0.0f) * 1.4f;
     float emissive = d2r_emissive_weight(c, u.emissive_threshold);
     out_tex.write(float4(c, emissive), gid);
 }
@@ -451,4 +455,110 @@ fragment float4 d2r_fragment_composite(D2RVertexOut in [[stage_in]],
     float3 srgb = d2r_linear_to_srgb(clamp(color, 0.0f, 1.0f));
     float dither = (d2r_ign(in.position.xy + float(u.frame_index & 63u)) - 0.5f) / 255.0f;
     return float4(clamp(srgb + dither, 0.0f, 1.0f), 1.0f);
+}
+
+// -----------------------------------------------------------------------------
+// Hardware Glide3 Rasterizer -> RGBA16Float Perceptual Render Target
+// -----------------------------------------------------------------------------
+
+struct D2RGlideUniforms {
+    float2 fb_size;
+    uint   flags; // bit0=textured, bit1=rgb565, bit2=bilinear, bit3=chromakey
+    uint   _pad0;
+};
+
+struct D2RGlideVertex {
+    float2 pos;
+    float2 uv;
+    float  q;
+    uint   color;
+};
+
+struct D2RGlideOut {
+    float4 position [[position]];
+    float2 uv_q;
+    float  inv_q;
+    float4 color;
+};
+
+vertex D2RGlideOut d2r_glide_vertex(uint vid [[vertex_id]],
+                                    device const D2RGlideVertex *verts [[buffer(0)]],
+                                    constant D2RGlideUniforms &u [[buffer(1)]])
+{
+    D2RGlideVertex v = verts[vid];
+    D2RGlideOut out;
+    float2 ndc = float2((v.pos.x / max(u.fb_size.x, 1.0f)) * 2.0f - 1.0f,
+                        1.0f - (v.pos.y / max(u.fb_size.y, 1.0f)) * 2.0f);
+    out.position = float4(ndc, 0.0f, 1.0f);
+    float q = (v.q > 1e-5f) ? v.q : 1.0f;
+    out.uv_q = v.uv;
+    out.inv_q = q;
+    out.color = float4(float(v.color & 0xffu),
+                       float((v.color >> 8u) & 0xffu),
+                       float((v.color >> 16u) & 0xffu),
+                       float((v.color >> 24u) & 0xffu)) * (1.0f / 255.0f);
+    return out;
+}
+
+fragment float4 d2r_glide_fragment(D2RGlideOut in [[stage_in]],
+                                   constant D2RGlideUniforms &u [[buffer(0)]],
+                                   texture2d<uint>  idx_tex [[texture(0)]],
+                                   texture2d<float> pal_tex [[texture(1)]],
+                                   texture2d<float> rgb_tex [[texture(2)]])
+{
+    if ((u.flags & 1u) == 0u) {
+        return in.color;
+    }
+    float2 uv = clamp(in.uv_q / max(in.inv_q, 1e-5f), 0.0f, 1.0f);
+    if ((u.flags & 2u) != 0u) {
+        constexpr sampler linS(coord::normalized, filter::linear, address::clamp_to_edge);
+        constexpr sampler ptS(coord::normalized, filter::nearest, address::clamp_to_edge);
+        float3 rgb = ((u.flags & 4u) != 0u)
+            ? rgb_tex.sample(linS, uv).rgb
+            : rgb_tex.sample(ptS, uv).rgb;
+        return float4(rgb * in.color.rgb, in.color.a);
+    }
+
+    uint2 dims = uint2(idx_tex.get_width(), idx_tex.get_height());
+    if (dims.x == 0u || dims.y == 0u) return in.color;
+    bool ckey = (u.flags & 8u) != 0u;
+
+    if ((u.flags & 4u) == 0u) {
+        uint2 tc = min(uint2(uv * float2(dims)), dims - 1u);
+        uint idx = idx_tex.read(tc).r;
+        if (ckey && idx == 0u) discard_fragment();
+        float3 trgb = pal_tex.read(uint2(idx, 0u)).rgb;
+        return float4(trgb * in.color.rgb, in.color.a);
+    }
+
+    int2 last = int2(dims) - 1;
+    float2 p = uv * float2(dims) - 0.5f;
+    int2 base = int2(floor(p));
+    float2 f = fract(p);
+
+    uint2 p00 = uint2(clamp(base, int2(0), last));
+    uint2 p10 = uint2(clamp(base + int2(1, 0), int2(0), last));
+    uint2 p01 = uint2(clamp(base + int2(0, 1), int2(0), last));
+    uint2 p11 = uint2(clamp(base + int2(1, 1), int2(0), last));
+
+    uint i00 = idx_tex.read(p00).r;
+    uint i10 = idx_tex.read(p10).r;
+    uint i01 = idx_tex.read(p01).r;
+    uint i11 = idx_tex.read(p11).r;
+
+    float w00 = (ckey && i00 == 0u) ? 0.0f : (1.0f - f.x) * (1.0f - f.y);
+    float w10 = (ckey && i10 == 0u) ? 0.0f : f.x * (1.0f - f.y);
+    float w01 = (ckey && i01 == 0u) ? 0.0f : (1.0f - f.x) * f.y;
+    float w11 = (ckey && i11 == 0u) ? 0.0f : f.x * f.y;
+
+    float wsum = w00 + w10 + w01 + w11;
+    if (ckey && wsum < 0.5f) discard_fragment();
+    float3 c00 = (w00 > 0.0f) ? pal_tex.read(uint2(i00, 0u)).rgb : float3(0.0f);
+    float3 c10 = (w10 > 0.0f) ? pal_tex.read(uint2(i10, 0u)).rgb : float3(0.0f);
+    float3 c01 = (w01 > 0.0f) ? pal_tex.read(uint2(i01, 0u)).rgb : float3(0.0f);
+    float3 c11 = (w11 > 0.0f) ? pal_tex.read(uint2(i11, 0u)).rgb : float3(0.0f);
+    float3 trgb = (wsum > 1e-4f)
+        ? ((c00 * w00 + c10 * w10 + c01 * w01 + c11 * w11) / wsum)
+        : float3(0.0f);
+    return float4(trgb * in.color.rgb, in.color.a);
 }

@@ -81,6 +81,7 @@ typedef struct d2r_apple_app {
     char screenshot_path[1024];
     unsigned max_frames;
     unsigned frames_presented;
+    uint64_t last_glide_frames;
     Uint64 timeout_ms;
     Uint64 start_tick;
     int audio_opened;
@@ -512,6 +513,9 @@ static void boot_try_start(d2r_apple_app *app) {
         sizeof app->launch_save_root, save_root);
     /* Fingers want things large: touch hosts start the game at 640x480. */
     app->launch_cfg.prefer_small_screen = app->ui.pads_wanted;
+    app->launch_cfg.glide_backend = app->launch_cfg.use_glide
+        ? d2r_sdl_video_glide_backend(app->video)
+        : NULL;
     app->launch_cfg.game_state = game_state;
     app->launch_cfg.game_state_user = app;
     if (app->launch_cfg.enable_audio) {
@@ -607,6 +611,8 @@ static void standing_options(d2r_apple_app *app) {
         if (!strcmp(word, "--trace")) app->trace = 1;
         else if (!strcmp(word, "--snap-layouts")) app->snap_layouts = 1;
         else if (!strcmp(word, "--battlenet")) app->launch_cfg.battlenet = 1;
+        else if (!strcmp(word, "--glide")) app->launch_cfg.use_glide = 1;
+        else if (!strcmp(word, "--gdi")) app->launch_cfg.use_glide = 0;
         else if (!strcmp(word, "--no-haptics")) d2r_apple_platform_set_haptics_enabled(app->platform, 0);
         else if (!strcmp(word, "--metal-preset") && fscanf(file, "%63s", word) == 1)
             (void)d2r_sdl_video_set_preset(app->video, word);
@@ -705,6 +711,19 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     app->state_lock = SDL_CreateMutex();
     if (!app->state_lock) return SDL_APP_FAILURE;
     int audio = -1; /* undecided */
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    app->launch_cfg.use_glide = 1;
+#else
+    app->launch_cfg.use_glide = 0;
+#endif
+    const char *env_vmode = getenv("D2R_VIDEO_MODE");
+    if (env_vmode && env_vmode[0]) {
+        if (!strcmp(env_vmode, "glide") || !strcmp(env_vmode, "3dfx"))
+            app->launch_cfg.use_glide = 1;
+        else if (!strcmp(env_vmode, "gdi") || !strcmp(env_vmode, "sw"))
+            app->launch_cfg.use_glide = 0;
+    }
+    standing_options(app);
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--game-dir") && i + 1 < argc) {
             snprintf(app->cli_game_dir, sizeof app->cli_game_dir, "%s", argv[++i]);
@@ -735,6 +754,10 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
             audio = 1;
         } else if (!strcmp(argv[i], "--no-audio")) {
             audio = 0;
+        } else if (!strcmp(argv[i], "--glide")) {
+            app->launch_cfg.use_glide = 1;
+        } else if (!strcmp(argv[i], "--gdi")) {
+            app->launch_cfg.use_glide = 0;
         } else if (!strcmp(argv[i], "--battlenet")) {
             /* The player's choice: this run's game may reach the Internet
              * and talk to Blizzard's classic Battle.net. Off by default. */
@@ -797,7 +820,6 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     const char *env_hap = getenv("D2R_HAPTICS");
     if (env_hap && env_hap[0] == '0')
         d2r_apple_platform_set_haptics_enabled(app->platform, 0);
-    standing_options(app);
     /* Sound is part of the game, so a normal launch has it; --no-audio or
      * D2R_AUDIO=0 turns it off. A bounded automation run (frame or time
      * limit) stays silent unless it asks, so unattended checks do not open an
@@ -1044,7 +1066,16 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
     int frame = d2r_apple_session_pump(app->session, active_fg);
     if (frame < 0) SDL_Log("Game frame submission: %d", frame);
 #ifdef D2R_APPLE_GAME_LAUNCH_REAL
-    if (frame > 0) ++app->frames_presented;
+    uint64_t gframes = d2r_sdl_video_glide_frames(app->video);
+    if (gframes > app->last_glide_frames) {
+        uint64_t delta = gframes - app->last_glide_frames;
+        app->last_glide_frames = gframes;
+        app->frames_presented += (unsigned)delta;
+        if (frame == 0) frame = 1;
+        if (active_fg) (void)d2r_sdl_video_redraw(app->video);
+    } else if (frame > 0) {
+        ++app->frames_presented;
+    }
     if (app->files_ready && !app->quit) {
         int hit_frames = app->max_frames > 0 && app->frames_presented >= app->max_frames;
         int hit_timeout = app->timeout_ms > 0 && app->start_tick > 0 &&
@@ -1054,8 +1085,9 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
                 if (d2r_sdl_video_save_screenshot(app->video, app->screenshot_path))
                     SDL_Log("d2r-apple: saved screenshot %s", app->screenshot_path);
             }
-            SDL_Log("d2r-apple: stopping after %u presented frames (gdi_presents=%u, iat=%u/%u)",
+            SDL_Log("d2r-apple: stopping after %u presented frames (gdi_presents=%u, glide_presents=%u, iat=%u/%u)",
                     app->frames_presented, app->launch_cfg.gdi_presents,
+                    app->launch_cfg.glide_presents,
                     app->launch_cfg.iat_bound, app->launch_cfg.iat_total);
             app->quit = 1;
             d2r_apple_lifecycle_stop(app->lifecycle);

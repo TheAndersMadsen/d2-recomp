@@ -22,8 +22,9 @@
 #define PATH_CAP 260u /* MAX_PATH */
 
 typedef struct module {
-    char     name[NAME_CAP]; /* lowercase "kernel32.dll"            */
-    uint32_t dyn_refs;       /* LoadLibrary refs not yet freed      */
+    char               name[NAME_CAP]; /* lowercase "kernel32.dll"            */
+    uint32_t           dyn_refs;       /* LoadLibrary refs not yet freed      */
+    d2r_native_proc_fn native_proc;    /* opt-in virtual native DLL exports   */
 } module;
 
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
@@ -219,6 +220,16 @@ int d2r_misc_add_image(const d2r_pe_image *img) {
     }
     pthread_mutex_unlock(&g_mu);
     return rc;
+}
+
+int d2r_misc_register_native_module(const char *dll_name, d2r_native_proc_fn proc_fn) {
+    if (!dll_name || !dll_name[0] || !proc_fn) return -1;
+    pthread_mutex_lock(&g_mu);
+    ensure_baseline_locked();
+    int idx = add_module_locked(dll_name);
+    if (idx >= 0) g_mod[idx].native_proc = proc_fn;
+    pthread_mutex_unlock(&g_mu);
+    return idx >= 0 ? 0 : -1;
 }
 
 int d2r_misc_set_user_root(const char *guest_path) {
@@ -554,6 +565,12 @@ static uint32_t k32_GetProcAddress(d2r_cpu *c, const uint32_t *a) {
     ensure_baseline_locked();
     int idx = module_of_handle_locked(h);
     if (idx >= 0) {
+        d2r_native_proc_fn np = g_mod[idx].native_proc;
+        if (np) {
+            pthread_mutex_unlock(&g_mu);
+            result = np(name, ordinal, by_ordinal);
+            return proc_result(result, err);
+        }
         if (by_ordinal || !policy_denied(g_mod[idx].name, name))
             result = find_thunk_locked(g_mod[idx].name, name, ordinal,
                                        by_ordinal);

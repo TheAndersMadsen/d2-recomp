@@ -529,3 +529,13 @@ int d2r_sdl_video_save_screenshot(d2r_sdl_video *v, const char *path) {
     if (!ok) SDL_Log("d2r_host: writing %s failed", path);
     return ok;
 }
+
+const struct d2r_glide_backend *d2r_sdl_video_glide_backend(d2r_sdl_video *v) {
+    (void)v;
+    return NULL;
+}
+
+uint64_t d2r_sdl_video_glide_frames(const d2r_sdl_video *v) {
+    (void)v;
+    return 0u;
+}

@@ -87,6 +87,11 @@ void d2r_misc_reset(void);
  * only. Returns 0 or -1. */
 int d2r_misc_add_image(const d2r_pe_image *img);
 
+/* Optional virtual native DLL hook (e.g. glide3x.dll). Must be registered
+ * after d2r_misc_reset / before guest execution; cleared on reset. */
+typedef uint32_t (*d2r_native_proc_fn)(const char *name, uint32_t ordinal, int by_ordinal);
+int d2r_misc_register_native_module(const char *dll_name, d2r_native_proc_fn proc_fn);
+
 /* Resolve the guest path of a module handle (0 or D2R_MODULE_HANDLE for the
  * main executable, a loaded translated module handle, or a baseline DLL).
  * Writes NUL-terminated path into `out` and returns its byte length, or -1 if
