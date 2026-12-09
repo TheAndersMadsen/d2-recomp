@@ -650,14 +650,15 @@ class CdFixture:
         }
         cl_members = [
             ("patch.lst",
+             b"data\\global\\chars\\AI\\HD\\AIHDBHMNUHTH.dcc;AIHDBHMNUHTH.dcc;0x0\r\n"
              b"data\\global\\full.txt;full.txt;0x0\r\n"
-             b"data\\global\\delta.txt;delta.txt;0x0\r\n"
              b"data\\GLOBAL\\Case.txt;case.txt;0x0\r\n"
              b"Game.exe;Game.exe\r\n"
              b"binkw32.dll;binkw32.dll\r\n*\r\n"),
             ("prepatch.lst", b"extract BNUpdate.exe\r\nextract Patch.txt\r\n"),
+            ("AIHDBHMNUHTH.dcc",
+             wrap_full(b"\x74\x06\x01" + b"\x00" * 20)),
             ("full.txt", wrap_full(self.full_member)),
-            ("delta.txt", delta_wrapped),
             ("case.txt", wrap_full(self.case_member)),
             ("Game.exe", wrap_full(b"classic 1.14d Game.exe synthetic")),
             ("binkw32.dll", wrap_full(self.loose["binkw32.dll"])),
@@ -666,10 +667,14 @@ class CdFixture:
         ]
         lod_members = [
             ("patch.lst",
-             b"data\\global\\case.txt;case.txt;0x0\r\n"
+             b"data\\global\\full.txt;full.txt;0x0\r\n"
+             b"data\\global\\delta.txt;delta.txt;0x0\r\n"
+             b"data\\GLOBAL\\Case.txt;case.txt;0x0\r\n"
              b"Game.exe;Game.exe\r\n"
              b"binkw32.dll;binkw32.dll\r\n*\r\n"),
             ("prepatch.lst", b"extract BNUpdate.exe\r\nextract Patch.txt\r\n"),
+            ("full.txt", wrap_full(self.full_member)),
+            ("delta.txt", delta_wrapped),
             ("case.txt", wrap_full(self.case_member)),
             ("Game.exe", wrap_full(self.loose["Game.exe"])),
             ("binkw32.dll", wrap_full(self.loose["binkw32.dll"])),
@@ -856,12 +861,14 @@ class CdModeTests(RestoreTestCase):
         pd2_path = self.priv / "game/1.14d/patch_d2.mpq"
         self.assertTrue(pd2_path.is_file() and not pd2_path.is_symlink())
         self.assertEqual(stat.S_IMODE(pd2_path.stat().st_mode), 0o444)
-        # Verify the real bsdelta delta + case dedupe inside the assembled MPQ
+        # Verify the real LoD bsdelta delta + exclusion of Classic 1-dir stubs
         arch = mpq.MpqArchive(pd2_path.read_bytes(), "assembled")
         self.assertEqual(arch.read("data\\global\\delta.txt"), fx.delta_res)
         self.assertEqual(arch.read("data\\global\\full.txt"), fx.full_member)
         self.assertEqual(arch.read("data\\GLOBAL\\Case.txt"), fx.case_member)
-        self.assertEqual(len(arch.blocks), 4)  # 3 deduplicated members + (listfile)
+        with self.assertRaises(mpq.MpqError):
+            arch.read("data\\global\\chars\\AI\\HD\\AIHDBHMNUHTH.dcc")
+        self.assertEqual(len(arch.blocks), 4)  # 3 LoD members + (listfile)
 
     def test_cd_rerun_idempotent_and_preserves_existing_loose(self):
         fx = CdFixture(self.root, with_recovered_patch=True)

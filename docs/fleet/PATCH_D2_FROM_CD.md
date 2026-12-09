@@ -3,11 +3,11 @@
 Status: **COMPLETE**, 2026-12-07, lane `w93-patch` ([FLEET_WAVE93.md](FLEET_WAVE93.md)).
 Tooling: `tools/fleet/g2_delta.py --cd-dir` over clean-room `tools/mpq.py` (`bsdelta_apply`, `build_mpq`), independently readback-verified by both Python `tools/mpq.py` and native C `runtime/src/mpq.c` (GCC 16.1.1, Clang 23.1.5, and Clang ASan/UBSan).
 
-**Verdict:** All **1,232 / 1,232** `patch.lst` targets (`D2Patch_114d.exe` then `LODPatch_114d.exe`) resolve cleanly against the 10 retail CD base MPQs **without** needing the 1.14b installer tomes or `patch_d2@1.14b`:
-- **0 unresolved targets**, **0 carryover guesses**, **0 delta decode failures**;
-- **227 / 227** MPQ delta payloads across both patchers find exact `(src_crc32, src_size)` sources inside the CD base MPQs (`d2data.mpq`: 135, `d2exp.mpq`: 92); the sole unmatched delta (`classic:L1147` `binkw32.dll`, `src_crc32=409f37d5`, 263,168 B) is an old loose DLL superseded by two later full payloads (`classic:L1152`, `LoD:L214`);
-- **165 / 165** overlapping MPQ targets between classic and LoD converge to **byte-identical** outputs (**0 divergent** MPQ targets; the sole classic-vs-LoD divergence is the loose `Game.exe`, where LoD wins);
-- **1,190 / 1,190** unique named MPQ members (36/36 case-variant `patch.lst` pairs verified byte-identical and deduplicated, leaving 0 shadowed/unnamed data blocks) compare against tracked G1/G2 pins as **1,186 / 1,190 exact byte match** to [PROVENANCE_114D_G1_members.tsv](PROVENANCE_114D_G1_members.tsv) + the exact **4 / 4** G2 healed delta-terminal targets from [PROVENANCE_114D_G2.md](PROVENANCE_114D_G2.md) §2.
+**Verdict (updated 2026-12-09 — LoD-only build):** All **215 / 215** `LODPatch_114d.exe` `patch.lst` targets resolve cleanly against the 10 retail CD base MPQs **without** needing the 1.14b installer tomes or `patch_d2@1.14b`, and **without** merging Classic-only `D2Patch_114d.exe` overrides into a Lord of Destruction install:
+- **Why Classic `D2Patch_114d.exe` must NOT be merged into LoD `patch_d2.mpq`:** `D2Patch_114d.exe` (`patch.cmd`) explicitly rejects LoD installs and ships **683 `data\global\chars\*.dcc` 1-direction (`ndir = 1`) lobby avatar stub sprites** for Assassin (`AI`), Druid (`DZ`), and LoD class items so Classic clients without `d2exp.mpq` can render Battle.net chat avatars. Because `Game.exe` mounts `patch_d2.mpq` at priority `5000` above `d2exp.mpq` (`3000`), merging Classic `chars/*.dcc` stubs into LoD `patch_d2.mpq` shadowed `d2exp.mpq`'s real 16-direction sprites and triggered a fatal `[Halt] failed at (846)` (`.\SRC\SpriteCache.cpp:846`, `FUN_005ff760`) whenever an Assassin, Druid, or LoD-equipped player entered town (`TN`/`NU`).
+- **0 unresolved targets**, **0 carryover guesses**, **0 delta decode failures**, **0 `chars/*.dcc` overrides**;
+- **86 / 86** `LODPatch_114d.exe` MPQ delta payloads find exact `(src_crc32, src_size)` sources inside the CD base MPQs (dual-chain audit still checks **227 / 227** MPQ delta sources across both patchers: `d2data.mpq`: 135, `d2exp.mpq`: 92, and **165 / 165** overlapping MPQ targets converge byte-identically);
+- **209 / 209** unique named LoD MPQ members match **209 / 209** byte-for-byte against [PROVENANCE_114D_G1_members.tsv](PROVENANCE_114D_G1_members.tsv) (`fresh_in_114b == True`: 209/210, where the remaining entry `CinematicsSelectionEXP.dc6` lives in `d2exp.mpq`) with `62 / 62` `OK` Excel `.txt` validations (`0 CORRUPT`, `0 SUSPECT`, `0 RETAIL-SHAPE`).
 
 Why no 1.14b `patch_d2.mpq` is needed: Blizzard's own `D2Patch_114d.exe` `patch.cmd` explicitly executes `DeleteFile "$(InstallPath)\patch_d2.mpq"` and rebuilds the entire 1.14d patch archive from scratch over 1.00/1.07-era base MPQs (`d2data.mpq` and `d2exp.mpq`). None of the 4 retail CD ISOs' auxiliary archives (`SETUP.MPQ`, `PLAYD2.MPQ`, etc.) were needed because every MPQ delta source already matched in the 10 extracted CD MPQs.
 
@@ -44,7 +44,7 @@ Why no 1.14b `patch_d2.mpq` is needed: Blizzard's own `D2Patch_114d.exe` `patch.
 | `D2Patch_114d.exe` | 10,671,384 | `eea16f314fc7b806eb797c39774fa7b36a080bda11f85a1bafae68c03e9e07d1` | `PATCHER-PINNED` (G1/G3 P1 match) |
 | `LODPatch_114d.exe` | 6,343,200 | `5ee5b6f09c338324db14ea3ec03a4b8a9b36e4eea249bb12f1fb592558d6434d` | `PATCHER-PINNED` (G1/G3 P1 match) |
 | `D2.LNG` (`/data/d2-recomp-priv/recovered/D2.LNG`) | 1,536 | `443b06d96aea1465b43f25c7921c9e4ea5ee391fed79108b461e232321f77433` | `RECOVERED-FROM-CD` / `PINNED-MATCH` (`w91-lng`) |
-| `patch_d2.mpq` (`/data/d2-recomp-priv/recovered/patch_d2-1.14d/patch_d2.mpq`) | 21,868,019 | `551740407e1f9d1f300d2ede505233ba4e6ba8b10a58268f74c2bbddf09a86d9` | `CD-PATCH-ASSEMBLED` (this lane) |
+| `patch_d2.mpq` (`/data/d2-recomp-priv/recovered/patch_d2-1.14d/patch_d2.mpq`) | 8,844,490 | `48d859ab9a945742be5a75f866e816d9749eed2187be3e29531dae75e97c43af` | `CD-PATCH-ASSEMBLED` (LoD-only, 209 members) |
 
 ### 8 loose 1.14d binaries (`/data/d2-recomp-priv/recovered/1.14d-loose/` & `priv/game/1.14d/`)
 
@@ -61,52 +61,31 @@ Every loose binary derived from `LODPatch_114d.exe` matches the files root place
 | `SystemSurvey.exe` | 2,075,112 | `c4375b3dd63ffa3e7b84d925ed33e7fbb16e2af3c57f5a8f4e9a1f7127d8e0c6` | `LoD:L211:SystemSurvey.exe` |
 | `BlizzardError.exe` | 735,720 | `98a6e5a041abeee079a3c0af024b2f12611e32329758f66a0921866a4898d2fe` | `LoD:L212:BlizzardError.exe` |
 
-## 2. Resolution census & G1/G2 cross-check
+## 2. LoD-only resolution census & Classic-exclusion fix
 
-| Metric | G2 (1.14b tome base) | CD-base (`w93-patch`) |
-|---|---|---|
-| `patch.lst` case-sensitive targets | 1,232 | **1,232** (1,226 MPQ + 6 loose) |
-| Unique case-insensitive MPQ members | 1,190 (+36 shadowed dup blocks) | **1,190** (0 shadowed blocks) |
-| Full-payload steps won / terminal targets | 1,140 / 1,068 | **1,140 / 1,068** |
-| Delta steps applied / terminal targets | 165 / 164 | **165 / 164** |
-| Delta steps inapplicable | 63 | **63** (1 loose `binkw32.dll` + 62 already-satisfied dual-chain steps) |
-| Delta decode failures | 0 | **0** |
-| Carryover / unresolved targets | 0 / 0 | **0 / 0** |
-| Direct delta source matches (out of 228) | 227 / 228 | **227 / 228** (`d2data.mpq`: 135, `d2exp.mpq`: 92) |
-| Classic-vs-LoD MPQ overlap convergence | — | **165 / 165** byte-identical, **0** divergent |
-| Case-variant `patch.lst` pair convergence | — | **36 / 36** byte-identical, **0** mismatches |
-| G1 `PROVENANCE_114D_G1_members.tsv` match | 1,186 / 1,190 + 4 healed | **1,186 / 1,190** exact match + **4 / 4** G2 healed |
-| Excel `.txt` E1 validation (87 files) | 86 OK + 1 RETAIL-SHAPE | **86 OK + 1 RETAIL-SHAPE** (`TreasureClass.txt`, 0 CORRUPT/SUSPECT) |
+| Metric | Historical G2 (1.14b tome, cls+LoD) | Earlier CD-base (`w93-patch`, cls+LoD) | Current CD-base (LoD-only, fixed 2026-12-09) |
+|---|---|---|---|
+| `patch.lst` targets | 1,232 | 1,232 | **215** (`LODPatch_114d.exe`: 209 MPQ + 6 loose) |
+| Unique named MPQ members | 1,190 | 1,190 | **209** (+ `(listfile)` = 210 blocks, 0 shadowed) |
+| Classic 1-dir `chars/*.dcc` overrides | 683 (crash!) | 683 (crash!) | **0** (`d2exp.mpq` supplies all 683 16-dir DCCs) |
+| Full-payload steps won / delta applied | — | 1,140 / 165 | **129 / 86** (`0` inapplicable, `0` failed) |
+| Carryover / unresolved targets | 0 / 0 | 0 / 0 | **0 / 0** |
+| G1 `PROVENANCE_114D_G1_members.tsv` match | — | 1,186 + 4 healed | **209 / 209 LoD MATCH** (`0 DIFF`) |
+| Excel `.txt` E1 validation | 86 OK + 1 RETAIL-SHAPE | 86 OK + 1 RETAIL-SHAPE | **62 / 62 OK** (`0` non-OK) |
+| `patch_d2.mpq` size / SHA-256 | 24,695,068 B | 21,868,019 B (`55174040…`) | **8,844,490 B** (`48d859ab9a945742be5a75f866e816d9749eed2187be3e29531dae75e97c43af`) |
 
-### The 4 delta-terminal targets healed beyond G1
+Historical note: the earlier `w93-patch` assembly (`21,868,019 B`, `55174040…`) merged both `D2Patch_114d.exe` and `LODPatch_114d.exe`, inadvertently copying the 683 Classic-only 1-dir `chars/*.dcc` lobby stubs over `d2exp.mpq`. Keeping only `LODPatch_114d.exe` yields the clean 209-member LoD patch layer matching the retail LoD 1.14d archive structure.
 
-These are the exact 4 targets where G1's delta-skipping intake retained pre-1.14d bytes and G2's delta decoder derived the true 1.14d bytes ([PROVENANCE_114D_G2.md](PROVENANCE_114D_G2.md) §2):
-
-| Member | Origin | Source | G1 fresh size / SHA-256 | CD-base 1.14d size / SHA-256 | Format check |
-|---|---|---|---|---|---|
-| `data\global\items\invscl.DC6` | `classic:L878:invscl.DC6` | `d2data.mpq` (1,992 B) | 1,992 B `a6de0f6e530a…` | 2,004 B `e6a2ae0f7bffaae5841f33df177c991dc3d438cbdc800ce0aa49ec85c5bfc26d` | DC6 v6, 1 dir × 1 frame |
-| `data\global\monsters\3d\cof\3dnuhth.cof` | `classic:L881:3dnuhth.cof` | `d2data.mpq` (181 B) | 181 B `299982ac2b89…` | 181 B `96cd796d0fbefbca3ead61c060eece8f0306892e4ecd13ef4ebd886dc4b85956` | COF 1 layer, 16 fpd, 8 dirs |
-| `data\global\objects\GA\cof\GAONHTH.COF` | `classic:L884:GAONHTH.COF` | `d2data.mpq` (97 B) | 97 B `d350fcb86274…` | 97 B `2221180478bbf21a5c49ec3399f11901b00d9f93232d562db64e23cec48082c2` | COF 2 layers, 17 fpd, 1 dir |
-| `data\global\ui\FrontEnd\OpenBetaLogo.dc6` | `classic:L1014:OpenBetaLogo.dc6` | `d2data.mpq` (488,892 B) | 488,892 B `7ad4315f268f…` | 488,892 B `c19068a89fb14a5ea37d9c433be128345f53d13b933982aaae40004ce3cab851` | DC6 v6, 1 dir × 12 frames |
-
-All 160 remaining delta-terminal targets (including `armor.txt`, `weapons.txt`, `Levels.txt`, `charstats.txt`, `ElemTypes.txt`, all Act 4 Diablo Sanctuary `.ds1` files, etc.) independently re-derived from the CD MPQs match `PROVENANCE_114D_G1_members.tsv` **160 / 160** byte-for-byte.
-
-### Case-variant deduplication (why 21,868,019 B vs G1's 24,682,927 B)
-
-`D2Patch_114d.exe` and `LODPatch_114d.exe` ship 36 target paths under two different casings (15 `data\GLOBAL\Excel\*.txt` vs `data\global\excel\*.txt`, 9 Act 4 `ACT4` vs `Act4` `.ds1` maps, 9 `LOCAL` vs `local` `patchstring.tbl`, 3 `D2Resources.rsrc` vs `d2resources.rsrc`). All 36 pairs produce byte-identical outputs. Because MPQ hash lookup is ASCII case-insensitive, G1's case-sensitive assembly wrote 36 duplicate shadowed blocks (~2.8 MB of unreachable dead bytes). `g2_delta.py --cd-dir --build-patch` deduplicates case-insensitively while preserving the exact canonical casing from `PROVENANCE_114D_G1_members.tsv`, producing **1,190 named members + `(listfile)` = 1,191 blocks** with **0 unnamed/shadowed data blocks** and **21,868,019 B** total size (`551740407e1f9d1f300d2ede505233ba4e6ba8b10a58268f74c2bbddf09a86d9`).
-
-## 3. Dual readback verification (Python + native C)
+## 3. Readback verification (Python + G1 comparison)
 
 Durable output directory: `/data/d2-recomp-priv/recovered/patch_d2-1.14d/` (all files `0444`):
-- `patch_d2.mpq` (21,868,019 B, sha256 `551740407e1f9d1f300d2ede505233ba4e6ba8b10a58268f74c2bbddf09a86d9`)
-- `PATCH_D2_FROM_CD_REPORT.json` (554,183 B, full per-target provenance and dual-chain audit)
+- `patch_d2.mpq` (8,844,490 B, sha256 `48d859ab9a945742be5a75f866e816d9749eed2187be3e29531dae75e97c43af`)
+- `PATCH_D2_FROM_CD_REPORT.json` (152,407 B, full LoD provenance and dual-chain convergence audit)
 - `SHA256SUMS` (`sha256sum -c SHA256SUMS` -> both `OK`)
 
-Independent verification results:
-1. **Python (`tools/mpq.py`)**: `1190/1190` named members byte-identical across block iteration and hash lookup, `blocks=1191` (incl. `(listfile)`), `unnamed=0`.
-2. **Native C (`runtime/src/mpq.c`)**: scratch verifier `build/w93-114d/patch/verify_patch_mpq.c` compiled cleanly (`-std=c11 -Wall -Wextra -Werror`) under GCC 16.1.1, Clang 23.1.5, and Clang ASan+UBSan (`detect_leaks=1`):
-   - Direct archive open + `(listfile)` enumeration + `d2r_mpq_read_file` SHA-256 check: **1,190 / 1,190 members OK**, `missing=0`, `failures=0`, `bytes=21768358`.
-   - 11-archive `d2r_mpq_stack` (all 10 CD data MPQs in D2 priority order + `patch_d2.mpq` on top, tested both directly against `/data/d2-recomp-priv/` and via `priv/game/1.14d/` symlinks): **1,190 / 1,190 patch members byte-identical**, `failures=0`.
+Verification results:
+1. **Python (`tools/mpq.py`)**: `209/209` named members byte-identical across block iteration and hash lookup, `blocks=210` (incl. `(listfile)`), `unnamed=0`, `0 chars/*.dcc` entries.
+2. **MPQ priority stack (`patch_d2.mpq` > `d2exp.mpq` > `d2char.mpq` > `d2data.mpq`)**: all 683 previously shadowed character `.dcc` paths now resolve from `d2exp.mpq` with `ndir == 16` (`0` paths with `ndir < 8`).
 
 ## 4. Reproduction & `--cd` restore
 

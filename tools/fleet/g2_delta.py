@@ -347,7 +347,7 @@ def _dedupe_mpq_members(ordered, finals):
 
 
 def _compare_g1_tsv(members: dict[str, bytes], g1_tsv_path: str,
-                    targets: dict) -> dict | None:
+                    targets: dict, lod_only: bool = False) -> dict | None:
     if not g1_tsv_path or not os.path.isfile(g1_tsv_path):
         return None
     g1_rows: dict[str, dict] = {}
@@ -356,10 +356,15 @@ def _compare_g1_tsv(members: dict[str, bytes], g1_tsv_path: str,
             if row.get("fresh_sha256"):
                 g1_rows[row["name"].lower()] = row
     matched = 0
+    matched_114b = 0
     diffs = []
     only_cd = []
+    chars_dcc_overrides = 0
     member_by_lower = {k.lower(): (k, v) for k, v in members.items()}
     for low, (name, data) in sorted(member_by_lower.items()):
+        norm = low.replace("/", "\\")
+        if norm.startswith("data\\global\\chars\\") and norm.endswith(".dcc"):
+            chars_dcc_overrides += 1
         if low not in g1_rows:
             only_cd.append(name)
             continue
@@ -367,6 +372,8 @@ def _compare_g1_tsv(members: dict[str, bytes], g1_tsv_path: str,
         got = sha256(data)
         if got == g1["fresh_sha256"]:
             matched += 1
+            if g1.get("fresh_in_114b") == "True":
+                matched_114b += 1
         else:
             tinfo = targets.get(name) or {}
             diffs.append({
@@ -381,12 +388,18 @@ def _compare_g1_tsv(members: dict[str, bytes], g1_tsv_path: str,
             })
     only_g1 = [row["name"] for low, row in sorted(g1_rows.items())
                if low not in member_by_lower]
+    g1_114b_members = sum(1 for row in g1_rows.values()
+                          if row.get("fresh_in_114b") == "True")
     return {
+        "lod_only": lod_only,
         "g1_tsv": g1_tsv_path,
         "g1_fresh_members": len(g1_rows),
+        "g1_114b_members": g1_114b_members,
         "cd_members": len(members),
         "match_g1_fresh": matched,
+        "matched_114b_in_g1": matched_114b,
         "diff_g1_fresh": len(diffs),
+        "chars_dcc_overrides": chars_dcc_overrides,
         "only_in_cd": only_cd,
         "only_in_g1": only_g1,
         "diffs": diffs,
@@ -427,6 +440,13 @@ def _build_and_verify_patch_mpq(members: dict[str, bytes], out_path: str,
                                 readonly: bool) -> dict:
     """Assemble patch_d2.mpq via mpq.build_mpq and verify every member readback."""
     ordered_items = sorted(members.items())
+    for name, data in ordered_items:
+        low = name.lower().replace("/", "\\")
+        if low.startswith("data\\global\\chars\\") and low.endswith(".dcc"):
+            if len(data) >= 3 and data[0] == 0x74 and data[2] < 8:
+                raise SystemExit(
+                    f"assembled patch_d2.mpq refused 1-dir Classic sprite stub: "
+                    f"{name} (ndir={data[2]})")
     blob = mpq.build_mpq(ordered_items)
     arch = mpq.MpqArchive(blob, os.path.basename(out_path))
     listfile_he = arch.find_hash("(listfile)")
@@ -541,11 +561,15 @@ def main(argv=None):
         if bad:
             return 1    # G1 cleaned these; a reappearance aborts the pass
 
+    # CD-base builds LoD-only (LODPatch_114d.exe); D2Patch_114d.exe ships
+    # 1-dir Classic avatar stubs in chars/*.dcc that crash LoD clients.
+    tags_for_ordered = ("LoD",) if cd_mode else ("classic", "LoD")
     ordered = {}
-    for tag in ("classic", "LoD"):
+    for tag in tags_for_ordered:
         for lineno, target, flat in patch_data[tag][0]:
             ordered.setdefault(target, []).append((f"{tag}:L{lineno}", flat))
-    log(f"P2: {len(ordered)} patch.lst targets")
+    log(f"P2: {len(ordered)} patch.lst targets"
+        + (" (LoD-only CD build)" if cd_mode else ""))
 
     if cd_mode:
         universe, cd_paths = load_cd_universe(cd_dir)
@@ -718,13 +742,19 @@ def main(argv=None):
         ordered, finals)
     loose_targets = sorted(t for t in finals if "\\" not in t)
     g1_tsv_path = DEFAULT_G1_TSV if args.g1_tsv is None else args.g1_tsv
-    g1_cmp = _compare_g1_tsv(mpq_members, g1_tsv_path, targets)
+    g1_cmp = _compare_g1_tsv(mpq_members, g1_tsv_path, targets, lod_only=True)
     excel_check = _validate_excel_members(mpq_members, targets)
+    chars_dcc_overrides = sum(
+        1 for k in mpq_members
+        if k.lower().replace("/", "\\").startswith("data\\global\\chars\\")
+        and k.lower().endswith(".dcc")
+    )
 
-    log("P5 CD-base delta-pass results:")
+    log("P5 CD-base delta-pass results (LoD-only):")
     log(f"   patch.lst targets      : {len(ordered)} "
         f"(unique MPQ: {len(mpq_members)}, case-variant pairs: "
-        f"{len(case_variants)}, loose: {len(loose_targets)})")
+        f"{len(case_variants)}, loose: {len(loose_targets)}, "
+        f"chars/*.dcc overrides: {chars_dcc_overrides})")
     log(f"   full payloads won      : {stats['full']}")
     log(f"   delta steps applied    : {stats['delta_applied']}")
     log(f"   delta inapplicable     : {stats['delta_inapplicable']}")
@@ -739,8 +769,11 @@ def main(argv=None):
         f"({dual_audit['source_mpq_counts']})")
     if g1_cmp is not None:
         log(f"   G1 fresh comparison    : {g1_cmp['match_g1_fresh']}/"
-            f"{g1_cmp['g1_fresh_members']} MATCH, "
-            f"{g1_cmp['diff_g1_fresh']} DIFF "
+            f"{g1_cmp['cd_members']} LoD MATCH "
+            f"(fresh_in_114b==True: {g1_cmp['matched_114b_in_g1']}/"
+            f"{g1_cmp['g1_114b_members']}, g1_total={g1_cmp['g1_fresh_members']}), "
+            f"{g1_cmp['diff_g1_fresh']} DIFF, "
+            f"{g1_cmp['chars_dcc_overrides']} chars/*.dcc overrides "
             f"(only_cd={len(g1_cmp['only_in_cd'])}, "
             f"only_g1={len(g1_cmp['only_in_g1'])})")
     log(f"   Excel txt validation   : {excel_check['total']} files -> "

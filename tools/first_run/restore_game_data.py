@@ -150,8 +150,8 @@ _PD2_114B = "81470b762c497a8fcaf9a09990c0e869a4175395ef1fae13bd85cfec7b688ddc"
 _GAME_114B = "0680e266b1fbbc8e7815b0a7c4f67267de38fd9063fceeae2da0306389a52178"
 _GAME_114D = "631066c1649c4ea9ffe48bf97e24c00bca1f7a6759c21150f1a79982589adaaf"
 _D2_LNG_SHA = "443b06d96aea1465b43f25c7921c9e4ea5ee391fed79108b461e232321f77433"
-_PD2_114D_CD_SIZE = 21868019
-_PD2_114D_CD_SHA = "551740407e1f9d1f300d2ede505233ba4e6ba8b10a58268f74c2bbddf09a86d9"
+_PD2_114D_CD_SIZE = 8844490
+_PD2_114D_CD_SHA = "48d859ab9a945742be5a75f866e816d9749eed2187be3e29531dae75e97c43af"
 
 # Last-write times, as Windows FILETIMEs, that the 1.14d Lord of Destruction
 # patcher stamps on the loose files it installs: the PatchHeader.filetime of
@@ -508,8 +508,8 @@ def cd_pins() -> dict:
     }
     files.append(_pin(f"{D14D}/patch_d2.mpq", sources=[_CD_DOC],
                       provenance="CD-PATCH-ASSEMBLED",
-                      note="1,190 unique named members (1,186 G1 match + 4 G2 healed), "
-                           "0 unresolved, 0 shadowed blocks",
+                      note="209 unique named LoD members (209/209 G1 match, "
+                           "0 Classic chars/*.dcc overrides, 0 unresolved, 0 shadowed blocks)",
                       size=_PD2_114D_CD_SIZE, sha256=_PD2_114D_CD_SHA))
     for name, size, sha, extra, sources, note in _CD_LOOSE_114D:
         files.append(_pin(f"{D14D}/{name}", sources=sources,

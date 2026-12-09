@@ -72,6 +72,23 @@ int d2r_apple_asset_validate(const char *path, const char *name, char *error, si
     d2r_mpq_archive *archive = NULL;
     int rc = d2r_mpq_open(&archive, path);
     if (rc != D2R_MPQ_OK) return fail(error, n, d2r_mpq_errstr(rc));
+    /* Classic patch_d2.mpq ships 1-direction stub sprites for Assassin/Druid
+     * that override d2exp.mpq's 16-direction sprites and crash LoD in town. */
+    if (!strcmp(d2r_apple_assets[index].name, "patch_d2.mpq")) {
+        uint8_t *stub = NULL;
+        uint64_t stub_len = 0;
+        if (d2r_mpq_read_file(archive, "data\\global\\chars\\AI\\HD\\AIHDBHMNUHTH.dcc",
+                              &stub, &stub_len) == D2R_MPQ_OK) {
+            int classic_stub = stub && stub_len >= 3 && stub[0] == 0x74 && stub[2] < 8;
+            free(stub);
+            if (classic_stub) {
+                d2r_mpq_close(archive);
+                return fail(error, n,
+                            "Classic patch_d2.mpq overwrites Lord of Destruction "
+                            "sprites; use LoD patch_d2.mpq");
+            }
+        }
+    }
     d2r_mpq_close(archive);
     return 1;
 }

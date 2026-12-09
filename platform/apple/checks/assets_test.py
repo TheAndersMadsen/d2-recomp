@@ -57,6 +57,14 @@ def main():
         (source / "D2.LNG").write_bytes(b"not a pe image")
         run("import", source / "D2.LNG", root, ok=False)
         assert (root / "D2.LNG").read_bytes() == pe
+        classic_patch = build_mpq([
+            ("data\\global\\chars\\AI\\HD\\AIHDBHMNUHTH.dcc",
+             b"\x74\x06\x01" + b"\x00" * 20),
+        ])
+        (source / "PATCH_D2.MPQ").write_bytes(classic_patch)
+        rej = run("import", source / "PATCH_D2.MPQ", root, ok=False)
+        assert "LoD patch_d2.mpq" in rej.stderr, rej.stderr
+        assert (root / "patch_d2.mpq").read_bytes() == archive
         (source / "unknown.mpq").write_bytes(archive)
         run("import", source / "unknown.mpq", root, ok=False)
         (source / "D2DATA.MPQ").unlink()
