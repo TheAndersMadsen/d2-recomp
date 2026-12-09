@@ -75,14 +75,17 @@ enum {
 typedef struct d2r_launch_ctx {
     d2r_apple_session *session;
     d2r_video_backend *capture;
+    d2r_video_upload_indexed8_fn capture_indexed8;
     d2r_memory *mem;
     d2r_apple_launch_config *cfg;
     d2r_user32_backend inner_u32;
     int has_inner_u32;
 
-    /* GDI -> Mode A capture state */
+    /* GDI -> Mode A / Mode B capture state */
     uint32_t last_present_seq;
     uint32_t last_palette_ver;
+    d2r_palette last_pal;
+    int has_pal;
     uint32_t surf_w;
     uint32_t surf_h;
     int surf_handle;
@@ -100,6 +103,7 @@ typedef struct d2r_launch_ctx {
     int unwind_armed;
     void *cleanup_base;             /* owner's pthread cleanup list at setjmp */
     pthread_t owner;
+    uint64_t thread_group;
     uint32_t exit_code;
     atomic_int worker_ended;        /* 0, or the D2R_LAUNCH_JMP_* to take */
     atomic_uint worker_exit_code;
@@ -154,9 +158,10 @@ static void launch_leave_if_asked(d2r_launch_ctx *ctx) {
         launch_unwind(ctx, why);
     }
 }
-/* A thread that cannot continue in guest code and has no stack of its own to
- * unwind to waits here until the host process exits. */
+/* A thread that cannot continue in guest code unwinds via ExitThread when it
+ * is a tracked shim worker so the host can join it and reclaim the arena. */
 static void launch_park_thread(void) {
+    if (d2r_runtime_is_worker_thread()) d2r_ExitThread(0);
     for (;;) pause();
 }
 
@@ -166,6 +171,8 @@ static uint32_t sh_PeekMessageA_launch(d2r_cpu *c, const uint32_t *a) {
     if (ctx) {
         launch_pump_gdi(ctx);
         launch_leave_if_asked(ctx);
+        if (ctx->session && !d2r_apple_session_checkpoint(ctx->session))
+            launch_leave_if_asked(ctx);
     }
     uint32_t rc = (uint32_t)d2r_PeekMessageA(d2r_dispatch_memory(),
                                              a[0], a[1], a[2], a[3], a[4]);
@@ -180,7 +187,21 @@ static uint32_t sh_PeekMessageA_launch(d2r_cpu *c, const uint32_t *a) {
  * the limiter still decides by the clock. */
 static uint32_t sh_Sleep_launch(d2r_cpu *c, const uint32_t *a) {
     (void)c;
-    d2r_Sleep(a[0] ? a[0] : 1u);
+    d2r_launch_ctx *ctx = g_launch_ctx;
+    uint32_t ms = a[0] ? a[0] : 1u;
+    if (ctx && launch_on_owner(ctx)) {
+        while (ms > 0) {
+            if (ctx->session && !d2r_apple_session_checkpoint(ctx->session))
+                launch_leave_if_asked(ctx);
+            launch_leave_if_asked(ctx);
+            uint32_t slice = ms > 20u ? 20u : ms;
+            d2r_Sleep(slice);
+            ms -= slice;
+        }
+        launch_leave_if_asked(ctx);
+        return 0;
+    }
+    d2r_Sleep(ms);
     return 0;
 }
 
@@ -247,6 +268,8 @@ static void launch_late_mem_trap(const d2r_trap_info *info, void *user) {
 
 static void launch_pump_gdi(d2r_launch_ctx *ctx) {
     if (!ctx || !ctx->capture || !ctx->mem) return;
+    if (!d2r_gdi_present_changed(ctx->last_present_seq, ctx->last_palette_ver))
+        return;
     d2r_gdi_present_info gdi;
     uint8_t quads[D2R_GDI_PALETTE_BYTES];
     if (!d2r_gdi_present_snapshot(&gdi, quads)) return;
@@ -265,43 +288,49 @@ static void launch_pump_gdi(d2r_launch_ctx *ctx) {
                                                            (uint32_t)src_bytes);
     if (!src) return;
 
-    size_t need = (size_t)w * (size_t)h;
-    if (need > ctx->shadow32_cap) {
-        uint32_t *buf = (uint32_t *)realloc(ctx->shadow32, need * sizeof(uint32_t));
-        if (!buf) return;
-        ctx->shadow32 = buf;
-        ctx->shadow32_cap = need;
-    }
-
-    if (ctx->surf_handle < 0 || w != ctx->surf_w || h != ctx->surf_h) {
+    if (ctx->surf_handle <= 0 || w != ctx->surf_w || h != ctx->surf_h) {
         int next = ctx->capture->create_surface(ctx->capture->ctx, w, h);
-        if (next < 0) return;
-        if (ctx->surf_handle >= 0 && ctx->capture->destroy_surface)
+        if (next <= 0) return;
+        if (ctx->surf_handle > 0 && ctx->capture->destroy_surface)
             ctx->capture->destroy_surface(ctx->capture->ctx, ctx->surf_handle);
         ctx->surf_handle = next;
         ctx->surf_w = w;
         ctx->surf_h = h;
     }
 
-    d2r_palette pal;
-    for (uint32_t i = 0; i < 256u; ++i) {
-        uint8_t b = quads[i * 4u + 0u];
-        uint8_t g = quads[i * 4u + 1u];
-        uint8_t r = quads[i * 4u + 2u];
-        pal.c[i] = d2r_rgba_pack(r, g, b, 255u);
-    }
-    ctx->capture->set_palette(ctx->capture->ctx, &pal);
-
-    for (uint32_t y = 0; y < h; ++y) {
-        uint32_t src_y = gdi.top_down ? y : (h - 1u - y);
-        const uint8_t *row = src + (size_t)src_y * (size_t)stride;
-        uint32_t *dst = ctx->shadow32 + (size_t)y * (size_t)w;
-        for (uint32_t x = 0; x < w; ++x)
-            dst[x] = pal.c[row[x]];
+    if (!ctx->has_pal || gdi.palette_version != ctx->last_palette_ver) {
+        for (uint32_t i = 0; i < 256u; ++i) {
+            uint8_t b = quads[i * 4u + 0u];
+            uint8_t g = quads[i * 4u + 1u];
+            uint8_t r = quads[i * 4u + 2u];
+            ctx->last_pal.c[i] = d2r_rgba_pack(r, g, b, 255u);
+        }
+        ctx->has_pal = 1;
+        ctx->capture->set_palette(ctx->capture->ctx, &ctx->last_pal);
     }
 
     d2r_rect full = {0u, 0u, w, h};
-    ctx->capture->upload_indices(ctx->capture->ctx, ctx->surf_handle, ctx->shadow32, w, &full);
+    if (ctx->capture_indexed8) {
+        ctx->capture_indexed8(ctx->capture->ctx, ctx->surf_handle, src,
+                              stride, &full, !gdi.top_down);
+    } else {
+        size_t need = (size_t)w * (size_t)h;
+        if (need > ctx->shadow32_cap) {
+            uint32_t *buf = (uint32_t *)realloc(ctx->shadow32, need * sizeof(uint32_t));
+            if (!buf) return;
+            ctx->shadow32 = buf;
+            ctx->shadow32_cap = need;
+        }
+        for (uint32_t y = 0; y < h; ++y) {
+            uint32_t src_y = gdi.top_down ? y : (h - 1u - y);
+            const uint8_t *row = src + (size_t)src_y * (size_t)stride;
+            uint32_t *dst = ctx->shadow32 + (size_t)y * (size_t)w;
+            for (uint32_t x = 0; x < w; ++x)
+                dst[x] = ctx->last_pal.c[row[x]];
+        }
+        ctx->capture->upload_indices(ctx->capture->ctx, ctx->surf_handle,
+                                     ctx->shadow32, w, &full);
+    }
     ctx->capture->present(ctx->capture->ctx, ctx->surf_handle);
 
     ctx->last_present_seq = gdi.present_seq;
@@ -331,11 +360,10 @@ static int launch_check_stop_locked(d2r_launch_ctx *ctx, d2r_user32_msg *out, in
 
 static int wrap_peek_message(void *user, d2r_user32_msg *out, int remove) {
     d2r_launch_ctx *ctx = user;
-    launch_pump_gdi(ctx);
+    /* peek_message runs WITH user32shim's lock held (user32shim.h): never call
+     * d2r_apple_session_checkpoint() or launch_pump_gdi() here. Both run in
+     * unlocked wrappers (sh_PeekMessageA_launch / wrap_wait_message). */
     if (launch_check_stop_locked(ctx, out, remove)) return 1;
-    if (ctx->session && !d2r_apple_session_checkpoint(ctx->session)) {
-        if (launch_check_stop_locked(ctx, out, remove)) return 1;
-    }
     if (!ctx->has_inner_u32 || !ctx->inner_u32.peek_message) return 0;
     for (;;) {
         int got = ctx->inner_u32.peek_message(ctx->inner_u32.user, out, remove);
@@ -605,7 +633,7 @@ static int register_all_adapters(d2r_memory *mem, const d2r_apple_launch_config 
     return 0;
 }
 
-static void reset_all_adapters(int skip_sync_reset) {
+static void reset_all_adapters(int skip_sync_reset, int skip_registry_reset) {
     d2r_user32_set_backend(NULL);
 #ifdef D2R_HAVE_TRUST_ENV
     d2r_trust_env_reset();
@@ -628,7 +656,7 @@ static void reset_all_adapters(int skip_sync_reset) {
     if (!skip_sync_reset) d2r_kernel32_sync_reset();
     d2r_kernel32_files_reset();
     d2r_kernel32_process_reset();
-    d2r_registry_reset();
+    if (!skip_registry_reset) d2r_registry_reset();
     d2r_file_set_root(NULL);
 }
 
@@ -864,7 +892,7 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
 
     if (register_all_adapters(arena, cfg) != 0) {
         fprintf(stderr, "d2r-launch: adapter registration failed\n");
-        reset_all_adapters(0);
+        reset_all_adapters(0, 0);
         d2r_dispatch_shutdown();
         d2r_dynamic_module_unbind();
         d2r_translated_module_unbind();
@@ -878,7 +906,7 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
         d2r_register_shim("KERNEL32.dll", "Sleep", sh_Sleep_launch,
                           1u, D2R_CONV_STDCALL) < 0) {
         fprintf(stderr, "d2r-launch: PeekMessageA/Sleep wrapper registration failed\n");
-        reset_all_adapters(0);
+        reset_all_adapters(0, 0);
         d2r_dispatch_shutdown();
         d2r_dynamic_module_unbind();
         d2r_translated_module_unbind();
@@ -909,9 +937,10 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
     static d2r_launch_ctx ctx;
     memset(&ctx, 0, sizeof ctx);
     ctx.owner = pthread_self();
-    ctx.surf_handle = -1;
+    ctx.surf_handle = 0;
     ctx.session = session;
     ctx.capture = d2r_apple_session_capture_backend(session);
+    ctx.capture_indexed8 = d2r_apple_session_capture_indexed8(session);
     ctx.mem = arena;
     ctx.cfg = cfg;
     if (boot_host) {
@@ -936,7 +965,7 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
     d2r_cpu cpu;
     if (d2r_thread_setup_main(&cpu, arena) != 0) {
         fprintf(stderr, "d2r-launch: d2r_thread_setup_main failed\n");
-        reset_all_adapters(0);
+        reset_all_adapters(0, 0);
         d2r_dispatch_shutdown();
         d2r_dynamic_module_unbind();
         d2r_translated_module_unbind();
@@ -954,6 +983,9 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
     const char *hook = getenv("D2R_TARGET_HOOK");
     if (!hook || strcmp(hook, "off")) (void)d2r_game_target_install();
     d2r_game_target_named(!(hook && !strcmp(hook, "walk-only")));
+
+    d2r_runtime_lifecycle_reset();
+    (void)d2r_thread_group_begin(arena, &ctx.thread_group);
 
     g_launch_ctx = &ctx;
     d2r_kernel32_process_set_exit_hook(launch_on_guest_exit, &ctx);
@@ -985,19 +1017,25 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
 
     /* Publish any final GDI frame before teardown */
     launch_pump_gdi(&ctx);
-    if (ctx.surf_handle >= 0 && ctx.capture && ctx.capture->destroy_surface) {
+    if (ctx.surf_handle > 0 && ctx.capture && ctx.capture->destroy_surface) {
         ctx.capture->destroy_surface(ctx.capture->ctx, ctx.surf_handle);
-        ctx.surf_handle = -1;
+        ctx.surf_handle = 0;
     }
 
-    /* However the launch thread came back (host stop, the game's own exit, a
-     * trap), the game's worker threads are still there: at "Exit Diablo II"
-     * one sleeps in WaitForSingleObject and one spins on GetTickCount. Windows
-     * would end them with the process; here nothing can, and joining them
-     * (d2r_registry_reset, d2r_kernel32_sync_reset) blocks for good -- which
-     * left the app hung on its last frame at full CPU after a guest exit. So
-     * teardown only detaches what lives on this stack and leaves the workers,
-     * the image and the dispatch tables alone until the process exits. */
+    /* Cooperative worker stop + join before releasing dispatch tables / arena.
+     * Keep d2r_registry_reset() for app_main after d2r_dsound_shutdown() so
+     * DirectSound VirtualFree releases succeed while g_vm is still intact. */
+    d2r_file_flush_all();
+    d2r_runtime_set_stopping(1);
+    if (ctx.thread_group)
+        (void)d2r_thread_group_close_admission(ctx.thread_group);
+    d2r_iocp_reset();
+    uint32_t rem_workers = d2r_runtime_join_workers(500) ? 0u
+        : d2r_runtime_active_workers();
+    int joined_all = (rem_workers == 0u) &&
+        (!ctx.thread_group ||
+         d2r_thread_group_join_barrier(ctx.thread_group) == D2R_THREAD_GROUP_COMPLETE);
+
     d2r_cpu_set_trap(launch_late_trap, NULL);
     d2r_mem_set_trap(arena, launch_late_mem_trap, NULL);
     d2r_kernel32_process_set_exit_hook(launch_late_exit, NULL);
@@ -1006,10 +1044,27 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
     d2r_game_target_set(D2R_GAME_TARGET_CURSOR, 0, 0);
     free(ctx.shadow32);
     ctx.shadow32 = NULL;
-    (void)img;
-    (void)merged_targets;
     cfg->stopped_by_host = jmp_rc == D2R_LAUNCH_JMP_STOP;
-    cfg->threads_retained = 1;
+    if (joined_all) {
+        if (ctx.thread_group) {
+            (void)d2r_thread_group_end(ctx.thread_group);
+            ctx.thread_group = 0;
+        }
+        d2r_guest_hook_reset();
+        reset_all_adapters(0, 1);
+        d2r_dispatch_shutdown();
+        d2r_dynamic_module_unbind();
+        d2r_translated_module_unbind();
+        free(merged_targets);
+        d2r_pe_destroy(img);
+        cfg->threads_retained = 0;
+    } else {
+        (void)img;
+        (void)merged_targets;
+        fprintf(stderr, "d2r-launch: retaining arena (%u worker threads still active)\n",
+                rem_workers);
+        cfg->threads_retained = 1;
+    }
     fprintf(stderr, "d2r-launch: DONE rc=%d exit_code=%u gdi_presents=%u iat=%u/%u\n",
             rc, cfg->guest_exit_code, cfg->gdi_presents, cfg->iat_bound, cfg->iat_total);
     return rc;

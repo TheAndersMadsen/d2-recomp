@@ -30,7 +30,10 @@ const char *d2r_apple_platform_game_root(d2r_apple_platform *platform);
 const char *d2r_apple_platform_save_root(d2r_apple_platform *platform);
 void d2r_apple_platform_import(d2r_apple_platform *platform);
 void d2r_apple_platform_set_playing(d2r_apple_platform *platform, int playing);
+void d2r_apple_platform_set_session_ended(d2r_apple_platform *platform, int ended);
 void d2r_apple_platform_background(d2r_apple_platform *platform, int background);
+void d2r_apple_platform_begin_background_task(d2r_apple_platform *platform);
+void d2r_apple_platform_end_background_task(d2r_apple_platform *platform);
 /* What the control layer wants on screen (apple_play.h, window points): where
  * the picture is and every control with its place and state. Called whenever
  * that changed. Returns 1 when the platform shows the controls itself (the

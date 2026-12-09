@@ -41,6 +41,7 @@
 
 #include <stdio.h>
 #include <limits.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -81,9 +82,13 @@ static void u32_reenter(unsigned held) { while (held--) u32_lock(); }
 /* Leaf lock for g_present/g_present_palette only: nothing else is called
  * while it is held. */
 static pthread_mutex_t g_present_lock = PTHREAD_MUTEX_INITIALIZER;
+static atomic_uint g_present_seq_atomic;
+static atomic_uint g_present_pal_atomic;
 static void present_lock(void)   { pthread_mutex_lock(&g_present_lock); }
 static void present_unlock(void) { pthread_mutex_unlock(&g_present_lock); }
 #else
+static atomic_uint g_present_seq_atomic;
+static atomic_uint g_present_pal_atomic;
 static void u32_lock(void)   {}
 static void u32_unlock(void) {}
 static unsigned u32_leave(void) { return 0; }
@@ -2273,6 +2278,8 @@ uint32_t d2r_SetDIBColorTable(d2r_memory *mem, uint32_t hdc, uint32_t start,
         g_present.bpp = o->bpp;
         g_present.palette = g_present_palette;
         g_present.palette_version++;
+        atomic_store_explicit(&g_present_pal_atomic, g_present.palette_version,
+                              memory_order_release);
     }
     present_unlock();
     u32_unlock();
@@ -2292,6 +2299,13 @@ int d2r_gdi_present_snapshot(d2r_gdi_present_info *out,
     present_unlock();
     out->palette = out->palette ? palette : NULL;
     return 1;
+}
+
+int d2r_gdi_present_changed(uint32_t last_seq, uint32_t last_pal_ver) {
+    uint32_t seq = atomic_load_explicit(&g_present_seq_atomic, memory_order_acquire);
+    if (!seq) return 0;
+    uint32_t pal = atomic_load_explicit(&g_present_pal_atomic, memory_order_acquire);
+    return seq != last_seq || pal != last_pal_ver;
 }
 
 uint32_t d2r_CreateFontA(d2r_memory *mem, int32_t height, int32_t width,
@@ -2548,6 +2562,8 @@ int d2r_StretchBlt(uint32_t dst_dc, int32_t x, int32_t y, int32_t w,
         g_present.palette = g_present_palette;
         g_present.present_seq++;
         g_present.present_count++;
+        atomic_store_explicit(&g_present_seq_atomic, g_present.present_seq,
+                              memory_order_release);
         present_unlock();
     }
 
@@ -2697,6 +2713,8 @@ void d2r_user32_reset(void) {
     present_lock();
     memset(&g_present, 0, sizeof(g_present));
     memset(g_present_palette, 0, sizeof(g_present_palette));
+    atomic_store_explicit(&g_present_seq_atomic, 0u, memory_order_release);
+    atomic_store_explicit(&g_present_pal_atomic, 0u, memory_order_release);
     present_unlock();
     g_scratch_top = U32_SCRATCH_BASE;
     g_stretchblt_warned = 0;

@@ -310,6 +310,47 @@ static int32_t mb_to_wide(const cpdef *cp, uint32_t flags, const uint8_t *s,
 static int is_hi_sur(uint16_t c) { return c >= 0xD800u && c <= 0xDBFFu; }
 static int is_lo_sur(uint16_t c) { return c >= 0xDC00u && c <= 0xDFFFu; }
 
+static int is_combining_mark(uint16_t c) {
+    return (c >= 0x0300u && c <= 0x036Fu) ||
+           (c >= 0x1AB0u && c <= 0x1AFFu) ||
+           (c >= 0x1DC0u && c <= 0x1DFFu) ||
+           (c >= 0x20D0u && c <= 0x20FFu) ||
+           (c >= 0xFE20u && c <= 0xFE2Fu);
+}
+
+static uint16_t compose_latin_pair(uint16_t base, uint16_t mark) {
+    static const struct {
+        uint16_t base;
+        uint16_t mark;
+        uint16_t comp;
+    } tbl[] = {
+        {'A', 0x0300u, 0x00C0u}, {'A', 0x0301u, 0x00C1u}, {'A', 0x0302u, 0x00C2u},
+        {'A', 0x0303u, 0x00C3u}, {'A', 0x0308u, 0x00C4u}, {'A', 0x030Au, 0x00C5u},
+        {'C', 0x0327u, 0x00C7u}, {'E', 0x0300u, 0x00C8u}, {'E', 0x0301u, 0x00C9u},
+        {'E', 0x0302u, 0x00CAu}, {'E', 0x0308u, 0x00CBu}, {'I', 0x0300u, 0x00CCu},
+        {'I', 0x0301u, 0x00CDu}, {'I', 0x0302u, 0x00CEu}, {'I', 0x0308u, 0x00CFu},
+        {'N', 0x0303u, 0x00D1u}, {'O', 0x0300u, 0x00D2u}, {'O', 0x0301u, 0x00D3u},
+        {'O', 0x0302u, 0x00D4u}, {'O', 0x0303u, 0x00D5u}, {'O', 0x0308u, 0x00D6u},
+        {'S', 0x030Cu, 0x0160u}, {'U', 0x0300u, 0x00D9u}, {'U', 0x0301u, 0x00DAu},
+        {'U', 0x0302u, 0x00DBu}, {'U', 0x0308u, 0x00DCu}, {'Y', 0x0301u, 0x00DDu},
+        {'Y', 0x0308u, 0x0178u}, {'Z', 0x030Cu, 0x017Du},
+        {'a', 0x0300u, 0x00E0u}, {'a', 0x0301u, 0x00E1u}, {'a', 0x0302u, 0x00E2u},
+        {'a', 0x0303u, 0x00E3u}, {'a', 0x0308u, 0x00E4u}, {'a', 0x030Au, 0x00E5u},
+        {'c', 0x0327u, 0x00E7u}, {'e', 0x0300u, 0x00E8u}, {'e', 0x0301u, 0x00E9u},
+        {'e', 0x0302u, 0x00EAu}, {'e', 0x0308u, 0x00EBu}, {'i', 0x0300u, 0x00ECu},
+        {'i', 0x0301u, 0x00EDu}, {'i', 0x0302u, 0x00EEu}, {'i', 0x0308u, 0x00EFu},
+        {'n', 0x0303u, 0x00F1u}, {'o', 0x0300u, 0x00F2u}, {'o', 0x0301u, 0x00F3u},
+        {'o', 0x0302u, 0x00F4u}, {'o', 0x0303u, 0x00F5u}, {'o', 0x0308u, 0x00F6u},
+        {'s', 0x030Cu, 0x0161u}, {'u', 0x0300u, 0x00F9u}, {'u', 0x0301u, 0x00FAu},
+        {'u', 0x0302u, 0x00FBu}, {'u', 0x0308u, 0x00FCu}, {'y', 0x0301u, 0x00FDu},
+        {'y', 0x0308u, 0x00FFu}, {'z', 0x030Cu, 0x017Eu},
+    };
+    for (uint32_t i = 0; i < sizeof tbl / sizeof tbl[0]; i++)
+        if (tbl[i].base == base && tbl[i].mark == mark)
+            return tbl[i].comp;
+    return 0;
+}
+
 static int32_t wide_to_mb(const cpdef *cp, uint32_t flags, const uint16_t *s,
                           uint32_t n, uint8_t *out, uint8_t defch, int *used,
                           uint32_t *err) {
@@ -359,14 +400,36 @@ static int32_t wide_to_mb(const cpdef *cp, uint32_t flags, const uint16_t *s,
             i++; /* one default character for a whole surrogate pair */
             b = defch;
             *used = 1;
-        } else if (is_hi_sur(c) || is_lo_sur(c) || !sb_encode(cp, c, &b)) {
-            b = defch;
-            *used = 1;
+        } else {
+            int forced_default = 0;
+            if (flags & WC_COMPOSITECHECK) {
+                while (i + 1 < n && is_combining_mark(s[i + 1])) {
+                    uint8_t tmp;
+                    uint16_t comp = compose_latin_pair(c, s[i + 1]);
+                    if (!comp || !sb_encode(cp, comp, &tmp)) break;
+                    c = comp;
+                    i++;
+                }
+                if (i + 1 < n && is_combining_mark(s[i + 1])) {
+                    if (flags & WC_DISCARDNS) {
+                        while (i + 1 < n && is_combining_mark(s[i + 1])) i++;
+                    } else if (flags & WC_DEFAULTCHAR) {
+                        while (i + 1 < n && is_combining_mark(s[i + 1])) i++;
+                        forced_default = 1;
+                    }
+                    /* WC_SEPCHARS (or no subflag): emit base now; next
+                     * iterations handle each uncombined mark separately. */
+                }
+            }
+            if (forced_default || is_hi_sur(c) || is_lo_sur(c) ||
+                !sb_encode(cp, c, &b)) {
+                b = defch;
+                *used = 1;
+            }
         }
         if (out) out[o] = b;
         o++;
     }
-    (void)flags;
     return (int32_t)o;
 }
 
@@ -468,13 +531,6 @@ int32_t d2r_k32t_WideCharToMultiByte(d2r_memory *mem, uint32_t code_page,
         (cb_dst > 0 && !dst) ||
         (cp->utf8 && (default_char || used_default_char))) {
         set_err(D2R_ERROR_INVALID_PARAMETER);
-        return 0;
-    }
-    /* Recognized Win32 request, but composition tables are not implemented.
-     * Fail before reading input or touching either output, including sizing.
-     * This explicit adapter limitation is not Windows composition behavior. */
-    if (flags & WC_COMPOSITECHECK) {
-        set_err(D2R_K32T_ERROR_CALL_NOT_IMPLEMENTED);
         return 0;
     }
     uint8_t defch = 0x3F;

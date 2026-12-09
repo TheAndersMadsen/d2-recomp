@@ -86,6 +86,9 @@ int d2r_apple_session_start(d2r_apple_session *s, d2r_u32_host *host,
 /* Worker only: install this CPU capture backend into serialized GDI/D2Gfx.
  * Detach upstream pointers before run returns. Never call SDL from run. */
 d2r_video_backend *d2r_apple_session_capture_backend(d2r_apple_session *s);
+void d2r_apple_session_set_destination_indexed8(d2r_apple_session *s,
+    d2r_video_upload_indexed8_fn fn);
+d2r_video_upload_indexed8_fn d2r_apple_session_capture_indexed8(d2r_apple_session *s);
 /* Only the active run callback may checkpoint this session. Main, unrelated
  * threads (including guest children), and callbacks for other sessions return 0
  * without saving or parking. 0 also means stop; 1 means allowed to continue.
@@ -114,6 +117,9 @@ int d2r_apple_session_try_join(d2r_apple_session *s, int *result);
  * Uses try_join's audio/input cleanup; audio close may wait for callbacks.
  * Completion does not request lifecycle stop or destroy borrowed resources. */
 int d2r_apple_session_poll_completion(d2r_apple_session *s, int *result);
+/* Main only: set or clear external audio interruption pause without pausing the
+ * cooperative lifecycle or blocking background network/game threads. */
+void d2r_apple_session_set_audio_interrupted(d2r_apple_session *s, int interrupted);
 /* Main only; refuses an unjoined worker, unresolved completion fence, or
  * borrowed audio awaiting checked retirement.
  * Does not invoke/retry the fence; call try_join/poll_completion first.

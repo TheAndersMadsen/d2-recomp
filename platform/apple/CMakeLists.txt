@@ -355,13 +355,27 @@ endif()
 # Use implemented host functions, excluding host_main.c and the old shell sketch.
 # game_control.c is how a host reads what the game shows and names the unit a
 # click is meant for; the control layer below is built on it.
-add_library(d2rshell STATIC "${D2R_ROOT}/platform/host/sdl_video.c"
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    enable_language(OBJC)
+    set(D2R_SHELL_VIDEO_SRC "${D2R_APPLE_DIR}/metal_video.m")
+    set_source_files_properties("${D2R_APPLE_DIR}/metal_video.m" PROPERTIES
+        COMPILE_OPTIONS "-fobjc-arc")
+else()
+    set(D2R_SHELL_VIDEO_SRC "${D2R_ROOT}/platform/host/sdl_video.c")
+endif()
+add_library(d2rshell STATIC "${D2R_SHELL_VIDEO_SRC}"
     "${D2R_ROOT}/platform/host/sdl_input.c"
     "${D2R_ROOT}/platform/host/user32_host_input.c"
     "${D2R_ROOT}/platform/host/game_control.c")
 d2r_c11(d2rshell)
 target_include_directories(d2rshell PUBLIC "${D2R_ROOT}/platform/host")
 target_link_libraries(d2rshell PUBLIC ${D2R_SDL3_TARGET} d2rcore)
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    foreach(framework Metal QuartzCore UIKit)
+        find_library(D2R_SHELL_${framework}_FRAMEWORK ${framework} REQUIRED)
+        target_link_libraries(d2rshell PUBLIC "${D2R_SHELL_${framework}_FRAMEWORK}")
+    endforeach()
+endif()
 add_library(d2rapple_controls STATIC "${D2R_APPLE_DIR}/apple_controls.c"
     "${D2R_APPLE_DIR}/apple_input_sdl.c"
     "${D2R_APPLE_DIR}/apple_user32_input.c")
@@ -440,11 +454,14 @@ if(D2R_APPLE_BUILD_PRIMARY_HOST)
     # Real Authenticode verification + CRYPT32/ADVAPI32/VERSION shims (ADR-004).
     find_package(OpenSSL COMPONENTS Crypto QUIET)
     if(OpenSSL_Crypto_FOUND OR OPENSSL_FOUND)
+        message(STATUS "d2r-apple: OpenSSL found -> D2R_HAVE_TRUST_ENV=1")
         target_sources(d2rgame_primary_host PRIVATE
             "${D2R_ROOT}/runtime/src/authenticode.c"
             "${D2R_ROOT}/runtime/src/trust_env_adapters.c")
         target_compile_definitions(d2rgame_primary_host PUBLIC D2R_HAVE_TRUST_ENV=1)
         target_link_libraries(d2rgame_primary_host PUBLIC OpenSSL::Crypto)
+    else()
+        message(WARNING "d2r-apple: OpenSSL NOT found -> D2R_HAVE_TRUST_ENV disabled!")
     endif()
     # The host's Battle.net key check (apple_network_policy.c) asks the MPQ
     # reader whether d2sfx.mpq / d2char.mpq hold the key names.
@@ -728,8 +745,7 @@ endif()
 # User supplies XCODE_ATTRIBUTE_DEVELOPMENT_TEAM locally; do not overwrite it.
 
 # Explicit Metal compilation and resource copying, independent of generator
-# rules for .metal files. This library is for the future indexed backend;
-# app_main.c currently uses SDL's renderer and does not load it.
+# rules for .metal files. Loaded at runtime by metal_video.m on iOS.
 find_program(D2R_XCRUN xcrun REQUIRED)
 set(D2R_METAL_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 set(D2R_METAL_IR "${D2R_METAL_DIR}/d2r_palette.air")

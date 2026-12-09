@@ -42,6 +42,7 @@ SDL_AudioStream *d2r_sdl_audio_open_renderer(d2r_sdl_audio_render_fn fn,
                                              void *user);
 
 int d2r_sdl_audio_start(SDL_AudioStream *stream);
+void d2r_sdl_audio_set_paused(SDL_AudioStream *stream, int paused);
 void d2r_sdl_audio_close(SDL_AudioStream *stream);
 /* SDL_QuitSubSystem(SDL_INIT_AUDIO); call after closing all streams. */
 void d2r_sdl_audio_quit(void);

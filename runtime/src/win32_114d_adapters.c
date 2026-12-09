@@ -237,14 +237,17 @@ static uint32_t sh_GetProcessId(d2r_cpu *c, const uint32_t *a) {
 }
 
 /* HANDLE OpenProcess(dwDesiredAccess, bInheritHandle, dwProcessId) — 3 args.
- * Bounded refusal: single-process sandbox grants no external process handles. */
+ * Allows opening the current process PID (returning D2R_CURRENT_PROCESS) for
+ * self-diagnostic callers like ErrorManager; external PIDs fail loudly. */
 static uint32_t sh_OpenProcess(d2r_cpu *c, const uint32_t *a) {
     (void)c;
-    atomic_fetch_add(&g_stat_refused, 1);
     if (a[2] == 0) {
+        atomic_fetch_add(&g_stat_refused, 1);
         d2r_SetLastError(D2R_ERROR_INVALID_PARAMETER);
         return 0;
     }
+    if (a[2] == d2r_GetCurrentProcessId()) return D2R_CURRENT_PROCESS;
+    atomic_fetch_add(&g_stat_refused, 1);
     d2r_SetLastError(D2R_ERROR_ACCESS_DENIED);
     return 0;
 }
@@ -624,7 +627,7 @@ static uint32_t sh_ShellExecuteA(d2r_cpu *c, const uint32_t *a) {
 
 static const d2r_win32_114d_entry k_entries[D2R_WIN32_114D_SHIM_COUNT] = {
     {DLL_K32,      "CreateEventW",               4,  D2R_CONV_STDCALL, D2R_SHIM_FULL},
-    {DLL_K32,      "CreateFileW",                7,  D2R_CONV_STDCALL, D2R_SHIM_DIAG},
+    {DLL_K32,      "CreateFileW",                7,  D2R_CONV_STDCALL, D2R_SHIM_FULL},
     {DLL_K32,      "CreateProcessW",             10, D2R_CONV_STDCALL, D2R_SHIM_STUB},
     {DLL_K32,      "GetProcessId",               1,  D2R_CONV_STDCALL, D2R_SHIM_DIAG},
     {DLL_K32,      "OpenProcess",                3,  D2R_CONV_STDCALL, D2R_SHIM_STUB},

@@ -62,6 +62,7 @@ typedef struct map_obj {
     uint64_t    size;           /* mapping size in bytes                   */
     uint32_t    region;         /* backing region base (arena address)     */
     uint32_t    region_prot;    /* D2R_PAGE_* of the region                */
+    uint32_t    handle_closed;  /* 1 once CloseHandle closed the handle    */
     char        name[D2R_W_NAME_MAX]; /* "" = unnamed                      */
 } map_obj;
 
@@ -202,6 +203,7 @@ int32_t d2r_kernel32_w_guest_wide_to_acp(d2r_memory *mem, uint32_t waddr,
         rc = n;
     }
     free(heap);
+    d2r_kernel32_files_set_close_fallback(d2r_kernel32_w_close_handle);
     return rc;
 }
 
@@ -235,8 +237,25 @@ static uint32_t wide_guest_path(d2r_cpu *c, uint32_t waddr, char *full) {
 
 static map_obj *map_of_handle_locked(uint32_t h) {
     for (uint32_t i = 0; i < D2R_W_MAX_MAPPINGS; i++)
-        if (g_maps[i].handle && g_maps[i].handle == h) return &g_maps[i];
+        if (g_maps[i].handle && !g_maps[i].handle_closed &&
+            g_maps[i].handle == h)
+            return &g_maps[i];
     return NULL;
+}
+
+static int map_has_views_locked(uint32_t map_idx) {
+    for (uint32_t i = 0; i < D2R_W_MAX_VIEWS; i++)
+        if (g_views[i].in_use && g_views[i].map == map_idx) return 1;
+    return 0;
+}
+
+static void map_release_if_orphaned_locked(uint32_t map_idx) {
+    map_obj *m = &g_maps[map_idx];
+    if (!m->handle || !m->handle_closed || map_has_views_locked(map_idx))
+        return;
+    if (m->region && m->mem)
+        d2r_VirtualFree(m->mem, m->region, 0, D2R_MEM_RELEASE);
+    memset(m, 0, sizeof *m);
 }
 
 static view_rec *view_of_base_locked(uint32_t base) {
@@ -340,7 +359,8 @@ static uint32_t create_mapping(d2r_cpu *c, uint32_t hfile, uint32_t protect,
     pthread_mutex_lock(&g_mu);
     if (name_addr) { /* named objects coalesce, size ignored (MSDN)      */
         for (uint32_t i = 0; i < D2R_W_MAX_MAPPINGS; i++) {
-            if (!g_maps[i].handle || g_maps[i].name[0] == '\0') continue;
+            if (!g_maps[i].handle || g_maps[i].handle_closed ||
+                g_maps[i].name[0] == '\0') continue;
             if (strcasecmp(g_maps[i].name, name) == 0) {
                 uint32_t h = g_maps[i].handle;
                 pthread_mutex_unlock(&g_mu);
@@ -493,7 +513,9 @@ static uint32_t sh_UnmapViewOfFile(d2r_cpu *c, const uint32_t *a) {
         return 0;
     }
     int ok = view_write_back_locked(c->mem, v);
+    uint32_t map_idx = v->map;
     v->in_use = 0;
+    map_release_if_orphaned_locked(map_idx);
     pthread_mutex_unlock(&g_mu);
     if (!ok) d2r_SetLastError(D2R_W_ERROR_WRITE_FAULT);
     return (uint32_t)ok;
@@ -642,7 +664,7 @@ static uint32_t sh_FindFirstFileW(d2r_cpu *c, const uint32_t *a) {
         for (uint32_t i = 0; i < name_len[f]; i++) {
             uint16_t unit =
                 i < n ? acp_to_wide_unit(a_data[a_off[f] + i]) : 0;
-            d2r_store16(c->mem, a[1] + 2u * (w_off[f] + i), unit, 0);
+            d2r_store16(c->mem, a[1] + w_off[f] + 2u * i, unit, 0);
         }
     }
     return h;
@@ -669,7 +691,7 @@ static uint32_t sh_GetTempPathW(d2r_cpu *c, const uint32_t *a) {
     static const char dir[] = "C:\\Temp\\";
     uint32_t len = (uint32_t)sizeof dir - 1;
     if (a[0] == 0 || a[1] == 0) return 0;
-    if (a[0] < len) return len + 1; /* required size incl NUL */
+    if (a[0] <= len) return len + 1; /* required size incl NUL */
     if (!guest_ok(c->mem, a[1], 2u * (len + 1u), D2R_PROT_WRITE)) {
         d2r_SetLastError(D2R_ERROR_NOACCESS);
         return 0;
@@ -857,11 +879,11 @@ static uint32_t date_time(d2r_cpu *c, const uint32_t *a, int wide,
                 snprintf(out, sizeof out, "%02u%s", st[4], marker);
             else
                 snprintf(out, sizeof out, "%u%s",
-                         st[4] % 12u ? st[4] : 12u, marker);
+                         st[4] % 12u ? (st[4] % 12u) : 12u, marker);
         } else {
             uint32_t h = sel & D2R_W_TIME_FORCE24HOURFORMAT
                              ? st[4]
-                             : (st[4] % 12u ? st[4] : 12u);
+                             : (st[4] % 12u ? (st[4] % 12u) : 12u);
             snprintf(out, sizeof out, sel & D2R_W_TIME_FORCE24HOURFORMAT
                                           ? "%02u:%02u:%02u"
                                           : "%u:%02u:%02u",
@@ -1066,6 +1088,7 @@ int d2r_register_kernel32_w(void) {
                                  "access, failures via SetLastError",
                                  D2R_SHIM_FULL) != 0)
             rc = -1;
+    d2r_kernel32_files_set_close_fallback(d2r_kernel32_w_close_handle);
     return rc;
 }
 
@@ -1114,6 +1137,15 @@ int d2r_kernel32_w_close_handle(uint32_t handle) {
     for (uint32_t i = 0; i < D2R_W_MAX_SNAPSHOTS; i++) {
         if (g_snaps[i].in_use && g_snaps[i].handle == handle) {
             g_snaps[i].in_use = 0;
+            pthread_mutex_unlock(&g_mu);
+            return 1;
+        }
+    }
+    for (uint32_t i = 0; i < D2R_W_MAX_MAPPINGS; i++) {
+        if (g_maps[i].handle && !g_maps[i].handle_closed &&
+            g_maps[i].handle == handle) {
+            g_maps[i].handle_closed = 1;
+            map_release_if_orphaned_locked(i);
             pthread_mutex_unlock(&g_mu);
             return 1;
         }

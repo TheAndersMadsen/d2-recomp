@@ -6,9 +6,15 @@ static void *open_output(void *user, d2r_dsound_output_render_fn render,
     (void)user;
     return d2r_sdl_audio_open_renderer(render, render_user);
 }
+static void pause_output(void *user, void *stream, int paused) {
+    (void)user;
+    d2r_sdl_audio_set_paused(stream, paused);
+}
 static int start_output(void *user, void *stream) {
     (void)user;
-    return d2r_sdl_audio_start(stream);
+    int rc = d2r_sdl_audio_start(stream);
+    if (rc == 0) d2r_dsound_output_set_pause_hook(stream, pause_output);
+    return rc;
 }
 static void close_output(void *user, void *stream) {
     (void)user;

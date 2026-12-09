@@ -716,10 +716,16 @@ static uint32_t a_WaitForMultipleObjects(d2r_cpu *c, const uint32_t *a) {
         atomic_fetch_add(&st_wait_polls, 1);
         struct timespec ts = {0, 1000000L};
         nanosleep(&ts, NULL);
+        if (d2r_runtime_worker_checkpoint()) {
+            rc = D2R_WAIT_FAILED;
+            goto out;
+        }
     }
 out:
     for (uint32_t i = 0; i < got; i++)
         if (objs[i].ev) ev_unref(objs[i].ev);
+    if (rc == D2R_WAIT_FAILED && d2r_runtime_is_stopping())
+        d2r_runtime_worker_exit_if_stopping();
     if (err) d2r_SetLastError(err);
     return rc;
 }
@@ -1019,10 +1025,15 @@ const d2r_kernel32_sync_entry *d2r_kernel32_sync_table(uint32_t *count) {
     return k_table;
 }
 
+int d2r_k32sync_thread_holds_cs(void) {
+    return t_nheld > 0;
+}
+
 int d2r_register_kernel32_sync(void) {
     uint32_t n;
     const d2r_kernel32_sync_entry *t = d2r_kernel32_sync_table(&n);
     d2r_overlapped_set_event_hook(iocp_set_event);
+    d2r_runtime_set_holds_cs_hook(d2r_k32sync_thread_holds_cs);
     for (uint32_t i = 0; i < n; i++)
         if (d2r_register_shim_ex("KERNEL32.dll", t[i].name, t[i].fn,
                                  t[i].nargs, t[i].conv, "kernel32_sync",

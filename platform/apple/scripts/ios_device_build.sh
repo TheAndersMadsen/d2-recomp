@@ -197,6 +197,22 @@ esac
 
 if [ "$SKIP_BUILD" -eq 0 ]; then
     echo "== configuring d2r-ios (device, arm64, $JOBS shard jobs)"
+    EXTRA_CMAKE=()
+    if [ -n "${D2R_OPENSSL_ROOT:-}" ]; then
+        EXTRA_CMAKE+=("-DOPENSSL_ROOT_DIR=$D2R_OPENSSL_ROOT" "-DCMAKE_PREFIX_PATH=$D2R_OPENSSL_ROOT")
+    fi
+    if [ -n "${D2R_CHECKREV_LIB:-}" ]; then
+        EXTRA_CMAKE+=("-DD2R_CHECKREV_LIB=$D2R_CHECKREV_LIB")
+    fi
+    if [ -n "${D2R_CHECKREV_SHA256:-}" ]; then
+        EXTRA_CMAKE+=("-DD2R_CHECKREV_SHA256=$D2R_CHECKREV_SHA256")
+    fi
+    if [ -n "${D2R_WARDEN_MAIEV_LIB:-}" ]; then
+        EXTRA_CMAKE+=("-DD2R_WARDEN_MAIEV_LIB=$D2R_WARDEN_MAIEV_LIB")
+    fi
+    if [ -n "${D2R_WARDEN_MAIEV_SHA256:-}" ]; then
+        EXTRA_CMAKE+=("-DD2R_WARDEN_MAIEV_SHA256=$D2R_WARDEN_MAIEV_SHA256")
+    fi
     cmake -G Ninja -S "$REPO/platform/apple" -B "$BUILD_DIR" \
         -DCMAKE_SYSTEM_NAME=iOS \
         -DCMAKE_OSX_SYSROOT=iphoneos \
@@ -214,7 +230,8 @@ if [ "$SKIP_BUILD" -eq 0 ]; then
         -DD2R_GAME_VERSION=auto \
         -DD2R_GAME_SOURCE_DIR="$GAME_SRC" \
         -DD2R_GAME_IMAGE="$GAME_SRC/Game.exe" \
-        -DD2R_GAME_COMPILE_JOBS="$JOBS"
+        -DD2R_GAME_COMPILE_JOBS="$JOBS" \
+        ${EXTRA_CMAKE[@]+"${EXTRA_CMAKE[@]}"}
     if [ "$CONFIGURE_ONLY" -eq 1 ]; then
         echo "OK: configured $BUILD_DIR"
         exit 0

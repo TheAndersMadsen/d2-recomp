@@ -105,31 +105,52 @@ static void locale_semantics(void) {
     for (unsigned i = 0; i < 4; i++) EXPECT(gcall(getters[i], 0), 0x409u);
 }
 
-static void composition_gap_policy(void) {
-    /* Windows composes e + grave to CP1252 E8. This adapter cannot yet do
-     * that: 0/120, with untouched output, is our explicit compatibility gap.
-     * These assertions prove rejection, NOT Windows composition fidelity. */
-    const uint16_t decomposed[] = {'e', 0x300, 0};
+static void composition_semantics(void) {
+    /* Windows composes e + grave (U+0300) to CP1252/CP437/Latin-1 precomposed e-grave. */
+    const uint16_t decomposed[] = {'e', 0x0300u, 0};
     const uint32_t pages[] = {1252u, 437u, 28591u};
-    const uint32_t flags[] = {0x200u, 0x210u, 0x220u, 0x240u, 0x600u};
+    const uint8_t  expected_bytes[] = {0xE8u, 0x8Au, 0xE8u};
+    const uint32_t flags[] = {0x200u, 0x210u, 0x220u, 0x240u, 0x600u, 0x250u};
     gputws(S1, decomposed);
     for (unsigned p = 0; p < 3; p++) {
-        for (unsigned f = 0; f < 5; f++) {
-            for (unsigned sizing = 0; sizing < 2; sizing++) {
-                gfill(D1, 0xcc, 16); gfill(D2, 0xa5, 4); clear_error();
-                EXPECT(gcall("WideCharToMultiByte", 8, pages[p], flags[f], S1, 2u,
-                             sizing ? 0u : D1, sizing ? 0u : 8u, 0u, D2), 0);
-                EXPECT(last_error(), 120);
-                EXPECT(g32(D1), 0xccccccccu);
-                EXPECT(g32(D2), 0xa5a5a5a5u);
-            }
+        for (unsigned f = 0; f < sizeof flags / sizeof flags[0]; f++) {
+            clear_error();
+            gfill(D1, 0xcc, 16); gfill(D2, 0xa5, 4);
+            EXPECT(gcall("WideCharToMultiByte", 8, pages[p], flags[f], S1, 2u,
+                         0u, 0u, 0u, D2), 1);
+            EXPECT(g32(D2), 0);
+            EXPECT(g32(D1), 0xccccccccu);
+            EXPECT(gcall("WideCharToMultiByte", 8, pages[p], flags[f], S1, 2u,
+                         D1, 8u, 0u, D2), 1);
+            EXPECT(g8(D1), expected_bytes[p]);
+            EXPECT(g32(D2), 0);
         }
     }
+    /* Exact Game.exe 1.14d chat flags (0x250 = WC_COMPOSITECHECK | WC_DEFAULTCHAR | WC_DISCARDNS). */
+    const uint16_t chat[] = {'h', 'e', 'l', 'l', 'o', 0};
+    gputws(S1, chat);
+    gfill(D1, 0xcc, 16); gfill(D2, 0xa5, 4);
+    EXPECT(gcall("WideCharToMultiByte", 8, 1252u, 0x250u, S1, 0xFFFFFFFFu,
+                 D1, 16u, 0u, D2), 6);
+    EXPECT(g8(D1 + 0), 'h'); EXPECT(g8(D1 + 4), 'o'); EXPECT(g8(D1 + 5), 0);
+    EXPECT(g32(D2), 0);
+    /* Uncomposable combining mark under WC_DISCARDNS (0x210 / 0x250) keeps base char. */
+    const uint16_t uncomp[] = {'x', 0x0301u, 0};
+    gputws(S1, uncomp);
+    EXPECT(gcall("WideCharToMultiByte", 8, 1252u, 0x250u, S1, 2u, D1, 8u, 0u, D2), 1);
+    EXPECT(g8(D1), 'x'); EXPECT(g32(D2), 0);
+    /* Uncomposable under WC_DEFAULTCHAR alone (0x240) replaces cluster with defch. */
+    EXPECT(gcall("WideCharToMultiByte", 8, 1252u, 0x240u, S1, 2u, D1, 8u, 0u, D2), 1);
+    EXPECT(g8(D1), '?'); EXPECT(g32(D2), 1);
+    /* Uncomposable under WC_SEPCHARS (0x220) keeps base + default char for mark. */
+    EXPECT(gcall("WideCharToMultiByte", 8, 1252u, 0x220u, S1, 2u, D1, 8u, 0u, D2), 2);
+    EXPECT(g8(D1), 'x'); EXPECT(g8(D1 + 1), '?'); EXPECT(g32(D2), 1);
     /* Valid on single-byte pages does not make COMPOSITECHECK valid on UTF-8. */
     clear_error();
     EXPECT(gcall("WideCharToMultiByte", 8, 65001u, 0x200u, S1, 2u, D1, 8u, 0u, 0u), 0);
     EXPECT(last_error(), 1004);
     /* Without composition the exact CP1252 table/substitution path remains. */
+    gputws(S1, decomposed);
     EXPECT(gcall("WideCharToMultiByte", 8, 1252u, 0u, S1, 2u, D1, 8u, 0u, D2), 2);
     EXPECT(g8(D1), 'e'); EXPECT(g8(D1 + 1), '?'); EXPECT(g32(D2), 1);
     const uint16_t precomposed[] = {0xe8, 0}; gputws(S1, precomposed);
@@ -142,7 +163,7 @@ static void test_text_semantics(void) {
     compare_semantics();
     conversion_semantics();
     locale_semantics();
-    composition_gap_policy();
+    composition_semantics();
     EXPECT(cpu_traps, 0);
     printf("text_semantics: %u checks, %d failures\n", semantic_checks, failures - before);
 }

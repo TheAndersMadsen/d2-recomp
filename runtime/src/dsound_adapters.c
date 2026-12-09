@@ -69,7 +69,8 @@ static guest_allocation *allocations;
 /* Lifecycle is serialized by the host, separately from render/COM locking.
  * Never hold mutex while joining a renderer: it may be waiting for mutex. */
 static d2r_dsound_output_hooks output_hooks;
-static void *output_stream, *output_user;
+static void *output_stream, *output_user, *output_pause_stream;
+static d2r_dsound_output_pause_fn output_pause_fn;
 static object objects[D2R_DSOUND_MAX_BUFFERS + 16];
 static const uint8_t iid_unknown[16] = {0,0,0,0,0,0,0,0,0xc0,0,0,0,0,0,0,0x46};
 static const uint8_t iid_device[16] = {0x83,0xfa,0x9a,0x27,0x81,0x49,0xce,0x11,0xa5,0x21,0,0x20,0xaf,0x0b,0xe5,0x60};
@@ -456,24 +457,41 @@ int d2r_dsound_init(d2r_memory *mem,d2r_dsound_mode requested) {
     pthread_mutex_unlock(&mutex); return 0;
 }
 int d2r_dsound_output_open(const d2r_dsound_output_hooks *hooks, void *user) {
-    if (!hooks || !hooks->open || !hooks->start || !hooks->close || output_stream)
+    if (!hooks || !hooks->open || !hooks->start || !hooks->close)
         return -1;
     pthread_mutex_lock(&mutex);
-    int ready=memory && !retiring && mode==D2R_DSOUND_MIX;
+    int ready=memory && !retiring && mode==D2R_DSOUND_MIX && !output_stream;
     pthread_mutex_unlock(&mutex);
     if (!ready) return -1;
     d2r_dsound_output_hooks h=*hooks;
     void *stream=h.open(user,d2r_dsound_render_callback,NULL);
     if (!stream) return -1;
     if (h.start(user,stream)) { h.close(user,stream); return -1; }
+    pthread_mutex_lock(&mutex);
     output_hooks=h; output_user=user; output_stream=stream;
+    d2r_dsound_output_pause_fn pfn=(output_pause_stream==stream) ? output_pause_fn : NULL;
+    int is_paused=paused;
+    pthread_mutex_unlock(&mutex);
+    if (is_paused && pfn) pfn(user, stream, 1);
     return 0;
 }
+void d2r_dsound_output_set_pause_hook(void *stream, d2r_dsound_output_pause_fn fn) {
+    pthread_mutex_lock(&mutex);
+    output_pause_stream=stream;
+    output_pause_fn=fn;
+    pthread_mutex_unlock(&mutex);
+}
 void d2r_dsound_output_close(void) {
-    if (!output_stream) return;
-    output_hooks.close(output_user,output_stream);
+    pthread_mutex_lock(&mutex);
+    void *stream=output_stream;
+    void *user=output_user;
+    void (*close_fn)(void *, void *)=output_hooks.close;
     output_stream=NULL; output_user=NULL;
+    output_pause_stream=NULL; output_pause_fn=NULL;
     memset(&output_hooks,0,sizeof output_hooks);
+    pthread_mutex_unlock(&mutex);
+    if (!stream || !close_fn) return;
+    close_fn(user,stream);
 }
 int d2r_dsound_try_shutdown(void) {
     /* Preserve the output hook contract: final callbacks can still render
@@ -571,5 +589,14 @@ void d2r_dsound_render_callback(void *user,float *out,uint32_t frames) {
 }
 
 void d2r_dsound_set_paused(int value) {
-    pthread_mutex_lock(&mutex); paused=value!=0; pthread_mutex_unlock(&mutex);
+    pthread_mutex_lock(&mutex);
+    int next=value!=0;
+    int changed=(paused!=next);
+    paused=next;
+    d2r_dsound_output_pause_fn pfn=(output_stream && output_pause_stream==output_stream)
+        ? output_pause_fn : NULL;
+    void *user=output_user;
+    void *stream=output_stream;
+    pthread_mutex_unlock(&mutex);
+    if (changed && pfn) pfn(user, stream, next);
 }

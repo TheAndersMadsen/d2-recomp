@@ -428,6 +428,24 @@ int      d2r_QueryPerformanceCounter(int64_t *counter);
 int      d2r_QueryPerformanceFrequency(int64_t *frequency);
 /* Sleep(dwMilliseconds). */
 void     d2r_Sleep(uint32_t milliseconds);
+
+/* Cooperative runtime lifecycle control for pause/resume (iOS backgrounding),
+ * monotonic clock freeze (Single Player suspend), open-file flushing, and
+ * clean worker teardown before 4 GiB arena release. */
+void     d2r_runtime_lifecycle_reset(void);
+void     d2r_runtime_set_holds_cs_hook(int (*fn)(void));
+void     d2r_runtime_set_clock_freeze(int enabled);
+void     d2r_runtime_set_paused(int paused);
+int      d2r_runtime_is_paused(void);
+void     d2r_runtime_set_stopping(int stopping);
+int      d2r_runtime_is_stopping(void);
+int      d2r_runtime_is_worker_thread(void);
+void     d2r_runtime_worker_exit_if_stopping(void);
+int      d2r_runtime_worker_checkpoint(void);
+int      d2r_runtime_wait_workers_parked(uint32_t timeout_ms);
+uint32_t d2r_runtime_active_workers(void);
+int      d2r_runtime_join_workers(uint32_t timeout_ms);
+void     d2r_file_flush_all(void);
 /* GetSystemTimeAsFileTime(lpSystemTimeAsFileTime) — 100 ns units since
  * 1601-01-01 UTC, written to the guest buffer. */
 void     d2r_GetSystemTimeAsFileTime(d2r_memory *mem, uint32_t ft_addr);

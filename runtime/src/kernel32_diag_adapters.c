@@ -147,16 +147,20 @@ const d2r_k32diag_binding *d2r_kernel32_diag_table(uint32_t *count) {
 }
 
 int d2r_register_kernel32_diag(void) {
-    for (uint32_t i = 0; i < sizeof g_bindings / sizeof g_bindings[0]; i++)
+    for (uint32_t i = 0; i < sizeof g_bindings / sizeof g_bindings[0]; i++) {
+        d2r_shim_level lvl = (strcmp(g_bindings[i].name, "FlushInstructionCache") == 0 ||
+                              strcmp(g_bindings[i].name, "ReadProcessMemory") == 0)
+                                 ? D2R_SHIM_FULL
+                                 : D2R_SHIM_DIAG;
         if (d2r_register_shim_ex(K32, g_bindings[i].name, g_bindings[i].fn,
                                  g_bindings[i].nargs, D2R_CONV_STDCALL,
                                  "kernel32_diag",
-                                 "diagnostic seams with deviations: no-op "
-                                 "FlushInstructionCache, log-and-return "
-                                 "FatalAppExitA, refused CreateProcessA, "
+                                 "diagnostic seams: no-op FlushInstructionCache, "
+                                 "log-and-return FatalAppExitA, refused CreateProcessA, "
                                  "own-process ReadProcessMemory",
-                                 D2R_SHIM_DIAG) != 0)
+                                 lvl) != 0)
             return -1;
+    }
     return 0;
 }
 

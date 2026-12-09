@@ -28,6 +28,8 @@ void d2r_apple_lifecycle_stop(d2r_apple_lifecycle *state);
  * is reported as -1, never as success. This is a hook, not a D2 save routine.
  * Other guest threads need their own coordinated host safe-point policy. */
 int d2r_apple_lifecycle_checkpoint(d2r_apple_lifecycle *state);
+int d2r_apple_lifecycle_wait_parked(d2r_apple_lifecycle *state,
+                                    uint32_t timeout_ms);
 void d2r_apple_lifecycle_snapshot(d2r_apple_lifecycle *state,
                                 d2r_apple_lifecycle_status *out);
 #endif

@@ -16,6 +16,11 @@ typedef int (*d2r_game_session_run)(d2r_game_session *, void *);
  * permit create-new-before-destroy-old resolution changes. */
 d2r_game_session *d2r_game_session_create(const d2r_video_backend *destination,
                                           uint32_t max_pixels);
+/* Main thread, before start: attach optional Mode B 8-bit indexed upload
+ * function for `destination`. capture_indexed8() returns non-NULL iff set. */
+void d2r_game_session_set_destination_indexed8(d2r_game_session *s,
+                                               d2r_video_upload_indexed8_fn fn);
+d2r_video_upload_indexed8_fn d2r_game_session_capture_indexed8(d2r_game_session *s);
 /* CPU-only Mode A backend: install in a guest-thread GDI bridge or D2Gfx driver.
  * Exactly one serialized producer may use it. upload copies shadow32 immediately;
  * present publishes pixels+palette as one immutable frame. Guest writers must

@@ -108,6 +108,16 @@ int d2r_sdl_audio_start(SDL_AudioStream *stream)
     return SDL_ResumeAudioStreamDevice(stream) ? 0 : -1;
 }
 
+void d2r_sdl_audio_set_paused(SDL_AudioStream *stream, int paused)
+{
+    if (!stream)
+        return;
+    if (paused)
+        SDL_PauseAudioStreamDevice(stream);
+    else
+        SDL_ResumeAudioStreamDevice(stream);
+}
+
 void d2r_sdl_audio_close(SDL_AudioStream *stream)
 {
     sdl_audio_ctx *ctx;

@@ -75,8 +75,20 @@ void d2r_apple_platform_set_playing(d2r_apple_platform *platform, int playing) {
     if (platform) platform->playing = playing;
 }
 
+void d2r_apple_platform_set_session_ended(d2r_apple_platform *platform, int ended) {
+    (void)platform; (void)ended;
+}
+
 void d2r_apple_platform_background(d2r_apple_platform *platform, int background) {
     if (platform) platform->background = background;
+}
+
+void d2r_apple_platform_begin_background_task(d2r_apple_platform *platform) {
+    (void)platform;
+}
+
+void d2r_apple_platform_end_background_task(d2r_apple_platform *platform) {
+    (void)platform;
 }
 
 int d2r_apple_platform_hud(d2r_apple_platform *platform, const d2r_apple_hud *hud) {

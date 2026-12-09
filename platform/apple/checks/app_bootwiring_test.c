@@ -50,10 +50,15 @@ void d2r_apple_platform_set_playing(d2r_apple_platform *p, int playing) {
     assert(SDL_IsMainThread() && p == &platform && !playing);
     ++playing_calls;
 }
+void d2r_apple_platform_set_session_ended(d2r_apple_platform *p, int ended) {
+    (void)p; (void)ended;
+}
 void d2r_apple_platform_background(d2r_apple_platform *p, int background) {
     assert(SDL_IsMainThread() && p == &platform);
     (void)background;
 }
+void d2r_apple_platform_begin_background_task(d2r_apple_platform *p) { (void)p; }
+void d2r_apple_platform_end_background_task(d2r_apple_platform *p) { (void)p; }
 int d2r_apple_platform_hud(d2r_apple_platform *p, const d2r_apple_hud *hud) {
     assert(SDL_IsMainThread() && p == &platform && hud);
     return 0;

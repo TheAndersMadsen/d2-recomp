@@ -162,6 +162,12 @@ struct d2r_video_backend {
     void (*present)(void *ctx, int handle);
 };
 
+/* Optional Mode B 8-bit indexed upload hook registered separately so
+ * d2r_video_backend's 7-field ABI stays unchanged. */
+typedef void (*d2r_video_upload_indexed8_fn)(
+    void *ctx, int handle, const uint8_t *src8,
+    uint32_t src_pitch_bytes, const d2r_rect *r, int bottom_up);
+
 /* ------------------------------------------------------------------ *
  * Mode A hot path — implemented in runtime/src/palette.c.
  * d2r_palette_apply_row is the SIMD seam: swap the inner loop for

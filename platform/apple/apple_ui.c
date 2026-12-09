@@ -212,7 +212,19 @@ void d2r_apple_ui_keyboard(d2r_apple_ui *ui, int visible) {
     ui->keyboard = visible != 0;
     if (visible) {
         text_area(ui);
-        SDL_StartTextInput(ui->window);
+        SDL_PropertiesID props = SDL_CreateProperties();
+        if (props) {
+            SDL_SetNumberProperty(props, SDL_PROP_TEXTINPUT_TYPE_NUMBER,
+                                  SDL_TEXTINPUT_TYPE_TEXT);
+            SDL_SetNumberProperty(props, SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER,
+                                  SDL_CAPITALIZE_NONE);
+            SDL_SetBooleanProperty(props, SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN,
+                                   false);
+            SDL_StartTextInputWithProperties(ui->window, props);
+            SDL_DestroyProperties(props);
+        } else {
+            SDL_StartTextInput(ui->window);
+        }
     } else {
         SDL_StopTextInput(ui->window);
     }

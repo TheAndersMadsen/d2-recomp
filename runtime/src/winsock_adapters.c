@@ -8,9 +8,13 @@
 #include <fcntl.h>
 #include <ifaddrs.h>
 #include <limits.h>
+#include <net/if.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 #include <poll.h>
 #include <pthread.h>
 #include <stdarg.h>
@@ -97,6 +101,9 @@ uint32_t d2r_winsock_error_from_errno(int e) {
     case EHOSTDOWN: return D2R_WSAEHOSTDOWN;
 #endif
     case EHOSTUNREACH: return D2R_WSAEHOSTUNREACH;
+#ifdef ECANCELED
+    case ECANCELED: return D2R_WSAECONNABORTED;
+#endif
     default: return D2R_WSAEINVAL; /* No host errno leaks into the guest ABI. */
     }
 }
@@ -696,8 +703,11 @@ static int address_in(d2r_memory *m, uint32_t p, uint32_t n, struct sockaddr_in 
     out->sin_len = sizeof *out;
 #endif
     /* Port and address are byte arrays on the wire, independent of host endian. */
-    memcpy(&out->sin_port, d2r_mem_host_ptr(m, p + 2, 2), 2);
-    memcpy(&out->sin_addr, d2r_mem_host_ptr(m, p + 4, 4), 4);
+    const void *p_port = d2r_mem_host_ptr(m, p + 2, 2);
+    const void *p_addr = d2r_mem_host_ptr(m, p + 4, 4);
+    if (!p_port || !p_addr) { fail(D2R_WSAEFAULT); return 0; }
+    memcpy(&out->sin_port, p_port, 2);
+    memcpy(&out->sin_addr, p_addr, 4);
     return 1;
 }
 static int address_output_ok(d2r_memory *m, uint32_t p, uint32_t len, int optional) {
@@ -726,10 +736,53 @@ static uint32_t address_call(d2r_cpu *c, const uint32_t *a, int connecting) {
         /* State changes and nonblocking connect are serialized with select.
          * Blocking connect does not need its completion tracked. */
         pthread_mutex_lock(&lock);
+        int fd = s->fd;
         int nb = s->nonblock;
-        if (!nb) pthread_mutex_unlock(&lock);
-        rc = connect(s->fd, (struct sockaddr *)&addr, sizeof addr); error = errno;
+        int orig_fl = -1;
+        if (!nb) {
+            orig_fl = fcntl(fd, F_GETFL, 0);
+            if (orig_fl >= 0 && !(orig_fl & O_NONBLOCK))
+                (void)fcntl(fd, F_SETFL, orig_fl | O_NONBLOCK);
+        }
+        pthread_mutex_unlock(&lock);
+        do {
+            rc = connect(fd, (struct sockaddr *)&addr, sizeof addr);
+            error = errno;
+        } while (!nb && rc < 0 && error == EINTR);
+        if (!nb && rc < 0 && error == EINPROGRESS) {
+            for (;;) {
+                if (d2r_runtime_worker_checkpoint()) {
+                    rc = -1; error = ECANCELED; break;
+                }
+                struct pollfd pfd = {fd, POLLOUT, 0};
+                int pr = poll(&pfd, 1, 20);
+                if (pr < 0) {
+                    if (errno == EINTR) continue;
+                    rc = -1; error = errno; break;
+                }
+                pthread_mutex_lock(&lock);
+                int still_live = s->live && depth;
+                pthread_mutex_unlock(&lock);
+                if (!still_live) { rc = -1; error = ECANCELED; break; }
+                if (pr > 0) {
+                    int soerr = 0; socklen_t elen = sizeof soerr;
+                    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &soerr, &elen) < 0) soerr = errno;
+                    if (soerr) { rc = -1; error = soerr; }
+                    else { rc = 0; error = 0; }
+                    break;
+                }
+            }
+        }
+        if (!nb && orig_fl >= 0 && !(orig_fl & O_NONBLOCK)) {
+            pthread_mutex_lock(&lock);
+            if (s->live && !s->nonblock) {
+                int cur_fl = fcntl(s->fd, F_GETFL, 0);
+                if (cur_fl >= 0) (void)fcntl(s->fd, F_SETFL, cur_fl & ~O_NONBLOCK);
+            }
+            pthread_mutex_unlock(&lock);
+        }
         if (nb) {
+            pthread_mutex_lock(&lock);
             s->connecting = rc < 0 && (error == EINPROGRESS || error == EALREADY);
             s->connect_error = 0;
             pthread_mutex_unlock(&lock);
@@ -744,7 +797,10 @@ static uint32_t address_call(d2r_cpu *c, const uint32_t *a, int connecting) {
         if (r != BAD) jb_fd_endpoints(&b, s->fd);
         log_end(&b);
     }
-    release(s); return r;
+    release(s);
+    if (connecting && error == ECANCELED && d2r_runtime_is_stopping())
+        d2r_runtime_worker_exit_if_stopping();
+    return r;
 }
 static uint32_t ws_bind(d2r_cpu *c, const uint32_t *a) { return address_call(c, a, 0); }
 static uint32_t ws_connect(d2r_cpu *c, const uint32_t *a) { return address_call(c, a, 1); }
@@ -894,19 +950,36 @@ static uint32_t option_call(d2r_cpu *c, const uint32_t *a, int get) {
         if (!inout_span(c->mem, a[4], 4)) { release(s); return fail(D2R_WSAEFAULT); }
         size = d2r_load32(c->mem, a[4], 0);
     }
-    if ((int32_t)size < 4 || !span_access(c->mem, a[3], 4,
-                                         get ? D2R_PROT_WRITE : D2R_PROT_READ)) { release(s); return fail(D2R_WSAEFAULT); }
+    int short_bool = !get && kind == 0 && (int32_t)size >= 1 && (int32_t)size < 4;
+    uint32_t check_sz = short_bool ? size : 4u;
+    if ((int32_t)size < (short_bool ? 1 : 4) ||
+        !span_access(c->mem, a[3], check_sz,
+                     get ? D2R_PROT_WRITE : D2R_PROT_READ)) {
+        release(s); return fail(D2R_WSAEFAULT);
+    }
     union { int value; struct linger linger; struct timeval time; } v;
     memset(&v, 0, sizeof v);
     socklen_t len = kind == 1 || kind == 3 ? sizeof v.linger : kind == 2 ? sizeof v.time : sizeof v.value;
     uint32_t value = 0;
     if (!get) {
-        value = d2r_load32(c->mem, a[3], 0);
+        value = short_bool ? (d2r_load8(c->mem, a[3], 0) != 0) : d2r_load32(c->mem, a[3], 0);
         if (kind == 1) {
             v.linger.l_onoff = d2r_load16(c->mem, a[3], 0) != 0;
             v.linger.l_linger = d2r_load16(c->mem, a[3] + 2, 0);
         } else if (kind == 2) {
-            v.time.tv_sec = value / 1000u; v.time.tv_usec = (value % 1000u) * 1000u;
+            uint64_t sec = value / 1000u;
+#ifdef __APPLE__
+            if (sec > 32767u) {
+                v.time.tv_sec = 32767;
+                v.time.tv_usec = 0;
+            } else {
+                v.time.tv_sec = (time_t)sec;
+                v.time.tv_usec = (suseconds_t)((value % 1000u) * 1000u);
+            }
+#else
+            v.time.tv_sec = (time_t)sec;
+            v.time.tv_usec = (suseconds_t)((value % 1000u) * 1000u);
+#endif
         } else if (kind == 3) {
             if (getsockopt(s->fd, hl, hn, &v.linger, &len) < 0) {
                 int e = errno; release(s); return fail(d2r_winsock_error_from_errno(e));
@@ -992,7 +1065,11 @@ static uint32_t transfer(d2r_cpu *c, const uint32_t *a, int sending, int address
     if (a[2] && !buf) { release(s); return fail(D2R_WSAENOBUFS); }
     unsigned char zero = 0;
     void *data = a[2] ? buf : &zero;
-    if (sending && a[2]) memcpy(data, d2r_mem_host_ptr(c->mem, a[1], a[2]), a[2]);
+    if (sending && a[2]) {
+        const void *p = d2r_mem_host_ptr(c->mem, a[1], a[2]);
+        if (!p) { free(buf); release(s); return fail(D2R_WSAEFAULT); }
+        memcpy(data, p, a[2]);
+    }
     ssize_t rc; int truncated = 0, error = 0;
     do {
         if (sending) {
@@ -1108,8 +1185,9 @@ static uint32_t ws_select(d2r_cpu *c, const uint32_t *a) {
     pthread_mutex_unlock(&lock);
     int64_t due = duration < 0 ? -1 : now_ms() + duration;
     for (;;) {
-        int64_t left = due < 0 ? 100 : due - now_ms();
-        int wait = left > 100 ? 100 : left > 0 ? (int)left : 0;
+        if (d2r_runtime_is_stopping()) { result = fail(D2R_WSAEINTR); goto finish; }
+        int64_t left = due < 0 ? 20 : due - now_ms();
+        int wait = left > 20 ? 20 : left > 0 ? (int)left : 0;
         int rc = poll(pf, un, wait);
         if (rc < 0) {
             if (errno == EINTR) continue;
@@ -1131,7 +1209,10 @@ static uint32_t ws_select(d2r_cpu *c, const uint32_t *a) {
                 s->connect_error = e; s->connecting = 0;
             }
             if ((umask[u] & 1u) && (events & (POLLIN | POLLHUP | POLLERR))) { uready[u] |= 1u; ++result; }
-            if ((umask[u] & 2u) && !s->connect_error && (events & POLLOUT)) { uready[u] |= 2u; ++result; }
+            if ((umask[u] & 2u) && !s->connect_error &&
+                (events & (s->connecting ? POLLOUT : (POLLOUT | POLLHUP | POLLERR)))) {
+                uready[u] |= 2u; ++result;
+            }
             if ((umask[u] & 4u) && (s->connect_error || (events & POLLPRI))) { uready[u] |= 4u; ++result; }
             if ((!s->connecting && !(umask[u] & 2u)) || s->connect_error) pf[u].events &= (short)~POLLOUT;
             /* poll repeatedly reports a failed connect as writable; suppress
@@ -1142,6 +1223,7 @@ static uint32_t ws_select(d2r_cpu *c, const uint32_t *a) {
         }
         pthread_mutex_unlock(&lock);
         if (result || (due >= 0 && now_ms() >= due)) break;
+        if (d2r_runtime_worker_checkpoint()) { result = fail(D2R_WSAEINTR); goto finish; }
     }
     for (uint32_t set = 0; set < 3; ++set) if (a[set + 1]) {
         uint32_t count = 0;
@@ -1151,15 +1233,29 @@ static uint32_t ws_select(d2r_cpu *c, const uint32_t *a) {
     }
 finish:
     for (uint32_t u = 0; u < un; ++u) release(urefs[u]);
+    if (d2r_runtime_is_stopping()) d2r_runtime_worker_exit_if_stopping();
     return result;
 }
 
+static int local_hostname(char *name, size_t cap) {
+    if (!cap) return -1;
+    if (gethostname(name, cap) < 0) return -1;
+    name[cap - 1] = 0;
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    /* iOS frequently reports "localhost" as gethostname(); return a distinct
+     * local computer name so gethostname()+gethostbyname() still resolves the
+     * device's active interface IP instead of colliding with literal "localhost". */
+    if (!name[0] || !strcasecmp(name, "localhost") ||
+        !strcasecmp(name, "localhost.localdomain"))
+        snprintf(name, cap, "%s", "iphone.local");
+#endif
+    return 0;
+}
 static uint32_t ws_hostname(d2r_cpu *c, const uint32_t *a) {
     if (!initialized(NULL)) return BAD;
     if ((int32_t)a[1] <= 0 || !output_span(c->mem, a[0], a[1])) return fail(D2R_WSAEFAULT);
     char name[256];
-    if (gethostname(name, sizeof name) < 0) return fail(d2r_winsock_error_from_errno(errno));
-    name[sizeof name - 1] = 0;
+    if (local_hostname(name, sizeof name) < 0) return fail(d2r_winsock_error_from_errno(errno));
     size_t len = strlen(name) + 1;
     if (len > a[1]) return fail(D2R_WSAEFAULT);
     put_bytes(c->mem, a[0], name, (uint32_t)len);
@@ -1181,18 +1277,32 @@ static uint32_t resolver_error(int error) {
     default: return D2R_WSANO_RECOVERY;
     }
 }
+static int is_virtual_ifname(const char *name) {
+    return name &&
+           (!strncmp(name, "awdl", 4) || !strncmp(name, "llw", 3) ||
+            !strncmp(name, "anpi", 4) || !strncmp(name, "utun", 4) ||
+            !strncmp(name, "bridge", 6) || !strncmp(name, "ap", 2));
+}
 /* This machine's allowed IPv4 interface addresses (no resolver traffic).
  * Like Windows, loopback answers only when no other address qualifies. */
 static void interface_addresses(unsigned char (*addresses)[4], uint32_t *count) {
     struct ifaddrs *list = NULL;
     if (getifaddrs(&list)) return;
-    for (int loopback = 0; loopback < 2 && !*count; ++loopback)
+    for (int pass = 0; pass < 3 && !*count; ++pass)
     for (struct ifaddrs *it = list; it && *count < 32; it = it->ifa_next) {
         if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET) continue;
+        if (!(it->ifa_flags & IFF_UP)) continue;
+        if (!(it->ifa_flags & IFF_LOOPBACK) && !(it->ifa_flags & IFF_RUNNING)) continue;
         struct sockaddr_in a;
         memcpy(&a, it->ifa_addr, sizeof a);
         const unsigned char *ip = (const unsigned char *)&a.sin_addr;
-        if ((ip[0] == 127) != loopback || !d2r_winsock_address_allowed(ip)) continue;
+        int is_lo = (ip[0] == 127) || (it->ifa_flags & IFF_LOOPBACK);
+        int is_ll = (ip[0] == 169 && ip[1] == 254);
+        int is_virt = is_virtual_ifname(it->ifa_name);
+        if (pass == 0 && (is_lo || is_ll || is_virt)) continue;
+        if (pass == 1 && is_lo) continue;
+        if (pass == 2 && !is_lo) continue;
+        if (!d2r_winsock_address_allowed(ip)) continue;
         int duplicate = 0;
         for (uint32_t i = 0; i < *count; ++i) if (!memcmp(&a.sin_addr, addresses[i], 4)) duplicate = 1;
         if (!duplicate) memcpy(addresses[(*count)++], &a.sin_addr, 4);
@@ -1206,15 +1316,18 @@ static void interface_addresses(unsigned char (*addresses)[4], uint32_t *count) 
  * refusal. */
 static int is_own_name(const char *name) {
     char self[256] = "";
-    if (gethostname(self, sizeof self) == 0) self[sizeof self - 1] = 0;
-    else self[0] = 0;
+    if (local_hostname(self, sizeof self) < 0) self[0] = 0;
     return self[0] != 0 && !strcasecmp(name, self);
 }
-static uint32_t lookup(const char *name, unsigned char (*addresses)[4], uint32_t *count,
-                       char *canonical) {
+static uint32_t lookup(const char *name, int local, unsigned char (*addresses)[4],
+                       uint32_t *count, char *canonical) {
     unsigned char literal[4];
     *count = 0;
-    if (inet_pton(AF_INET, name, literal) == 1) {
+    if (local) {
+        interface_addresses(addresses, count);
+        strcpy(canonical, name);
+        if (!*count) return D2R_WSANO_DATA;
+    } else if (inet_pton(AF_INET, name, literal) == 1) {
         memcpy(addresses[(*count)++], literal, 4); strcpy(canonical, name);
     } else if (!strcasecmp(name, "localhost")) {
         static const unsigned char loopback[4] = {127, 0, 0, 1};
@@ -1261,10 +1374,10 @@ static uint32_t lookup(const char *name, unsigned char (*addresses)[4], uint32_t
     *count = kept;
     return 0;
 }
-static uint32_t hostbyname(d2r_cpu *c, const char *name, unsigned char (*addresses)[4],
-                           uint32_t *count) {
+static uint32_t hostbyname(d2r_cpu *c, const char *name, int local,
+                           unsigned char (*addresses)[4], uint32_t *count) {
     char canonical[256];
-    uint32_t error = lookup(name, addresses, count, canonical);
+    uint32_t error = lookup(name, local, addresses, count, canonical);
     if (error) { fail(error); return 0; }
     size_t len = strlen(canonical) + 1;
     uint32_t gen = atomic_load(&generation);
@@ -1292,14 +1405,22 @@ static uint32_t hostbyname(d2r_cpu *c, const char *name, unsigned char (*address
 static uint32_t ws_hostbyname(d2r_cpu *c, const uint32_t *a) {
     if (!initialized(NULL)) return 0;
     char name[256];
-    if (!read_string(c->mem, a[0], name, sizeof name)) { fail(D2R_WSAEFAULT); return 0; }
-    int local = !name[0];
+    int local = 0;
+    if (!a[0]) {
+        local = 1;
+        name[0] = 0;
+    } else {
+        if (!read_string(c->mem, a[0], name, sizeof name)) { fail(D2R_WSAEFAULT); return 0; }
+        local = !name[0];
+    }
     if (local) {
-        if (gethostname(name, sizeof name) < 0) { fail(d2r_winsock_error_from_errno(errno)); return 0; }
-        name[sizeof name - 1] = 0;
+        if (local_hostname(name, sizeof name) < 0) {
+            fail(d2r_winsock_error_from_errno(errno));
+            return 0;
+        }
     }
     unsigned char addresses[32][4]; uint32_t count = 0;
-    uint32_t r = hostbyname(c, name, addresses, &count);
+    uint32_t r = hostbyname(c, name, local, addresses, &count);
     jbuf b;
     if (log_begin(&b, "gethostbyname", 0)) {
         if (local) jb_printf(&b, ",\"local\":1");

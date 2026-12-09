@@ -41,6 +41,7 @@ static _Atomic uint32_t g_overlapped_rejected;
 static _Atomic uint32_t g_bad_pointer;
 static atomic_flag g_ov_logged_read = ATOMIC_FLAG_INIT;
 static atomic_flag g_ov_logged_write = ATOMIC_FLAG_INIT;
+static _Atomic(d2r_close_handle_hook_fn) g_close_fallback;
 
 /* ---- guest memory helpers ------------------------------------------------ */
 
@@ -424,6 +425,16 @@ static uint32_t k32_CloseHandle(d2r_cpu *c, const uint32_t *a) {
         d2r_SetLastError(D2R_ERROR_INVALID_HANDLE);
         return 0u;
     }
+    d2r_close_handle_hook_fn fb =
+        atomic_load_explicit(&g_close_fallback, memory_order_acquire);
+    if (fb) {
+        rc = fb(a[0]);
+        if (rc == 1) return 1u;
+        if (rc == 0) {
+            d2r_SetLastError(D2R_ERROR_INVALID_HANDLE);
+            return 0u;
+        }
+    }
     return d2r_CloseHandle(a[0]) ? 1u : 0u;
 }
 
@@ -555,10 +566,15 @@ d2r_k32f_stats d2r_kernel32_files_stats(void) {
     return s;
 }
 
+void d2r_kernel32_files_set_close_fallback(d2r_close_handle_hook_fn fn) {
+    atomic_store_explicit(&g_close_fallback, fn, memory_order_release);
+}
+
 void d2r_kernel32_files_reset(void) {
     pthread_mutex_lock(&g_cwd_mu);
     snprintf(g_cwd, sizeof g_cwd, "C:\\");
     pthread_mutex_unlock(&g_cwd_mu);
+    atomic_store_explicit(&g_close_fallback, NULL, memory_order_release);
     atomic_store(&g_overlapped_rejected, 0);
     atomic_store(&g_bad_pointer, 0);
     atomic_flag_clear(&g_ov_logged_read);

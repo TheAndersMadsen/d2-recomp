@@ -528,6 +528,9 @@ const d2r_gdi_present_info *d2r_gdi_last_present(void);
  * Returns 1, or 0 on NULL arguments. */
 int d2r_gdi_present_snapshot(d2r_gdi_present_info *out,
                              uint8_t palette[D2R_GDI_PALETTE_BYTES]);
+/* Lock-free atomic check: 1 if present_seq or palette_version changed since
+ * last_seq / last_pal_ver (and present_seq != 0), 0 otherwise. */
+int d2r_gdi_present_changed(uint32_t last_seq, uint32_t last_pal_ver);
 uint32_t d2r_CreateFontA(d2r_memory *mem, int32_t height, int32_t width,
                          int32_t escapement, int32_t orientation,
                          int32_t weight, uint32_t italic, uint32_t underline,

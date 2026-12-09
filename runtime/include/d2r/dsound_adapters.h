@@ -46,12 +46,14 @@ int d2r_register_dsound_adapters(void);
  * reopening supports host route/device replacement. Do not manually render
  * while attached: that would advance guest cursors a second time. */
 typedef void (*d2r_dsound_output_render_fn)(void *, float *, uint32_t);
+typedef void (*d2r_dsound_output_pause_fn)(void *user, void *stream, int paused);
 typedef struct d2r_dsound_output_hooks {
     void *(*open)(void *user, d2r_dsound_output_render_fn render, void *render_user);
     int (*start)(void *user, void *stream);
     void (*close)(void *user, void *stream);
 } d2r_dsound_output_hooks;
 int d2r_dsound_output_open(const d2r_dsound_output_hooks *hooks, void *user);
+void d2r_dsound_output_set_pause_hook(void *stream, d2r_dsound_output_pause_fn fn);
 void d2r_dsound_output_close(void);
 
 /* Merge this sorted table into the process target table before guest calls.

@@ -28,6 +28,7 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -114,7 +115,7 @@ static void shim_unlock(void) {}
 #endif
 
 /* ------------------------------------------------------------------ */
-/* Time                                                                 */
+/* Time & cooperative runtime lifecycle                                 */
 /* ------------------------------------------------------------------ */
 
 static int64_t now_ns_monotonic(void) {
@@ -129,15 +130,215 @@ static int64_t now_ns_realtime(void) {
     return (int64_t)ts.tv_sec * 1000000000 + (int64_t)ts.tv_nsec;
 }
 
+/* Leaf locks (NEVER acquire shim_lock, sync g_mu, g_io_mu, or guest CS under them). */
+static atomic_int g_rt_paused;
+static atomic_int g_rt_stopping;
+static atomic_uint g_rt_active_workers;
+static uint32_t g_workers_parked;
+static int (*g_holds_cs_hook)(void);
+static _Thread_local int g_rt_in_worker;
+static void io_wake_if_running(void);
+static int g_clock_frozen;
+static int64_t g_clock_freeze_start_ns;
+static int64_t g_clock_frozen_total_ns;
+#ifdef D2R_HAVE_PTHREADS
+static int cond_init(pthread_cond_t *cv, uint32_t *monotonic);
+static void deadline_after(uint32_t timeout_ms, uint32_t monotonic,
+                           struct timespec *due);
+static pthread_mutex_t g_clock_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t g_pause_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t  g_pause_cv;
+static uint32_t        g_pause_monotonic;
+static pthread_once_t  g_pause_once = PTHREAD_ONCE_INIT;
+
+static void pause_init(void) {
+    if (cond_init(&g_pause_cv, &g_pause_monotonic) != 0) abort();
+}
+static void pause_lock(void) {
+    pthread_once(&g_pause_once, pause_init);
+    pthread_mutex_lock(&g_pause_mu);
+}
+static void pause_unlock(void) {
+    pthread_mutex_unlock(&g_pause_mu);
+}
+#endif
+
+static int64_t adjusted_monotonic_ns(void) {
+    int64_t raw = now_ns_monotonic();
+#ifdef D2R_HAVE_PTHREADS
+    pthread_mutex_lock(&g_clock_mu);
+    int frozen = g_clock_frozen;
+    int64_t start = g_clock_freeze_start_ns;
+    int64_t total = g_clock_frozen_total_ns;
+    pthread_mutex_unlock(&g_clock_mu);
+    return (frozen ? start : raw) - total;
+#else
+    return (g_clock_frozen ? g_clock_freeze_start_ns : raw) - g_clock_frozen_total_ns;
+#endif
+}
+
+void d2r_runtime_set_holds_cs_hook(int (*fn)(void)) {
+    g_holds_cs_hook = fn;
+}
+
+void d2r_runtime_set_clock_freeze(int enabled) {
+    int want = enabled != 0;
+#ifdef D2R_HAVE_PTHREADS
+    pthread_mutex_lock(&g_clock_mu);
+#endif
+    if (want && !g_clock_frozen) {
+        g_clock_freeze_start_ns = now_ns_monotonic();
+        g_clock_frozen = 1;
+    } else if (!want && g_clock_frozen) {
+        int64_t now = now_ns_monotonic();
+        if (now > g_clock_freeze_start_ns)
+            g_clock_frozen_total_ns += now - g_clock_freeze_start_ns;
+        g_clock_frozen = 0;
+    }
+#ifdef D2R_HAVE_PTHREADS
+    pthread_mutex_unlock(&g_clock_mu);
+#endif
+}
+
+void d2r_runtime_lifecycle_reset(void) {
+#ifdef D2R_HAVE_PTHREADS
+    pthread_mutex_lock(&g_clock_mu);
+#endif
+    g_clock_frozen = 0;
+    g_clock_freeze_start_ns = 0;
+    g_clock_frozen_total_ns = 0;
+#ifdef D2R_HAVE_PTHREADS
+    pthread_mutex_unlock(&g_clock_mu);
+    pause_lock();
+    atomic_store(&g_rt_paused, 0);
+    atomic_store(&g_rt_stopping, 0);
+    g_workers_parked = 0;
+    pthread_cond_broadcast(&g_pause_cv);
+    pause_unlock();
+#else
+    atomic_store(&g_rt_paused, 0);
+    atomic_store(&g_rt_stopping, 0);
+    g_workers_parked = 0;
+#endif
+}
+
+void d2r_runtime_set_paused(int paused) {
+#ifdef D2R_HAVE_PTHREADS
+    pause_lock();
+    atomic_store(&g_rt_paused, paused != 0);
+    pthread_cond_broadcast(&g_pause_cv);
+    pause_unlock();
+    if (paused) io_wake_if_running();
+#else
+    atomic_store(&g_rt_paused, paused != 0);
+#endif
+}
+
+int d2r_runtime_is_paused(void) {
+    return atomic_load(&g_rt_paused) != 0;
+}
+
+void d2r_runtime_set_stopping(int stopping) {
+#ifdef D2R_HAVE_PTHREADS
+    pause_lock();
+    atomic_store(&g_rt_stopping, stopping != 0);
+    pthread_cond_broadcast(&g_pause_cv);
+    pause_unlock();
+#else
+    atomic_store(&g_rt_stopping, stopping != 0);
+#endif
+}
+
+int d2r_runtime_is_stopping(void) {
+    return atomic_load(&g_rt_stopping) != 0;
+}
+
+int d2r_runtime_is_worker_thread(void) {
+    return g_rt_in_worker != 0;
+}
+
+void d2r_runtime_worker_exit_if_stopping(void) {
+    if (!g_rt_in_worker || !atomic_load(&g_rt_stopping)) return;
+    int (*holds_cs)(void) = g_holds_cs_hook;
+    if (holds_cs && holds_cs()) return;
+    d2r_ExitThread(0);
+}
+
+uint32_t d2r_runtime_active_workers(void) {
+    return atomic_load(&g_rt_active_workers);
+}
+
+int d2r_runtime_worker_checkpoint(void) {
+    if (!atomic_load(&g_rt_paused) && !atomic_load(&g_rt_stopping)) return 0;
+    if (atomic_load(&g_rt_stopping)) return 1;
+    if (!g_rt_in_worker) return 0;
+    int (*holds_cs)(void) = g_holds_cs_hook;
+    if (holds_cs && holds_cs()) return atomic_load(&g_rt_stopping) != 0;
+#ifdef D2R_HAVE_PTHREADS
+    pause_lock();
+    g_workers_parked++;
+    pthread_cond_broadcast(&g_pause_cv);
+    while (atomic_load(&g_rt_paused) && !atomic_load(&g_rt_stopping))
+        pthread_cond_wait(&g_pause_cv, &g_pause_mu);
+    g_workers_parked--;
+    int stopping = atomic_load(&g_rt_stopping) != 0;
+    pause_unlock();
+    return stopping;
+#else
+    return atomic_load(&g_rt_stopping) != 0;
+#endif
+}
+
+int d2r_runtime_wait_workers_parked(uint32_t timeout_ms) {
+#ifdef D2R_HAVE_PTHREADS
+    pause_lock();
+    struct timespec due;
+    deadline_after(timeout_ms, g_pause_monotonic, &due);
+    while (g_workers_parked < atomic_load(&g_rt_active_workers) &&
+           !atomic_load(&g_rt_stopping)) {
+        if (timeout_ms == 0 ||
+            pthread_cond_timedwait(&g_pause_cv, &g_pause_mu, &due) == ETIMEDOUT)
+            break;
+    }
+    int ok = g_workers_parked >= atomic_load(&g_rt_active_workers) ||
+             atomic_load(&g_rt_stopping);
+    pause_unlock();
+    return ok;
+#else
+    (void)timeout_ms;
+    return 1;
+#endif
+}
+
+int d2r_runtime_join_workers(uint32_t timeout_ms) {
+#ifdef D2R_HAVE_PTHREADS
+    pause_lock();
+    struct timespec due;
+    deadline_after(timeout_ms, g_pause_monotonic, &due);
+    while (atomic_load(&g_rt_active_workers) > 0) {
+        if (timeout_ms == 0 ||
+            pthread_cond_timedwait(&g_pause_cv, &g_pause_mu, &due) == ETIMEDOUT)
+            break;
+    }
+    int done = atomic_load(&g_rt_active_workers) == 0;
+    pause_unlock();
+    return done;
+#else
+    (void)timeout_ms;
+    return atomic_load(&g_rt_active_workers) == 0;
+#endif
+}
+
 uint32_t d2r_GetTickCount(void) {
-    return (uint32_t)(now_ns_monotonic() / 1000000);
+    d2r_runtime_worker_exit_if_stopping();
+    return (uint32_t)(adjusted_monotonic_ns() / 1000000);
 }
 
 uint32_t d2r_timeGetTime(void) { return d2r_GetTickCount(); }
 
 int d2r_QueryPerformanceCounter(int64_t *counter) {
     if (!counter) return 0;
-    *counter = now_ns_monotonic();
+    *counter = adjusted_monotonic_ns();
     return 1;
 }
 
@@ -148,11 +349,25 @@ int d2r_QueryPerformanceFrequency(int64_t *frequency) {
 }
 
 void d2r_Sleep(uint32_t milliseconds) {
-    struct timespec ts;
-    ts.tv_sec = (time_t)(milliseconds / 1000u);
-    ts.tv_nsec = (long)(milliseconds % 1000u) * 1000000L;
-    while (nanosleep(&ts, &ts) == -1 && errno == EINTR) {
-        /* resume remaining interval */
+    if (d2r_runtime_worker_checkpoint()) {
+        d2r_runtime_worker_exit_if_stopping();
+        return;
+    }
+    if (milliseconds == 0) return;
+    uint32_t rem = milliseconds;
+    while (rem > 0) {
+        uint32_t slice = rem > 20u ? 20u : rem;
+        struct timespec ts;
+        ts.tv_sec = 0;
+        ts.tv_nsec = (long)slice * 1000000L;
+        while (nanosleep(&ts, &ts) == -1 && errno == EINTR) {
+            /* resume remaining slice */
+        }
+        rem -= slice;
+        if (d2r_runtime_worker_checkpoint()) {
+            d2r_runtime_worker_exit_if_stopping();
+            return;
+        }
     }
 }
 
@@ -502,22 +717,48 @@ static void deadline_after(uint32_t timeout_ms, uint32_t monotonic,
 uint32_t d2r_WaitForSingleObject(d2r_event *ev, uint32_t timeout_ms) {
     if (!ev || ev->magic != D2R_EVENT_MAGIC) return D2R_WAIT_TIMEOUT;
 #ifdef D2R_HAVE_PTHREADS
+    if (d2r_runtime_worker_checkpoint()) {
+        d2r_runtime_worker_exit_if_stopping();
+        return D2R_WAIT_FAILED;
+    }
     pthread_mutex_t *mtx = (pthread_mutex_t *)(void *)ev->mtx.raw;
     pthread_cond_t  *cv  = (pthread_cond_t *)(void *)ev->cv.raw;
-    pthread_mutex_lock(mtx);
     int timed = (timeout_ms != D2R_WAIT_INFINITE);
-    struct timespec due;
-    if (timed) deadline_after(timeout_ms, ev->monotonic, &due);
+    int64_t end_ns = timed ? now_ns_monotonic() + (int64_t)timeout_ms * 1000000 : 0;
+    pthread_mutex_lock(mtx);
     while (!ev->signaled) {
-        ev->waiters++;
-        int rc = timed ? pthread_cond_timedwait(cv, mtx, &due)
-                       : pthread_cond_wait(cv, mtx);
-        ev->waiters--;
-        if (rc != 0 && !ev->signaled) {
-            pthread_mutex_unlock(mtx);
-            return rc == ETIMEDOUT ? D2R_WAIT_TIMEOUT : D2R_WAIT_FAILED;
+        int64_t rem_ms = 20;
+        if (timed) {
+            int64_t rem_ns = end_ns - now_ns_monotonic();
+            if (rem_ns <= 0) {
+                pthread_mutex_unlock(mtx);
+                return D2R_WAIT_TIMEOUT;
+            }
+            rem_ms = (rem_ns + 999999) / 1000000;
+            if (rem_ms > 20) rem_ms = 20;
         }
-        /* rc == 0 (signaled or spurious) → re-check the predicate */
+        struct timespec slice_due;
+        deadline_after((uint32_t)rem_ms, ev->monotonic, &slice_due);
+        ev->waiters++;
+        int rc = pthread_cond_timedwait(cv, mtx, &slice_due);
+        ev->waiters--;
+        if (ev->signaled) break;
+        if (rc != 0 && rc != ETIMEDOUT) {
+            pthread_mutex_unlock(mtx);
+            return D2R_WAIT_FAILED;
+        }
+        if (timed && now_ns_monotonic() >= end_ns) {
+            pthread_mutex_unlock(mtx);
+            return D2R_WAIT_TIMEOUT;
+        }
+        if (atomic_load(&g_rt_stopping) || (g_rt_in_worker && atomic_load(&g_rt_paused))) {
+            pthread_mutex_unlock(mtx);
+            if (d2r_runtime_worker_checkpoint()) {
+                d2r_runtime_worker_exit_if_stopping();
+                return D2R_WAIT_FAILED;
+            }
+            pthread_mutex_lock(mtx);
+        }
     }
     if (!ev->manual_reset) ev->signaled = 0; /* auto-reset: consume */
     pthread_mutex_unlock(mtx);
@@ -1909,6 +2150,7 @@ typedef struct d2r_thread {
     int             cancel;      /* handle closed before the gate opened */
     int             exited;
     int             native_valid;
+    int             worker_counted;
     pthread_t       native;
     uint32_t        exit_code;
     int             priority;
@@ -2110,12 +2352,21 @@ static void thread_finish(d2r_thread *t, uint32_t code) {
      * after the guest resources have been released. */
     d2r_teb_install(NULL);
     g_cur_thread = NULL;
+    g_rt_in_worker = 0;
     thread_release_resources(t);
     pthread_mutex_lock(&t->mtx);
     t->exited = 1;
     t->exit_code = code;
+    int counted = t->worker_counted;
+    t->worker_counted = 0;
     pthread_cond_broadcast(&t->cv);
     pthread_mutex_unlock(&t->mtx);
+    if (counted) {
+        pause_lock();
+        atomic_fetch_sub(&g_rt_active_workers, 1u);
+        pthread_cond_broadcast(&g_pause_cv);
+        pause_unlock();
+    }
     thread_unref(t);
 }
 
@@ -2132,9 +2383,14 @@ static void *thread_trampoline(void *arg) {
     while (!t->resume_pending && !t->cancel)
         pthread_cond_wait(&t->cv, &t->mtx);
     int cancelled = t->cancel;
+    if (!cancelled) {
+        t->worker_counted = 1;
+        atomic_fetch_add(&g_rt_active_workers, 1u);
+    }
     pthread_mutex_unlock(&t->mtx);
     if (!cancelled) {
         g_cur_thread = t;
+        g_rt_in_worker = 1;
         /* The dispatcher runs lifted guest code at t->start and returns
          * the ThreadProc's exit code; ExitThread inside guest code never
          * returns here (it goes straight to thread_finish). */
@@ -2382,6 +2638,10 @@ int d2r_SetThreadPriority(uint32_t thread, int priority) {
 /* Wait for a thread to exit. Use its condvar's selected clock and a
  * deadline computed once (same scheme as events). */
 static uint32_t thread_wait(d2r_thread *t, uint32_t timeout_ms) {
+    if (d2r_runtime_worker_checkpoint()) {
+        d2r_runtime_worker_exit_if_stopping();
+        return D2R_WAIT_FAILED;
+    }
     pthread_mutex_lock(&t->mtx);
     if (t == g_cur_thread) {
         /* Win32 self-wait deadlocks; fail fast instead (SHIMS.md) */
@@ -2390,14 +2650,37 @@ static uint32_t thread_wait(d2r_thread *t, uint32_t timeout_ms) {
     }
 #ifdef D2R_HAVE_PTHREADS
     int timed = timeout_ms != D2R_WAIT_INFINITE;
-    struct timespec due;
-    if (timed) deadline_after(timeout_ms, t->monotonic, &due);
+    int64_t end_ns = timed ? now_ns_monotonic() + (int64_t)timeout_ms * 1000000 : 0;
     while (!t->exited) {
-        int rc = timed ? pthread_cond_timedwait(&t->cv, &t->mtx, &due)
-                       : pthread_cond_wait(&t->cv, &t->mtx);
-        if (rc != 0 && !t->exited) {
+        int64_t rem_ms = 20;
+        if (timed) {
+            int64_t rem_ns = end_ns - now_ns_monotonic();
+            if (rem_ns <= 0) {
+                pthread_mutex_unlock(&t->mtx);
+                return D2R_WAIT_TIMEOUT;
+            }
+            rem_ms = (rem_ns + 999999) / 1000000;
+            if (rem_ms > 20) rem_ms = 20;
+        }
+        struct timespec slice_due;
+        deadline_after((uint32_t)rem_ms, t->monotonic, &slice_due);
+        int rc = pthread_cond_timedwait(&t->cv, &t->mtx, &slice_due);
+        if (t->exited) break;
+        if (rc != 0 && rc != ETIMEDOUT) {
             pthread_mutex_unlock(&t->mtx);
-            return rc == ETIMEDOUT ? D2R_WAIT_TIMEOUT : D2R_WAIT_FAILED;
+            return D2R_WAIT_FAILED;
+        }
+        if (timed && now_ns_monotonic() >= end_ns) {
+            pthread_mutex_unlock(&t->mtx);
+            return D2R_WAIT_TIMEOUT;
+        }
+        if (atomic_load(&g_rt_stopping) || (g_rt_in_worker && atomic_load(&g_rt_paused))) {
+            pthread_mutex_unlock(&t->mtx);
+            if (d2r_runtime_worker_checkpoint()) {
+                d2r_runtime_worker_exit_if_stopping();
+                return D2R_WAIT_FAILED;
+            }
+            pthread_mutex_lock(&t->mtx);
         }
     }
     pthread_mutex_unlock(&t->mtx);
@@ -3634,6 +3917,20 @@ int d2r_FlushFileBuffers(uint32_t handle) {
     if (!rc) d2r_SetLastError(D2R_ERROR_INVALID_HANDLE);
     shim_unlock();
     return rc;
+}
+
+void d2r_file_flush_all(void) {
+    shim_lock();
+    for (int i = 0; i < D2R_MAX_FILES; i++) {
+        if (!g_files[i].used || !g_files[i].f) continue;
+        if (!(g_files[i].access & D2R_GENERIC_WRITE)) continue;
+        (void)fflush(g_files[i].f);
+#ifdef D2R_HAVE_POSIX
+        int fd = fileno(g_files[i].f);
+        if (fd >= 0) (void)fsync(fd);
+#endif
+    }
+    shim_unlock();
 }
 
 uint32_t d2r_GetFileType(uint32_t handle) {
@@ -5089,7 +5386,8 @@ static ov_op *g_ops; /* FIFO: issue order */
 static int (*g_sock_fd)(uint32_t);
 static int (*g_set_event)(uint32_t);
 static pthread_t g_io_thread;
-static int g_io_running, g_io_stop;
+static int g_io_running;
+static atomic_int g_io_stop;
 static int g_wake[2] = {-1, -1};
 
 static iocp_port *port_of(uint32_t h) { /* g_io_mu held */
@@ -5172,6 +5470,13 @@ int d2r_GetQueuedCompletionStatus(uint32_t port, uint32_t *bytes,
                                   uint32_t *key, uint32_t *ov,
                                   uint32_t timeout_ms) {
     if (ov) *ov = 0;
+    if (d2r_runtime_worker_checkpoint()) {
+        d2r_SetLastError(D2R_ERROR_OPERATION_ABORTED);
+        d2r_runtime_worker_exit_if_stopping();
+        return 0;
+    }
+    int timed = timeout_ms != D2R_WAIT_INFINITE;
+    int64_t end_ns = timed ? now_ns_monotonic() + (int64_t)timeout_ms * 1000000 : 0;
     pthread_mutex_lock(&g_io_mu);
     iocp_port *p = port_of(port);
     if (!p) {
@@ -5179,16 +5484,37 @@ int d2r_GetQueuedCompletionStatus(uint32_t port, uint32_t *bytes,
         d2r_SetLastError(D2R_ERROR_INVALID_HANDLE);
         return 0;
     }
-    struct timespec due;
-    int timed = timeout_ms != D2R_WAIT_INFINITE;
-    if (timed) deadline_after(timeout_ms, p->monotonic, &due);
     while (!p->head && !p->closed) {
         if (timed && timeout_ms == 0) break;
+        int64_t rem_ms = 20;
+        if (timed) {
+            int64_t rem_ns = end_ns - now_ns_monotonic();
+            if (rem_ns <= 0) break;
+            rem_ms = (rem_ns + 999999) / 1000000;
+            if (rem_ms > 20) rem_ms = 20;
+        }
+        struct timespec slice_due;
+        deadline_after((uint32_t)rem_ms, p->monotonic, &slice_due);
         p->waiters++;
-        int rc = timed ? pthread_cond_timedwait(&p->cv, &g_io_mu, &due)
-                       : pthread_cond_wait(&p->cv, &g_io_mu);
+        (void)pthread_cond_timedwait(&p->cv, &g_io_mu, &slice_due);
         p->waiters--;
-        if (rc == ETIMEDOUT) break;
+        if (p->head || p->closed) break;
+        if (timed && now_ns_monotonic() >= end_ns) break;
+        if (atomic_load(&g_rt_stopping) || (g_rt_in_worker && atomic_load(&g_rt_paused))) {
+            pthread_mutex_unlock(&g_io_mu);
+            if (d2r_runtime_worker_checkpoint()) {
+                d2r_SetLastError(D2R_ERROR_OPERATION_ABORTED);
+                d2r_runtime_worker_exit_if_stopping();
+                return 0;
+            }
+            pthread_mutex_lock(&g_io_mu);
+            p = port_of(port);
+            if (!p) {
+                pthread_mutex_unlock(&g_io_mu);
+                d2r_SetLastError(D2R_ERROR_ABANDONED_WAIT_0);
+                return 0;
+            }
+        }
     }
     if (p->closed) {
         /* the closer left the slot to the last waiter */
@@ -5287,6 +5613,12 @@ static void io_wake(void) {
         ssize_t w = write(g_wake[1], &b, 1);
         (void)w; /* a full pipe already guarantees a wakeup */
     }
+}
+
+static void io_wake_if_running(void) {
+    pthread_mutex_lock(&g_io_mu);
+    if (g_io_running) io_wake();
+    pthread_mutex_unlock(&g_io_mu);
 }
 
 static uint32_t errno_to_win32(int e) {
@@ -5398,7 +5730,7 @@ static void *io_thread_main(void *arg) {
     (void)arg;
     struct pollfd fds[129];
     pthread_mutex_lock(&g_io_mu);
-    while (!g_io_stop) {
+    while (!atomic_load(&g_io_stop)) {
         ov_op *finished_ops = io_progress();
         nfds_t n = 1;
         fds[0].fd = g_wake[0];
@@ -5416,7 +5748,19 @@ static void *io_thread_main(void *arg) {
         }
         pthread_mutex_unlock(&g_io_mu);
         signal_events(finished_ops);
-        int pr = poll(fds, n, 1000);
+        if (atomic_load(&g_rt_paused) && !atomic_load(&g_rt_stopping) &&
+            !atomic_load(&g_io_stop)) {
+            pause_lock();
+            while (atomic_load(&g_rt_paused) && !atomic_load(&g_rt_stopping) &&
+                   !atomic_load(&g_io_stop))
+                pthread_cond_wait(&g_pause_cv, &g_pause_mu);
+            pause_unlock();
+        }
+        if (atomic_load(&g_io_stop) || atomic_load(&g_rt_stopping)) {
+            pthread_mutex_lock(&g_io_mu);
+            continue;
+        }
+        int pr = poll(fds, n, 50);
         if (pr > 0 && (fds[0].revents & POLLIN)) {
             char drain[64];
             while (read(g_wake[0], drain, sizeof drain) > 0) {}
@@ -5436,7 +5780,7 @@ static int io_thread_ensure(void) { /* g_io_mu held */
             fcntl(g_wake[i], F_SETFD, FD_CLOEXEC);
         }
     }
-    g_io_stop = 0;
+    atomic_store(&g_io_stop, 0);
     if (pthread_create(&g_io_thread, NULL, io_thread_main, NULL) != 0)
         return 0;
     g_io_running = 1;
@@ -5543,13 +5887,16 @@ void d2r_iocp_reset(void) {
     }
     g_nassoc = 0;
     int running = g_io_running;
-    g_io_stop = 1;
+    atomic_store(&g_io_stop, 1);
     io_wake();
     pthread_mutex_unlock(&g_io_mu);
+    pause_lock();
+    pthread_cond_broadcast(&g_pause_cv);
+    pause_unlock();
     if (running) pthread_join(g_io_thread, NULL);
     pthread_mutex_lock(&g_io_mu);
     g_io_running = 0;
-    g_io_stop = 0;
+    atomic_store(&g_io_stop, 0);
     pthread_mutex_unlock(&g_io_mu);
     for (uint32_t i = 0; i < D2R_IOCP_MAX_PORTS; i++)
         d2r_iocp_close_port(D2R_IOCP_HANDLE_BASE | i);
@@ -5592,4 +5939,5 @@ void d2r_overlapped_cancel_handle(uint32_t handle) { (void)handle; }
 uint32_t d2r_overlapped_pending(void) { return 0; }
 static void iocp_forget_handle(uint32_t handle) { (void)handle; }
 void d2r_iocp_reset(void) {}
+static void io_wake_if_running(void) {}
 #endif

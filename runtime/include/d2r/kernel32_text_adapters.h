@@ -95,9 +95,9 @@ int32_t  d2r_k32t_MultiByteToWideChar(d2r_memory *mem, uint32_t code_page,
                                       uint32_t flags, uint32_t src,
                                       int32_t cb_src, uint32_t dst,
                                       int32_t cch_dst);
-/* WC_COMPOSITECHECK on a supported single-byte page fails with 120:
- * composition is unsupported, including size queries; outputs are untouched.
- * UTF-8 rejects this flag with 1004. Equal conversion pointers fail with 87. */
+/* Supports single-byte pages (1252, 437, 28591) with optional WC_COMPOSITECHECK
+ * composition (Latin-1/CP1252 NFC pairs + WC_DISCARDNS/WC_DEFAULTCHAR/WC_SEPCHARS)
+ * and UTF-8 (65001, rejecting WC_COMPOSITECHECK with 1004). Equal pointers -> 87. */
 int32_t  d2r_k32t_WideCharToMultiByte(d2r_memory *mem, uint32_t code_page,
                                       uint32_t flags, uint32_t src,
                                       int32_t cch_src, uint32_t dst,

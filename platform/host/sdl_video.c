@@ -49,6 +49,9 @@ struct d2r_sdl_video {
     void         *overlay_user;
     int           grab;                 /* read the next frame back before it is shown */
     SDL_Surface  *grabbed;
+    int           background;
+    d2r_palette   last_pal;
+    int           has_pal;
 
     d2r_sdl_video_surface surf[D2R_SDL_MAX_SURFACES];
 };
@@ -210,6 +213,10 @@ static void sdl_destroy_surface(void *ctx, int handle) {
 static void sdl_set_palette(void *ctx, const d2r_palette *pal) {
     d2r_sdl_video *v = ctx;
     if (!v || !pal) return;
+    if (v->has_pal && memcmp(&v->last_pal, pal, sizeof *pal) == 0)
+        return;
+    v->last_pal = *pal;
+    v->has_pal = 1;
     if (!v->pal_tex) {
         v->pal_tex = SDL_CreateTexture(v->renderer, SDL_PIXELFORMAT_ABGR8888,
                                        SDL_TEXTUREACCESS_STREAMING, 256, 1);
@@ -251,7 +258,7 @@ static void sdl_upload_indices(void *ctx, int handle, const uint32_t *src32,
 
 static void sdl_present(void *ctx, int handle) {
     d2r_sdl_video *v = ctx;
-    if (!v || handle < 1 || handle > D2R_SDL_MAX_SURFACES) return;
+    if (!v || v->background || handle < 1 || handle > D2R_SDL_MAX_SURFACES) return;
     d2r_sdl_video_surface *s = &v->surf[handle - 1];
     if (!s->live) return;
     v->front = handle;
@@ -312,13 +319,21 @@ static void sdl_present(void *ctx, int handle) {
 }
 
 int d2r_sdl_video_redraw(d2r_sdl_video *v) {
-    if (!v || !v->renderer || !shown_surface(v)) return 0;
+    if (!v || v->background || !v->renderer || !shown_surface(v)) return 0;
     for (int i = 0; i < D2R_SDL_MAX_SURFACES; i++) {
         if (&v->surf[i] != shown_surface(v)) continue;
         sdl_present(v, i + 1);
         return 1;
     }
     return 0;
+}
+
+void d2r_sdl_video_set_background(d2r_sdl_video *v, int background) {
+    if (v) v->background = background != 0;
+}
+
+void d2r_sdl_video_drain_gpu(d2r_sdl_video *v) {
+    if (v && v->renderer) (void)SDL_FlushRenderer(v->renderer);
 }
 
 /* ------------------------------------------------------------------ *
@@ -334,6 +349,11 @@ d2r_video_backend *d2r_sdl_video_backend(d2r_sdl_video *v) {
     if (!v) return NULL;
     vt.ctx = v;
     return &vt;
+}
+
+d2r_video_upload_indexed8_fn d2r_sdl_video_indexed8_fn(d2r_sdl_video *v) {
+    (void)v;
+    return NULL;
 }
 
 d2r_sdl_video *d2r_sdl_video_create(const char *title, int game_w, int game_h,

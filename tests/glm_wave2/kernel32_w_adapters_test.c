@@ -580,17 +580,22 @@ static void test_findfirstfile_w(void) {
     CHECK(host_write("find/caf\xE9.txt", seed, 33) == 0);
     CHECK(host_write("find/c.log", seed, 44) == 0);
     d2r_mem_write_proto_seed(mem, FDW, "\0", 1, 0); /* poisoned sentinel */
+    /* Guard bytes beyond 592-byte WIN32_FIND_DATAW (regression for +1128 overflow). */
+    for (uint32_t i = D2R_W_FIND_DATAW_SIZE; i < 0x300u; i++)
+        d2r_store8(mem, FDW + i, 0xAAu, 0);
     uint32_t h = CALL(I_FindFirstFileW, gwa(WSTR_A, "C:\\find\\*.txt"), FDW);
     CHECK(h != D2R_W_INVALID_HANDLE_VALUE);
+    for (uint32_t i = D2R_W_FIND_DATAW_SIZE; i < 0x300u; i++)
+        CHECK(d2r_load8(mem, FDW + i, 0) == 0xAAu);
     /* WIN32_FIND_DATAW: attributes nonzero, one of the three names, and
-     * the size matches the matched file */
+     * the size matches the matched file (cFileName at byte offset +44) */
     CHECK(rd32(FDW) != 0);
-    int n = wlen(FDW + 2u * 44u, 260);
+    int n = wlen(FDW + 44u, 260);
     CHECK(n >= 5);
     char ascii[261];
     for (int i = 0; i < n; i++) {
-        CHECK(ld16(FDW + 2u * (44u + (uint32_t)i)) < 0x100);
-        ascii[i] = (char)ld16(FDW + 2u * (44u + (uint32_t)i));
+        CHECK(ld16(FDW + 44u + 2u * (uint32_t)i) < 0x100);
+        ascii[i] = (char)ld16(FDW + 44u + 2u * (uint32_t)i);
     }
     ascii[n] = 0;
     long expect = 0;
@@ -598,7 +603,7 @@ static void test_findfirstfile_w(void) {
     else if (strcmp(ascii, "b.txt") == 0) expect = 22;
     else if (strcmp(ascii, "caf\xE9.txt") == 0) {
         expect = 33;
-        CHECK(ld16(FDW + 2u * (44u + 3)) == 0x00E9); /* wide é survived */
+        CHECK(ld16(FDW + 44u + 2u * 3u) == 0x00E9); /* wide é survived */
     }
     CHECK(expect != 0);
     CHECK(rd32(FDW + 28u) == 0 && rd32(FDW + 32u) == (uint32_t)expect);
@@ -626,8 +631,10 @@ static void test_gettemppath_w(void) {
     for (uint32_t i = 0; i < 16; i++) st16(WSTR_OUT + 2u * i, 0x5A5A);
     CHECK(CALL(I_GetTempPathW, 64, WSTR_OUT) == 8);
     CHECK(wlen(WSTR_OUT, 32) == 8 && weq(WSTR_OUT, "C:\\Temp\\"));
-    /* too small: required size incl NUL, buffer untouched */
+    /* too small (incl exact boundary 8 where NUL wouldn't fit): buffer untouched */
     for (uint32_t i = 0; i < 16; i++) st16(WSTR_OUT + 2u * i, 0x5A5A);
+    CHECK(CALL(I_GetTempPathW, 8, WSTR_OUT) == 9);
+    CHECK(ld16(WSTR_OUT) == 0x5A5A);
     CHECK(CALL(I_GetTempPathW, 4, WSTR_OUT) == 9);
     CHECK(ld16(WSTR_OUT) == 0x5A5A);
     CHECK(CALL(I_GetTempPathW, 0, 0) == 0);
@@ -723,6 +730,13 @@ static void test_dates(void) {
     put_systime(SYSTIME, 2006, 1, 4, 5, 12, 4, 5, 0);
     CHECK(CALL(I_GetTimeFormatA, 0, 0, SYSTIME, 0, OUT_BUF, 64) == 12);
     CHECK(seq(OUT_BUF, "12:04:05 PM"));
+    /* afternoon hour 15 must render as 3 PM, not 15 PM */
+    put_systime(SYSTIME, 2006, 1, 4, 5, 15, 4, 5, 0);
+    CHECK(CALL(I_GetTimeFormatA, 0, 0, SYSTIME, 0, OUT_BUF, 64) == 11);
+    CHECK(seq(OUT_BUF, "3:04:05 PM"));
+    CHECK(CALL(I_GetTimeFormatA, 0, D2R_W_TIME_NOMINUTESORSECONDS, SYSTIME,
+               0, OUT_BUF, 64) == 5);
+    CHECK(seq(OUT_BUF, "3 PM"));
     /* wide twin + current time path (lpDate NULL) succeeds sanely */
     put_systime(SYSTIME, 2006, 1, 4, 5, 3, 4, 5, 0);
     CHECK(CALL(I_GetTimeFormatW, 0, 0, SYSTIME, 0, WSTR_OUT, 64) == 11);
@@ -802,6 +816,20 @@ static void test_toolhelp(void) {
     CHECK(CALL(I_CreateToolhelp32Snapshot, D2R_W_TH32CS_SNAPPROCESS,
                4711) == D2R_W_INVALID_HANDLE_VALUE &&
           rd_gerr() == 87);
+    /* Verify closing snapshots & mappings frees slots across >16 rounds. */
+    for (int i = 0; i < 20; i++) {
+        uint32_t sh = CALL(I_CreateToolhelp32Snapshot, D2R_W_TH32CS_SNAPPROCESS, 0);
+        CHECK(sh != D2R_W_INVALID_HANDLE_VALUE);
+        CHECK(d2r_kernel32_w_close_handle(sh) == 1);
+        CHECK(d2r_kernel32_w_close_handle(sh) == -1);
+    }
+    for (int i = 0; i < 20; i++) {
+        uint32_t mh = CALL(I_CreateFileMappingA, D2R_W_INVALID_HANDLE_VALUE, 0,
+                           D2R_W_PAGE_READWRITE, 0, 4096, 0);
+        CHECK(mh != 0);
+        CHECK(d2r_kernel32_w_close_handle(mh) == 1);
+        CHECK(d2r_kernel32_w_close_handle(mh) == -1);
+    }
 }
 
 /* ---- conversion helpers / registration / reset ---------------------------- */

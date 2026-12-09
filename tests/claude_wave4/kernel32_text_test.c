@@ -522,8 +522,14 @@ static void test_wc2mb(void) {
     CHECK_EQ(last_error(), D2R_K32T_ERROR_INVALID_FLAGS);
     CHECK_EQ(gcall("WideCharToMultiByte", 8, 1252u, 0x80u, S1, 3u, D1, 16u, 0u, 0u), 0);
     CHECK_EQ(last_error(), D2R_K32T_ERROR_INVALID_FLAGS);         /* ERR flag is UTF-8 only */
-    /* Composition is explicitly unsupported (see text_semantics_test). */
-    CHECK_EQ(gcall("WideCharToMultiByte", 8, 1252u, 0x200u | 0x20u, S1, 2u, D1, 16u, 0u, 0u), 0);
+    /* WC_COMPOSITECHECK composes supported decomposed sequences (see text_semantics_test). */
+    static const uint16_t decomp[] = {'e', 0x0300, '!'};
+    gputw(S1, decomp, 3);
+    gfill(D1, 0xcc, 16);
+    CHECK_EQ(gcall("WideCharToMultiByte", 8, 1252u, 0x200u | 0x20u, S1, 3u, D1, 16u, 0u, 0u), 2);
+    CHECK_EQ(g8(D1), 0xE8u);
+    CHECK_EQ(g8(D1 + 1), '!');
+    gputw(S1, lone, 3);
     CHECK_EQ(gcall("WideCharToMultiByte", 8, 1250u, 0u, S1, 3u, D1, 16u, 0u, 0u), 0);
     CHECK_EQ(last_error(), D2R_ERROR_INVALID_PARAMETER);
     CHECK_EQ(gcall("WideCharToMultiByte", 8, 1252u, 0u, S1, 0u, D1, 16u, 0u, 0u), 0);

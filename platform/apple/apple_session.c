@@ -9,7 +9,7 @@ struct d2r_apple_session {
     d2r_apple_user32_input *input;
     d2r_apple_session_run run;
     void *user;
-    int attached, audio, completing, fence_done;
+    int attached, audio, audio_interrupted, completing, fence_done;
     int borrowed_audio, audio_retiring, audio_done;
     d2r_apple_session_completion_fence retire_audio;
     void *audio_user;
@@ -52,8 +52,8 @@ static void audio_pause(d2r_apple_session *s) {
     if (s->audio_retiring || s->audio_done) return;
     d2r_apple_lifecycle_status status;
     d2r_apple_lifecycle_snapshot(s->lifecycle, &status);
-    d2r_dsound_set_paused(status.reasons != 0 || status.stopping ||
-        d2r_game_session_stopping(s->frames));
+    d2r_dsound_set_paused(s->audio_interrupted || status.reasons != 0 ||
+        status.stopping || d2r_game_session_stopping(s->frames));
 }
 static void audio_close(d2r_apple_session *s) {
     if (!s->audio) return;
@@ -102,6 +102,13 @@ int d2r_apple_session_start(d2r_apple_session *s, d2r_u32_host *host,
 }
 d2r_video_backend *d2r_apple_session_capture_backend(d2r_apple_session *s) {
     return s ? d2r_game_session_capture_backend(s->frames) : NULL;
+}
+void d2r_apple_session_set_destination_indexed8(d2r_apple_session *s,
+    d2r_video_upload_indexed8_fn fn) {
+    if (s) d2r_game_session_set_destination_indexed8(s->frames, fn);
+}
+d2r_video_upload_indexed8_fn d2r_apple_session_capture_indexed8(d2r_apple_session *s) {
+    return s ? d2r_game_session_capture_indexed8(s->frames) : NULL;
 }
 int d2r_apple_session_stopping(d2r_apple_session *s) {
     if (!s || d2r_game_session_stopping(s->frames)) return 1;
@@ -167,6 +174,11 @@ int d2r_apple_session_poll_completion(d2r_apple_session *s, int *result) {
     if (!owner(s)) return -1;
     if (!s->run) return 0;
     return d2r_apple_session_try_join(s, result);
+}
+void d2r_apple_session_set_audio_interrupted(d2r_apple_session *s, int interrupted) {
+    if (!owner(s)) return;
+    s->audio_interrupted = interrupted != 0;
+    if (s->audio || s->borrowed_audio) audio_pause(s);
 }
 int d2r_apple_session_destroy(d2r_apple_session *s) {
     if (!s) return 1;

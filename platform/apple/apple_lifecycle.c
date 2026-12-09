@@ -1,10 +1,16 @@
+#if (defined(__unix__) || defined(__APPLE__)) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include "apple_lifecycle.h"
+#include <errno.h>
 #include <pthread.h>
 #include <stdlib.h>
+#include <time.h>
 
 struct d2r_apple_lifecycle {
     pthread_mutex_t lock;
     pthread_cond_t wake;
+    int monotonic;
     d2r_apple_lifecycle_status status;
     d2r_apple_save_fn save;
     void *user;
@@ -14,7 +20,17 @@ d2r_apple_lifecycle *d2r_apple_lifecycle_create(d2r_apple_save_fn save, void *us
     d2r_apple_lifecycle *s = calloc(1, sizeof *s);
     if (!s) return NULL;
     if (pthread_mutex_init(&s->lock, NULL)) { free(s); return NULL; }
-    if (pthread_cond_init(&s->wake, NULL)) {
+    pthread_condattr_t attr;
+    if (pthread_condattr_init(&attr)) {
+        pthread_mutex_destroy(&s->lock); free(s); return NULL;
+    }
+#if !defined(__APPLE__) && defined(_POSIX_CLOCK_SELECTION) && _POSIX_CLOCK_SELECTION >= 0
+    if (pthread_condattr_setclock(&attr, CLOCK_MONOTONIC) == 0)
+        s->monotonic = 1;
+#endif
+    int rc = pthread_cond_init(&s->wake, &attr);
+    pthread_condattr_destroy(&attr);
+    if (rc) {
         pthread_mutex_destroy(&s->lock); free(s); return NULL;
     }
     s->save = save;
@@ -67,12 +83,32 @@ int d2r_apple_lifecycle_checkpoint(d2r_apple_lifecycle *s) {
         }
         if (!s->status.reasons) break;
         s->status.parked = 1;
+        pthread_cond_broadcast(&s->wake);
         pthread_cond_wait(&s->wake, &s->lock);
     }
     s->status.parked = 0;
+    pthread_cond_broadcast(&s->wake);
     int running = !s->status.stopping;
     pthread_mutex_unlock(&s->lock);
     return running;
+}
+
+int d2r_apple_lifecycle_wait_parked(d2r_apple_lifecycle *s, uint32_t timeout_ms) {
+    if (!s) return 1;
+    struct timespec due;
+    clock_gettime(s->monotonic ? CLOCK_MONOTONIC : CLOCK_REALTIME, &due);
+    uint64_t nsec = (uint64_t)due.tv_nsec + (uint64_t)timeout_ms * 1000000ull;
+    due.tv_sec += (time_t)(nsec / 1000000000ull);
+    due.tv_nsec = (long)(nsec % 1000000000ull);
+    pthread_mutex_lock(&s->lock);
+    while (!s->status.parked && !s->status.stopping && s->status.reasons) {
+        if (timeout_ms == 0 ||
+            pthread_cond_timedwait(&s->wake, &s->lock, &due) == ETIMEDOUT)
+            break;
+    }
+    int ready = s->status.parked || s->status.stopping || !s->status.reasons;
+    pthread_mutex_unlock(&s->lock);
+    return ready;
 }
 
 void d2r_apple_lifecycle_snapshot(d2r_apple_lifecycle *s,

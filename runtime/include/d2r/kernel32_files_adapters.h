@@ -99,6 +99,13 @@ typedef struct d2r_k32f_stats {
     uint32_t bad_guest_pointer;   /* inputs/outputs failing validation    */
 } d2r_k32f_stats;
 d2r_k32f_stats d2r_kernel32_files_stats(void);
+
+/* Optional CloseHandle delegation hook for secondary lanes (e.g. kernel32_w
+ * snapshot/mapping handles) without adding a strong link dependency. Callback
+ * returns 1 if closed, 0 on failure (INVALID_HANDLE), or -1 if not owned. */
+typedef int (*d2r_close_handle_hook_fn)(uint32_t handle);
+void d2r_kernel32_files_set_close_fallback(d2r_close_handle_hook_fn fn);
+
 /* Tests: reset the current directory to "C:\" and zero the stats. */
 void d2r_kernel32_files_reset(void);
 

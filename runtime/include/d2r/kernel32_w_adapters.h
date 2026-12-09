@@ -147,10 +147,9 @@ const d2r_kernel32_w_gap *d2r_kernel32_w_unavailable(uint32_t *count);
 /* ---- cross-lane cooperation (PROPOSAL surface) ----------------------------- */
 
 /* Offered so the files lane's CloseHandle can route our handles: 1 when
- * `handle` was a snapshot handle (now closed), -1 when it is not ours
- * (mapping handles are process-lifetime objects and are never closed —
- * real kernel mappings outlive the closing thread's interest, but the
- * object record stays until reset, like the real object table). */
+ * `handle` was a snapshot or mapping handle (now closed; unmapped mappings
+ * release immediately and mapped ones release on final UnmapViewOfFile),
+ * -1 when it is not ours. */
 int d2r_kernel32_w_close_handle(uint32_t handle);
 
 /* ---- host-side codepage helpers (CP1252, exported for tests) --------------- */

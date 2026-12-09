@@ -681,8 +681,9 @@ static NSString *D2RControlName(const d2r_apple_hud_item *item) {
 {
 @public
     d2r_apple_platform_hooks hooks;
-    BOOL live, busy, playing, background, interrupted;
+    BOOL live, busy, playing, background, interrupted, sessionEnded;
 #if TARGET_OS_IPHONE
+    UIBackgroundTaskIdentifier bgTask;
     BOOL keyboardVisible;                           /* the control layer has the keyboard up */
     BOOL keyboardOnScreen;                          /* and the system shows one */
     CGFloat keyboardTop;                            /* its top edge, in the window */
@@ -910,6 +911,41 @@ static int verify_pe(const char *path, const char *name, void *user, char *error
     self.resumeButton.hidden = YES;
     if (live && hooks.audio_pause) hooks.audio_pause(hooks.user, 0);
 }
+static void D2RConfigureTextFields(UIView *root) {
+    for (UIView *sub in root.subviews) {
+        if ([sub isKindOfClass:[UITextField class]]) {
+            UITextField *tf = (UITextField *)sub;
+            tf.autocorrectionType = UITextAutocorrectionTypeNo;
+            tf.spellCheckingType = UITextSpellCheckingTypeNo;
+            tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
+            tf.smartQuotesType = UITextSmartQuotesTypeNo;
+            tf.smartDashesType = UITextSmartDashesTypeNo;
+            tf.smartInsertDeleteType = UITextSmartInsertDeleteTypeNo;
+        }
+        D2RConfigureTextFields(sub);
+    }
+}
+
+- (void)beginBackgroundTask {
+    if (bgTask != UIBackgroundTaskInvalid) return;
+    __weak D2RApplePlatformState *weakSelf = self;
+    bgTask = [[UIApplication sharedApplication] beginBackgroundTaskWithName:@"D2RQuiesce"
+        expirationHandler:^{
+            D2RApplePlatformState *s = weakSelf;
+            if (!s) return;
+            UIBackgroundTaskIdentifier tid = s->bgTask;
+            s->bgTask = UIBackgroundTaskInvalid;
+            if (tid != UIBackgroundTaskInvalid)
+                [[UIApplication sharedApplication] endBackgroundTask:tid];
+        }];
+}
+- (void)endBackgroundTask {
+    UIBackgroundTaskIdentifier tid = bgTask;
+    bgTask = UIBackgroundTaskInvalid;
+    if (tid != UIBackgroundTaskInvalid)
+        [[UIApplication sharedApplication] endBackgroundTask:tid];
+}
+
 - (void)installControls {
     UIView *view = self.window.rootViewController.view;
     self.haptics = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
@@ -1024,6 +1060,7 @@ static int verify_pe(const char *path, const char *name, void *user, char *error
             CGRect local = [window convertRect:end fromView:nil];
             s->keyboardTop = CGRectGetMinY(local);
             s->keyboardOnScreen = s->keyboardTop < CGRectGetHeight(window.bounds) - 1;
+            if (s->keyboardOnScreen) D2RConfigureTextFields(window.rootViewController.view);
             [s placeDone];
         }]];
     [self.observers addObject:[NSNotificationCenter.defaultCenter
@@ -1081,6 +1118,7 @@ static int verify_pe(const char *path, const char *name, void *user, char *error
     if (pressed) [self.haptics impactOccurred];
     /* The keyboard is the control layer's; Done follows it. */
     keyboardVisible = shown && hud.keyboard;
+    if (keyboardVisible) D2RConfigureTextFields(view);
     [self placeDone];
     /* The game image sits in a window cut out of the stone, where there is
      * stone: an upright screen, with the controls in a deck under it. */
@@ -1148,7 +1186,7 @@ static int verify_pe(const char *path, const char *name, void *user, char *error
     } else {
         if (!interrupted) [self resumeAudio];
         /* Files may have been added in the Files app meanwhile. */
-        if (live && !playing && !busy) [self consumeURLs:@[]];
+        if (live && !playing && !busy && !sessionEnded) [self consumeURLs:@[]];
     }
 #endif
 }
@@ -1208,6 +1246,9 @@ d2r_apple_platform *d2r_apple_platform_create(SDL_Window *window,
         D2RApplePlatformState *s = [[D2RApplePlatformState alloc] init];
         s->hooks = *hooks;
         s->live = YES;
+#if TARGET_OS_IPHONE
+        s->bgTask = UIBackgroundTaskInvalid;
+#endif
         s.observers = [NSMutableArray array];
         s.expectedHash = hash ? [NSString stringWithUTF8String:hash] : @"";
         NSFileManager *files = NSFileManager.defaultManager;
@@ -1342,7 +1383,25 @@ int d2r_apple_platform_snapshot(d2r_apple_platform *p, const char *name, const u
 }
 void d2r_apple_platform_import(d2r_apple_platform *p) { [state(p) beginImport]; }
 void d2r_apple_platform_set_playing(d2r_apple_platform *p, int playing) { [state(p) setSessionPlaying:!!playing]; }
+void d2r_apple_platform_set_session_ended(d2r_apple_platform *p, int ended) {
+    D2RApplePlatformState *s = state(p);
+    if (s) s->sessionEnded = ended != 0;
+}
 void d2r_apple_platform_background(d2r_apple_platform *p, int background) { [state(p) setBackground:!!background]; }
+void d2r_apple_platform_begin_background_task(d2r_apple_platform *p) {
+#if TARGET_OS_IPHONE
+    [state(p) beginBackgroundTask];
+#else
+    (void)p;
+#endif
+}
+void d2r_apple_platform_end_background_task(d2r_apple_platform *p) {
+#if TARGET_OS_IPHONE
+    [state(p) endBackgroundTask];
+#else
+    (void)p;
+#endif
+}
 int d2r_apple_platform_hud(d2r_apple_platform *p, const d2r_apple_hud *hud) {
 #if TARGET_OS_IPHONE
     if (!p || !hud) return 0;
@@ -1362,6 +1421,7 @@ void d2r_apple_platform_destroy(d2r_apple_platform *p) {
     s->live = NO;
     for (id observer in s.observers) [NSNotificationCenter.defaultCenter removeObserver:observer];
 #if TARGET_OS_IPHONE
+    [s endBackgroundTask];
     s.picker.delegate = nil;
     [s.picker dismissViewControllerAnimated:NO completion:nil];
     for (int which = 0; which < D2R_APPLE_HUD_COUNT; ++which) {

@@ -673,7 +673,11 @@ static void test_refusal_paths(d2r_cpu *c, const d2r_pe_image *img,
     /* OpenProcess / OpenThread */
     uint32_t fn_op = thunk_of(img, "KERNEL32.dll", "OpenProcess");
     uint32_t fn_ot = thunk_of(img, "KERNEL32.dll", "OpenThread");
-    uint32_t op1[3] = {0x410u, 0u, 1234u};
+    uint32_t self_pid = d2r_GetCurrentProcessId();
+    uint32_t op_self[3] = {0x410u, 0u, self_pid};
+    CHECK(d2r_call_guest(c, fn_op, op_self, 3) == D2R_CURRENT_PROCESS);
+    uint32_t other_pid = self_pid == 1234u ? 1235u : 1234u;
+    uint32_t op1[3] = {0x410u, 0u, other_pid};
     CHECK(d2r_call_guest(c, fn_op, op1, 3) == 0u);
     CHECK(d2r_GetLastError() == D2R_ERROR_ACCESS_DENIED);
     uint32_t op0[3] = {0x410u, 0u, 0u};

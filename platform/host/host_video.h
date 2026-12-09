@@ -65,6 +65,8 @@ void d2r_sdl_video_destroy(d2r_sdl_video *v);
 /* The vtable to hand to the recompiled game / demo. Calls after create
  * belong to the renderer owning thread (main for sessions). */
 d2r_video_backend *d2r_sdl_video_backend(d2r_sdl_video *v);
+/* Optional Mode B 8-bit indexed upload hook (NULL when destination uses Mode A). */
+d2r_video_upload_indexed8_fn d2r_sdl_video_indexed8_fn(d2r_sdl_video *v);
 
 /* Current letterbox view (main thread safe). */
 void d2r_sdl_video_get_view(d2r_sdl_video *v, d2r_host_view *out);
@@ -102,6 +104,12 @@ void d2r_sdl_video_set_overlay(d2r_sdl_video *v, d2r_sdl_video_overlay draw, voi
 /* Show the last image again (rectangle, zoom or overlay changed and the game
  * has not drawn since). 1 when there was one to show. Renderer's thread. */
 int d2r_sdl_video_redraw(d2r_sdl_video *v);
+
+/* Inform the backend that the app is in the background (suppresses presents
+ * and GPU drawable acquisitions) and drain all in-flight GPU work synchronously
+ * before iOS snapshots or suspends the app. Main thread only. */
+void d2r_sdl_video_set_background(d2r_sdl_video *v, int background);
+void d2r_sdl_video_drain_gpu(d2r_sdl_video *v);
 
 /* Toggle windowed/fullscreen. MAIN THREAD ONLY (called through the input
  * pump's Alt+Enter hook). */

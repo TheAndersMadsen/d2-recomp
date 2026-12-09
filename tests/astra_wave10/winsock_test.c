@@ -476,6 +476,45 @@ static void select_read_and_except(void) {
     CHECK(C(3, server) == 0 && C(3, peer) == 0);
     puts("winsock_test: select with same socket in readfds and exceptfds passed");
 }
+static void ios_bnet_regressions(void) {
+    /* 1-byte BOOL setsockopt (SO_REUSEADDR / TCP_NODELAY): non-zero -> 1, zero -> 0. */
+    uint32_t s = socket_tcp();
+    d2r_store8(mem, OPT, 0xffu, 0);
+    CHECK(C(21, s, 0xffffu, 4, OPT, 1) == 0);
+    w32(OPTLEN, 4); w32(OPT, 99);
+    CHECK(C(7, s, 0xffffu, 4, OPT, OPTLEN) == 0 && u32(OPT) != 0);
+    d2r_store8(mem, OPT, 0u, 0);
+    CHECK(C(21, s, 0xffffu, 4, OPT, 1) == 0);
+    w32(OPTLEN, 4); w32(OPT, 99);
+    CHECK(C(7, s, 0xffffu, 4, OPT, OPTLEN) == 0 && u32(OPT) == 0);
+    d2r_store8(mem, OPT, 2u, 0);
+    CHECK(C(21, s, 6, 1, OPT, 1) == 0);
+    w32(OPTLEN, 4); w32(OPT, 99);
+    CHECK(C(7, s, 6, 1, OPT, OPTLEN) == 0 && u32(OPT) != 0);
+    CHECK(C(3, s) == 0);
+
+    /* gethostbyname(NULL) behaves like gethostbyname("") and returns local interface addresses. */
+    uint32_t he = C(52, 0);
+    CHECK(he != 0);
+    CHECK(d2r_load16(mem, he + 8, 0) == 2 && d2r_load16(mem, he + 10, 0) == 4);
+    CHECK(u32(u32(he + 12)) != 0);
+
+    /* select() with writefds-only on a peer-reset loopback socket returns ready immediately
+     * instead of spinning inside poll() until timeout. */
+    uint32_t server, peer;
+    local_pair(&server, &peer);
+    d2r_store16(mem, OPT, 1, 0); d2r_store16(mem, OPT + 2, 0, 0);
+    CHECK(C(21, server, 0xffffu, 128, OPT, 4) == 0);
+    CHECK(C(3, server) == 0);
+    struct timespec brief = {0, 20000000};
+    nanosleep(&brief, NULL);
+    set(WRITESET, peer);
+    timeout(1, 0);
+    CHECK(C(18, 0, 0, WRITESET, 0, TIMEOUT) == 1);
+    CHECK(u32(WRITESET) == 1 && C(151, peer, WRITESET) == 1);
+    CHECK(C(3, peer) == 0);
+    puts("winsock_test: 1-byte BOOL setsockopt, gethostbyname(NULL), writefds reset non-spin passed");
+}
 static void modes_cleanup(void) {
     uint32_t s=socket_tcp(); CHECK(C0(116)==0);
     CHECK(d2r_winsock_get_stats().live_sockets==0);
@@ -538,7 +577,7 @@ int main(void) {
     if (!child) { close(ready_pipe[1]); client(ready_pipe[0]); return 0; }
     close(ready_pipe[0]); host(ready_pipe[1]);
     int status=0; CHECK(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
-    udp_and_abi(); errors_options_config(); permission_outputs(); iocp_bridge(); threads(); timeout_and_close(); cleanup_order(); peer_disconnect(); select_read_and_except(); modes_cleanup();
+    udp_and_abi(); errors_options_config(); permission_outputs(); iocp_bridge(); threads(); timeout_and_close(); cleanup_order(); peer_disconnect(); select_read_and_except(); ios_bnet_regressions(); modes_cleanup();
     d2r_registry_reset(); d2r_dispatch_remove_image(img); d2r_pe_destroy(img);
     d2r_dispatch_init(NULL,NULL,0); cpu.mem=NULL; CHECK(d2r_mem_destroy(mem)==0);
     session_restart();

@@ -119,6 +119,10 @@ d2r_kernel32_sync_stats d2r_kernel32_sync_get_stats(void);
  * that the arena is still alive. */
 void d2r_kernel32_sync_reset(void);
 
+/* Nonzero if the calling thread currently holds any guest CRITICAL_SECTION.
+ * Used by runtime pause/checkpoint barriers to avoid parking inside a lock. */
+int d2r_k32sync_thread_holds_cs(void);
+
 #ifdef __cplusplus
 }
 #endif

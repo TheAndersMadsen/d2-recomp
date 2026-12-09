@@ -19,6 +19,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+#include <signal.h>
+#endif
 
 #ifdef D2R_APPLE_GAME
 #include "game_identity.h"
@@ -27,8 +30,13 @@
 #include "user32_host_input.h"
 #endif
 #ifdef D2R_APPLE_GAME_LAUNCH_REAL
+#ifndef D2R_NO_WIN32_ALIASES
+#define D2R_NO_WIN32_ALIASES 1
+#endif
 #include "apple_audio.h"
 #include "apple_game_launch.h"
+#include "d2r/dsound_adapters.h"
+#include "d2r/winshim.h"
 #endif
 
 enum { D2R_APP_EVENT_CAPACITY = 256, D2R_APP_TEXT_CAPACITY = 256 };
@@ -54,7 +62,8 @@ typedef struct d2r_apple_app {
     d2r_apple_queued_event events[D2R_APP_EVENT_CAPACITY];
     unsigned event_head, event_count;
     int event_overflow, quit, background, audio_paused, files_ready, arena_ready;
-    int session_completed, session_result;
+    int session_started, session_completed, session_result, registry_reset_done;
+    SDL_AtomicInt in_background;
 #ifdef D2R_APPLE_BOOT_WIRING
     d2r_u32_host *boot_host;
     int boot_host_text;
@@ -101,10 +110,18 @@ static void set_message(d2r_apple_app *app, const char *message) {
     if (app->platform) d2r_apple_platform_status(app->platform, app->message);
 }
 static int save_on_suspend(void *user) {
+#ifdef D2R_APPLE_GAME_LAUNCH_REAL
+    d2r_apple_app *app = user;
+    d2r_file_flush_all();
+    if (app && !app->launch_cfg.battlenet)
+        d2r_runtime_set_clock_freeze(1);
+    return 0;
+#else
     (void)user;
     /* A guest save entry/callback must be supplied by the reusable game host.
      * Flushing files alone cannot serialize the live game's character state. */
     return -1;
+#endif
 }
 static void keyboard(void *user, int visible) {
     d2r_apple_app *app = user;
@@ -157,8 +174,7 @@ static void route_sticks(void *user, float lx, float ly, float rx, float ry, flo
 static void audio_pause(void *user, int pause) {
     d2r_apple_app *app = user;
     app->audio_paused = pause;
-    d2r_apple_lifecycle_pause(app->lifecycle, D2R_APPLE_PAUSE_AUDIO, pause);
-    if (pause) d2r_apple_user32_input_cancel(&app->guest_input);
+    d2r_apple_session_set_audio_interrupted(app->session, pause);
 }
 #ifdef D2R_APPLE_BOOT_WIRING
 enum { D2R_APPLE_BOOT_REFUSED = 3 };
@@ -292,6 +308,7 @@ static void trace_play(d2r_apple_app *app) {
  * its picture is the whole of it, saved where the script says. */
 static void script_screenshot(void *user, const char *path) {
     d2r_apple_app *app = user;
+    if (app->background || SDL_GetAtomicInt(&app->in_background)) return;
     if (app->ui.native) {
         int w = 0, h = 0;
         unsigned char *rgba = d2r_sdl_video_grab_rgba(app->video, &w, &h);
@@ -508,6 +525,7 @@ static void boot_try_start(d2r_apple_app *app) {
         set_message(app, "Game launch: session start refused (restart the app to retry).");
         return;
     }
+    app->session_started = 1;
     app->boot_host_text = use_host_text;
     app->start_tick = SDL_GetTicks();
     d2r_apple_platform_set_playing(app->platform, 1);
@@ -544,6 +562,7 @@ static void boot_try_start(d2r_apple_app *app) {
         set_message(app, "Experimental boot wiring: session start refused (restart the app to retry).");
         return;
     }
+    app->session_started = 1;
     set_message(app, "Experimental boot wiring armed: the session refuses to boot "
         "until boot-owned runtime startup lands (gap A1).");
 }
@@ -554,6 +573,7 @@ static void import_finished(void *user, int complete, const char *message) {
     app->files_ready = complete;
     if (!app->arena_ready) return; /* Keep the actionable memory failure visible. */
 #ifdef D2R_APPLE_BOOT_WIRING
+    if (app->session_started || app->session_completed) return;
     if (complete) { boot_try_start(app); return; }
 #endif
     set_message(app, complete ? "Game files are ready. Game launch is unavailable in this platform-check build." : message);
@@ -587,6 +607,9 @@ static void standing_options(d2r_apple_app *app) {
 
 SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     (void)argc; (void)argv;
+#ifndef _WIN32
+    signal(SIGPIPE, SIG_IGN);
+#endif
     d2r_apple_platform_keep_log();
     d2r_apple_app *app = calloc(1, sizeof *app);
     *appstate = app;
@@ -627,6 +650,8 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     app->session = d2r_apple_session_create(d2r_sdl_video_backend(app->video),
         4096u * 4096u, app->lifecycle, &app->guest_input);
     if (!app->session) return SDL_APP_FAILURE;
+    d2r_apple_session_set_destination_indexed8(app->session,
+        d2r_sdl_video_indexed8_fn(app->video));
     /* Boot must supply runtime startup and borrowed host before calling start.
      * The platform-check build intentionally leaves this session unstarted. */
     if (!d2r_apple_sdl_input_init(&app->input, &app->controls, app->window))
@@ -764,10 +789,35 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
     if (event->type == SDL_EVENT_QUIT || event->type == SDL_EVENT_TERMINATING ||
         event->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
         SDL_SetAtomicInt(&app->quit_requested, 1);
-    if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND || event->type == SDL_EVENT_DID_ENTER_BACKGROUND)
+    if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND || event->type == SDL_EVENT_DID_ENTER_BACKGROUND) {
+        SDL_SetAtomicInt(&app->in_background, 1);
         d2r_apple_lifecycle_pause(app->lifecycle, D2R_APPLE_PAUSE_BACKGROUND, 1);
-    else if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND)
+#if defined(__APPLE__) && defined(D2R_APPLE_GAME_LAUNCH_REAL)
+        if (SDL_IsMainThread() && !app->background) {
+            app->background = 1;
+            d2r_sdl_video_set_background(app->video, 1);
+            d2r_sdl_video_drain_gpu(app->video);
+            d2r_apple_platform_begin_background_task(app->platform);
+            if (app->audio_opened) d2r_dsound_set_paused(1);
+            (void)d2r_apple_lifecycle_wait_parked(app->lifecycle, 1500);
+            d2r_runtime_set_paused(1);
+            (void)d2r_runtime_wait_workers_parked(500);
+            d2r_apple_user32_input_cancel(&app->guest_input);
+            d2r_apple_platform_background(app->platform, 1);
+            d2r_apple_platform_end_background_task(app->platform);
+        }
+#endif
+    } else if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND) {
+        SDL_SetAtomicInt(&app->in_background, 0);
+#if defined(__APPLE__) && defined(D2R_APPLE_GAME_LAUNCH_REAL)
+        if (SDL_IsMainThread()) {
+            d2r_runtime_set_clock_freeze(0);
+            d2r_runtime_set_paused(0);
+            d2r_sdl_video_set_background(app->video, 0);
+        }
+#endif
         d2r_apple_lifecycle_pause(app->lifecycle, D2R_APPLE_PAUSE_BACKGROUND, 0);
+    }
     /* Drop payload-bearing event kinds we do not consume. The original SDL
      * event owns those pointers and they cannot be retained by memcpy. */
     if (event->type == SDL_EVENT_DROP_FILE || event->type == SDL_EVENT_DROP_TEXT ||
@@ -816,7 +866,11 @@ static void handle_event(d2r_apple_app *app, SDL_Event *event) {
      * keys in separate slots. */
     if (app->boot_host && (event->type == SDL_EVENT_KEY_DOWN ||
                            event->type == SDL_EVENT_KEY_UP ||
-                           event->type == SDL_EVENT_TEXT_INPUT))
+                           event->type == SDL_EVENT_TEXT_INPUT ||
+                           event->type == SDL_EVENT_WINDOW_FOCUS_GAINED ||
+                           event->type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+                           event->type == SDL_EVENT_WILL_ENTER_BACKGROUND ||
+                           event->type == SDL_EVENT_DID_ENTER_FOREGROUND))
         (void)d2r_u32_host_handle_sdl_event(app->boot_host, event);
 #endif
     if (event->type == SDL_EVENT_WINDOW_FOCUS_LOST)
@@ -831,6 +885,7 @@ static int poll_completion(d2r_apple_app *app) {
     if (state == 1) {
         app->session_completed = 1;
         app->session_result = result;
+        d2r_apple_platform_set_session_ended(app->platform, 1);
 #ifdef D2R_APPLE_BOOT_WIRING
         /* The USER32 host is borrowed until the worker is reaped; joined here. */
         if (app->boot_host) {
@@ -849,6 +904,10 @@ static int poll_completion(d2r_apple_app *app) {
         if (app->audio_opened && !app->launch_cfg.threads_retained) {
             d2r_dsound_shutdown();
             app->audio_opened = 0;
+        }
+        if (!app->launch_cfg.threads_retained && !app->registry_reset_done) {
+            d2r_registry_reset();
+            app->registry_reset_done = 1;
         }
         if (app->launch_arena && !app->launch_cfg.threads_retained) {
             (void)d2r_mem_destroy(app->launch_arena);
@@ -921,7 +980,16 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
     int background = !!(lifecycle.reasons & D2R_APPLE_PAUSE_BACKGROUND);
     if (background != app->background) {
         app->background = background;
-        if (background) d2r_apple_user32_input_cancel(&app->guest_input);
+        d2r_sdl_video_set_background(app->video, background);
+        if (background) {
+            d2r_sdl_video_drain_gpu(app->video);
+            d2r_apple_user32_input_cancel(&app->guest_input);
+        } else {
+#ifdef D2R_APPLE_GAME_LAUNCH_REAL
+            d2r_runtime_set_clock_freeze(0);
+            d2r_runtime_set_paused(0);
+#endif
+        }
         d2r_apple_platform_background(app->platform, background);
     }
     if (app->quit) {
@@ -940,7 +1008,8 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
 #endif
         return app->session_result || app->script_failed ? SDL_APP_FAILURE : SDL_APP_SUCCESS;
     }
-    int frame = d2r_apple_session_pump(app->session, !app->background);
+    int active_fg = !app->background && !SDL_GetAtomicInt(&app->in_background);
+    int frame = d2r_apple_session_pump(app->session, active_fg);
     if (frame < 0) SDL_Log("Game frame submission: %d", frame);
 #ifdef D2R_APPLE_GAME_LAUNCH_REAL
     if (frame > 0) ++app->frames_presented;
@@ -949,7 +1018,7 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
         int hit_timeout = app->timeout_ms > 0 && app->start_tick > 0 &&
             (SDL_GetTicks() - app->start_tick) >= app->timeout_ms;
         if (hit_frames || hit_timeout) {
-            if (app->screenshot_path[0]) {
+            if (app->screenshot_path[0] && active_fg) {
                 if (d2r_sdl_video_save_screenshot(app->video, app->screenshot_path))
                     SDL_Log("d2r-apple: saved screenshot %s", app->screenshot_path);
             }
@@ -1000,7 +1069,8 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
     /* An attached guest owns the display even when no new frame is ready. */
     if (frame > 0 || app->guest_input.host) return SDL_APP_CONTINUE;
     /* Hosts with a native start panel cover this; the others read it. */
-    d2r_apple_ui_draw_idle(&app->ui, "D2 Recomp", app->message);
+    if (!app->ui.native && app->renderer)
+        d2r_apple_ui_draw_idle(&app->ui, "D2 Recomp", app->message);
     return SDL_APP_CONTINUE;
 }
 void SDL_AppQuit(void *appstate, SDL_AppResult result) {
@@ -1031,6 +1101,10 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result) {
     if (app->audio_opened && !app->launch_cfg.threads_retained) {
         d2r_dsound_shutdown();
         app->audio_opened = 0;
+    }
+    if (app->launch_arena && !app->launch_cfg.threads_retained && !app->registry_reset_done) {
+        d2r_registry_reset();
+        app->registry_reset_done = 1;
     }
     /* Once the guest has run, the launcher leaves its worker threads alone
      * until process exit (apple_game_launch.h), so their arena has to
