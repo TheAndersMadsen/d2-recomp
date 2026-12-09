@@ -1,13 +1,17 @@
 /* metal_video.m — Native Metal Mode B (8bpp GPU-LUT) + MetalFX Spatial Scaler +
  * OLED Extended Dynamic Range (EDR) + Dual-Kawase Emissive Bloom + Shadow Deband +
- * CAMetalDisplayLink 120Hz ProMotion + Thermal Governor for iOS. */
+ * CAMetalDisplayLink 120Hz ProMotion + Thermal Governor for iOS & macOS. */
 #import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
 #import <QuartzCore/QuartzCore.h>
 #import <TargetConditionals.h>
+#if TARGET_OS_IPHONE
 #import <UIKit/UIKit.h>
+#else
+#import <AppKit/AppKit.h>
+#endif
 
 #if !TARGET_OS_SIMULATOR && defined(D2R_HAVE_METALFX)
 #import <MetalFX/MetalFX.h>
@@ -216,7 +220,7 @@ typedef struct D2RCompositeUniforms {
 
 @class D2RMetalRendererObj;
 
-API_AVAILABLE(ios(17.0))
+API_AVAILABLE(ios(17.0), macos(14.0))
 @interface D2RMetalDisplayLinkTarget : NSObject <CAMetalDisplayLinkDelegate> {
 @public
     struct d2r_sdl_video *video;
@@ -268,9 +272,9 @@ API_AVAILABLE(ios(17.0))
     dispatch_semaphore_t        inflightSem;
     D2RMetalSurfaceObj         *surf[D2R_METAL_MAX_SURFACES];
 
-    API_AVAILABLE(ios(17.0))
+    API_AVAILABLE(ios(17.0), macos(14.0))
     CAMetalDisplayLink         *displayLink;
-    API_AVAILABLE(ios(17.0))
+    API_AVAILABLE(ios(17.0), macos(14.0))
     D2RMetalDisplayLinkTarget  *dlTarget;
 
     _Atomic(int)                needsPresent;
@@ -385,7 +389,7 @@ static float current_edr_headroom(d2r_sdl_video *v, D2RMetalRendererObj *m) {
 #if TARGET_OS_SIMULATOR
     (void)v;
     return 1.0f;
-#else
+#elif TARGET_OS_IPHONE
     UIScreen *screen = nil;
     if (v && v->window) {
         void *ptr = SDL_GetPointerProperty(SDL_GetWindowProperties(v->window),
@@ -407,12 +411,27 @@ static float current_edr_headroom(d2r_sdl_video *v, D2RMetalRendererObj *m) {
     if (hr < 1.0) hr = 1.0;
     if (hr > 4.0) hr = 4.0;
     return (float)hr;
+#else
+    NSScreen *screen = nil;
+    if (v && v->window) {
+        void *ptr = SDL_GetPointerProperty(SDL_GetWindowProperties(v->window),
+                                           SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, NULL);
+        if (ptr) {
+            NSWindow *win = (__bridge NSWindow *)ptr;
+            screen = win.screen;
+        }
+    }
+    if (!screen) screen = NSScreen.mainScreen;
+    CGFloat hr = screen ? screen.maximumExtendedDynamicRangeColorComponentValue : 1.0;
+    if (hr < 1.0) hr = 1.0;
+    if (hr > 4.0) hr = 4.0;
+    return (float)hr;
 #endif
 }
 
 static void update_display_link_rate(D2RMetalRendererObj *m) {
     if (!m) return;
-    if (@available(iOS 17.0, *)) {
+    if (@available(iOS 17.0, macOS 14.0, *)) {
         if (!m->displayLink) return;
         CAFrameRateRange range;
         if (m->lowPower || m->thermalState >= NSProcessInfoThermalStateSerious) {
@@ -583,7 +602,7 @@ void d2r_sdl_video_set_background(d2r_sdl_video *v, int background) {
     atomic_store(&v->background, bg);
     D2RMetalRendererObj *m = metal_obj(v);
     if (!m) return;
-    if (@available(iOS 17.0, *)) {
+    if (@available(iOS 17.0, macOS 14.0, *)) {
         if (m->displayLink) {
             m->displayLink.paused = bg ? YES : NO;
         }
@@ -629,6 +648,7 @@ const char *d2r_sdl_video_cycle_preset(d2r_sdl_video *v) {
     }
     atomic_store(&m->needsPresent, 1);
     const char *name = preset_to_name(m->userPreset);
+    [[NSUserDefaults standardUserDefaults] setObject:@(name) forKey:@"d2r_metal_preset"];
     SDL_Log("d2r-metal: cycled visual preset -> %s", name);
     return name;
 }
@@ -1238,7 +1258,7 @@ static void render_drawable_frame(d2r_sdl_video *v, D2RMetalRendererObj *m,
         m->loggedActive = YES;
         m->loggedMode = modeId;
         BOOL hasDL = NO;
-        if (@available(iOS 17.0, *)) hasDL = m->displayLink != nil;
+        if (@available(iOS 17.0, macOS 14.0, *)) hasDL = m->displayLink != nil;
         float hr = current_edr_headroom(v, m);
         m->lastEdrHeadroom = hr;
         SDL_Log("d2r-metal: active (%s, mode=%s, preset=%s, linear=%d, layer=%s, edr=%.2f, displayLink=%d, thermal=%s)",
@@ -1421,7 +1441,7 @@ static void metal_present(void *ctx, int handle) {
     if (!s || !s->live) return;
     v->front = handle;
 
-    if (@available(iOS 17.0, *)) {
+    if (@available(iOS 17.0, macOS 14.0, *)) {
         if (m->displayLink) {
             // Non-blocking: CAMetalDisplayLink renders on next display vsync with zero stall.
             sync_layer_drawable_size(v, m);
@@ -1454,7 +1474,7 @@ int d2r_sdl_video_redraw(d2r_sdl_video *v) {
     if (!v || !m || !m->layer || atomic_load(&v->background)) return 0;
     if (!current_frame_source(v, m, NULL, NULL, NULL, NULL, NULL)) return 0;
 
-    if (@available(iOS 17.0, *)) {
+    if (@available(iOS 17.0, macOS 14.0, *)) {
         if (m->displayLink) {
             atomic_store(&m->needsPresent, 1);
             return 1;
@@ -2525,7 +2545,7 @@ int d2r_sdl_video_init_renderer(d2r_sdl_video *v, int vsync,
         const char *env_dl = getenv("D2R_METAL_DISPLAYLINK");
         BOOL allowDL = vsync && !(env_dl && env_dl[0] && env_dl[0] == '0');
         if (allowDL) {
-            if (@available(iOS 17.0, *)) {
+            if (@available(iOS 17.0, macOS 14.0, *)) {
                 D2RMetalDisplayLinkTarget *tgt = [[D2RMetalDisplayLinkTarget alloc] init];
                 tgt->video = v;
                 CAMetalDisplayLink *dl = [[CAMetalDisplayLink alloc] initWithMetalLayer:layer];
@@ -2551,7 +2571,7 @@ void d2r_sdl_video_shutdown_renderer(d2r_sdl_video *v) {
     if (!v) return;
     D2RMetalRendererObj *m_pre = metal_obj(v);
     if (m_pre) {
-        if (@available(iOS 17.0, *)) {
+        if (@available(iOS 17.0, macOS 14.0, *)) {
             if (m_pre->displayLink) {
                 [m_pre->displayLink invalidate];
                 m_pre->displayLink = nil;

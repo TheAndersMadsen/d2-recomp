@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # build_ios_ffmpeg.sh — cross-compile minimal LGPL dynamic FFmpeg (.dylib)
-# slices for iOS Simulator and iOS Device (arm64) into build/<round>/apple/.
+# slices for iOS Simulator, iOS Device, and macOS (arm64) into build/<round>/apple/.
 #
 # Usage:
 #   platform/apple/scripts/build_ios_ffmpeg.sh [--round <name>]
-#       [--version 7.1.1] [--jobs N] [--targets sim,device]
+#       [--version 7.1.1] [--jobs N] [--targets sim,device,macos]
 set -euo pipefail
 
 ROUND="${D2R_ROUND:-bnet-ios}"
@@ -194,8 +194,12 @@ for t in "${target_list[@]}"; do
             build_slice "device" "iphoneos" "-miphoneos-version-min=16.0" \
                 "arm64-apple-ios16.0" "$APPLE_BUILD/ffmpeg-ios-device"
             ;;
+        macos)
+            build_slice "macos" "macosx" "-mmacosx-version-min=13.0" \
+                "arm64-apple-macos13.0" "$APPLE_BUILD/ffmpeg-macos"
+            ;;
         *)
-            die "unknown target in --targets: $t (expected sim, device, or sim,device)"
+            die "unknown target in --targets: $t (expected sim, device, macos, or comma list)"
             ;;
     esac
 done

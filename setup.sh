@@ -533,7 +533,10 @@ if [ -n "${D2R_OPENSSL_ROOT:-}" ]; then
     OPTIONAL_CMAKE+=("-DOPENSSL_ROOT_DIR=$D2R_OPENSSL_ROOT" "-DCMAKE_PREFIX_PATH=$D2R_OPENSSL_ROOT")
 elif [ "$OS" = "Darwin" ] && command -v brew >/dev/null 2>&1 && brew --prefix openssl@3 >/dev/null 2>&1; then
     o_root="$(brew --prefix openssl@3)"
-    [ -d "$o_root" ] && OPTIONAL_CMAKE+=("-DOPENSSL_ROOT_DIR=$o_root")
+    if [ -d "$o_root" ]; then
+        OPTIONAL_CMAKE+=("-DOPENSSL_ROOT_DIR=$o_root")
+        [ -f "$o_root/lib/libcrypto.a" ] && OPTIONAL_CMAKE+=("-DOPENSSL_USE_STATIC_LIBS=ON")
+    fi
 fi
 if [ -n "${D2R_CHECKREV_LIB:-}" ] && [ -n "${D2R_CHECKREV_SHA256:-}" ]; then
     OPTIONAL_CMAKE+=("-DD2R_CHECKREV_LIB=$D2R_CHECKREV_LIB" "-DD2R_CHECKREV_SHA256=$D2R_CHECKREV_SHA256")
@@ -711,9 +714,19 @@ EOF
             -DD2R_GAME_COMPILE_JOBS="$JOBS"
             "${OPTIONAL_CMAKE[@]}"
         )
-        if [ "$NO_FFMPEG" -eq 0 ] && [ -n "$FFMPEG_ROOT" ]; then
-            [ -d "$FFMPEG_ROOT" ] || die "--ffmpeg-root is not a directory: $FFMPEG_ROOT"
-            CMAKE_ARGS+=(-DD2R_APPLE_FFMPEG=ON -DD2R_FFMPEG_ROOT="$FFMPEG_ROOT")
+        if [ "$NO_FFMPEG" -eq 0 ]; then
+            if [ -n "$FFMPEG_ROOT" ]; then
+                [ -d "$FFMPEG_ROOT" ] || die "--ffmpeg-root is not a directory: $FFMPEG_ROOT"
+                CMAKE_ARGS+=(-DD2R_APPLE_FFMPEG=ON -DD2R_FFMPEG_ROOT="$FFMPEG_ROOT")
+            else
+                local_ff_dir="$ROUND_DIR/apple/ffmpeg-macos"
+                if [ ! -f "$local_ff_dir/lib/libavcodec.dylib" ]; then
+                    info "Building sandbox-safe LGPL FFmpeg (macOS arm64)..."
+                    "$REPO/platform/apple/scripts/build_ios_ffmpeg.sh" \
+                        --round "$ROUND" --targets macos --jobs "$JOBS"
+                fi
+                CMAKE_ARGS+=(-DD2R_APPLE_FFMPEG=ON -DD2R_FFMPEG_ROOT="$local_ff_dir")
+            fi
         fi
         cmake "${CMAKE_ARGS[@]}"
         cmake --build "$BUILD_DIR" --target d2r-macos --parallel "$JOBS"

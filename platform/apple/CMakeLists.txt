@@ -355,7 +355,7 @@ endif()
 # Use implemented host functions, excluding host_main.c and the old shell sketch.
 # game_control.c is how a host reads what the game shows and names the unit a
 # click is meant for; the control layer below is built on it.
-if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+if(APPLE)
     enable_language(OBJC)
     set(D2R_SHELL_VIDEO_SRC "${D2R_APPLE_DIR}/metal_video.m")
     set_source_files_properties("${D2R_APPLE_DIR}/metal_video.m" PROPERTIES
@@ -370,11 +370,18 @@ add_library(d2rshell STATIC "${D2R_SHELL_VIDEO_SRC}"
 d2r_c11(d2rshell)
 target_include_directories(d2rshell PUBLIC "${D2R_ROOT}/platform/host")
 target_link_libraries(d2rshell PUBLIC ${D2R_SDL3_TARGET} d2rcore)
-if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
-    foreach(framework Metal QuartzCore UIKit)
+if(APPLE)
+    foreach(framework Metal QuartzCore)
         find_library(D2R_SHELL_${framework}_FRAMEWORK ${framework} REQUIRED)
         target_link_libraries(d2rshell PUBLIC "${D2R_SHELL_${framework}_FRAMEWORK}")
     endforeach()
+    if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        find_library(D2R_SHELL_UIKit_FRAMEWORK UIKit REQUIRED)
+        target_link_libraries(d2rshell PUBLIC "${D2R_SHELL_UIKit_FRAMEWORK}")
+    else()
+        find_library(D2R_SHELL_AppKit_FRAMEWORK AppKit REQUIRED)
+        target_link_libraries(d2rshell PUBLIC "${D2R_SHELL_AppKit_FRAMEWORK}")
+    endif()
     string(TOLOWER "${CMAKE_OSX_SYSROOT}" D2R_SHELL_SDK_LOWER)
     if(NOT D2R_SHELL_SDK_LOWER MATCHES "iphonesimulator")
         find_library(D2R_SHELL_MetalFX_FRAMEWORK MetalFX)
@@ -462,6 +469,9 @@ if(D2R_APPLE_BUILD_PRIMARY_HOST)
     endif()
     target_include_directories(d2rgame_primary_host PUBLIC "${D2R_ROOT}/platform/host")
     # Real Authenticode verification + CRYPT32/ADVAPI32/VERSION shims (ADR-004).
+    if(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS" AND NOT DEFINED OPENSSL_USE_STATIC_LIBS)
+        set(OPENSSL_USE_STATIC_LIBS ON)
+    endif()
     find_package(OpenSSL COMPONENTS Crypto QUIET)
     if(OpenSSL_Crypto_FOUND OR OPENSSL_FOUND)
         message(STATUS "d2r-apple: OpenSSL found -> D2R_HAVE_TRUST_ENV=1")
@@ -792,7 +802,7 @@ endif()
 # User supplies XCODE_ATTRIBUTE_DEVELOPMENT_TEAM locally; do not overwrite it.
 
 # Explicit Metal compilation and resource copying, independent of generator
-# rules for .metal files. Loaded at runtime by metal_video.m on iOS.
+# rules for .metal files. Loaded at runtime by metal_video.m on Apple platforms.
 find_program(D2R_XCRUN xcrun REQUIRED)
 set(D2R_METAL_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 set(D2R_METAL_IR "${D2R_METAL_DIR}/d2r_palette.air")

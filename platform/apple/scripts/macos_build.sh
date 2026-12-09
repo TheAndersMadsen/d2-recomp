@@ -14,6 +14,7 @@
 #
 # Options:
 #   --bundle <tgz>      game bundle from export_game_sources.sh (libraries, play)
+#   --ffmpeg-root <dir> SDK-specific LGPL FFmpeg prefix for Bink cinematics
 #   --version <v>       auto (default) | 1.14b | 1.14d
 #   --sdl <provider>    fetch (default: SDL3 is built from source, needs
 #                       network) | find_package | provided. The app links a
@@ -39,6 +40,7 @@ set -euo pipefail
 
 MODE=libraries
 BUNDLE_TGZ=""
+FFMPEG_ROOT="${D2R_FFMPEG_ROOT:-}"
 BUILD_ROOT="$HOME/d2r-apple-build"
 GENERATOR=Ninja
 TEAM=""
@@ -46,11 +48,12 @@ GAME_VERSION="auto"
 SDL_PROVIDER=fetch
 LAUNCH_APP=0
 
-usage() { sed -n '2,37p' "${BASH_SOURCE[0]}"; exit 0; }
+usage() { sed -n '2,38p' "${BASH_SOURCE[0]}"; exit 0; }
 while [ $# -gt 0 ]; do
     case "$1" in
         libraries|app|play) MODE="$1"; shift ;;
         --bundle) BUNDLE_TGZ="$2"; shift 2 ;;
+        --ffmpeg-root) FFMPEG_ROOT="$2"; shift 2 ;;
         --version) GAME_VERSION="$2"; shift 2 ;;
         --sdl) SDL_PROVIDER="$2"; shift 2 ;;
         --launch) LAUNCH_APP=1; shift ;;
@@ -163,8 +166,11 @@ else
     # The app bundle: the platform-check shell (import/controls), or with
     # --launch / play the same bundle with the game linked. The Xcode generator
     # ignores CMAKE_BUILD_TYPE, so the bundle lands in $BUILD_DIR/Debug.
-    ARGS=("${COMMON[@]}" -DD2R_APPLE_BUILD_CHECKS=OFF)
+    ARGS=("${COMMON[@]}" -DD2R_APPLE_BUILD_CHECKS=OFF -DOPENSSL_USE_STATIC_LIBS=ON)
     [ -n "$TEAM" ] && ARGS+=("-DXCODE_ATTRIBUTE_DEVELOPMENT_TEAM=$TEAM")
+    if [ -n "$FFMPEG_ROOT" ]; then
+        ARGS+=("-DD2R_APPLE_FFMPEG=ON" "-DD2R_FFMPEG_ROOT=$FFMPEG_ROOT")
+    fi
     if [ "$LAUNCH_APP" -eq 1 ]; then
         ARGS+=(
             -DD2R_APPLE_BUILD_MPQ=ON

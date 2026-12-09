@@ -105,11 +105,14 @@ typedef struct SDL_AtomicInt { int value; } SDL_AtomicInt;
 
 typedef Uint32 SDL_Keycode;
 typedef Uint16 SDL_Keymod;
+#define SDLK_M        ((SDL_Keycode)'m')
 #define SDLK_O        ((SDL_Keycode)'o')
 #define SDLK_V        ((SDL_Keycode)'v')
+#define SDLK_RETURN   ((SDL_Keycode)'\r')
 #define SDLK_ESCAPE   ((SDL_Keycode)27)
 #define SDL_KMOD_CTRL ((SDL_Keymod)0x00c0u)
 #define SDL_KMOD_GUI  ((SDL_Keymod)0x0c00u)
+#define SDL_TOUCH_MOUSEID ((Uint32)-1)
 
 /* Event type constants: distinct placeholders (see banner), not SDL3 ABI. */
 enum {
@@ -126,6 +129,10 @@ enum {
     SDL_EVENT_TEXT_EDITING              = 0x304,
     SDL_EVENT_TEXT_INPUT                = 0x305,
     SDL_EVENT_TEXT_EDITING_CANDIDATES   = 0x306,
+    SDL_EVENT_MOUSE_MOTION              = 0x400,
+    SDL_EVENT_MOUSE_BUTTON_DOWN         = 0x401,
+    SDL_EVENT_MOUSE_BUTTON_UP           = 0x402,
+    SDL_EVENT_MOUSE_WHEEL               = 0x403,
     SDL_EVENT_DROP_FILE                 = 0xf01,
     SDL_EVENT_DROP_TEXT                 = 0xf02
 };
@@ -146,6 +153,18 @@ typedef union SDL_Event {
         Uint32 type;
         const char *text;
     } text;
+    struct {
+        Uint32 type;
+        Uint32 which;
+    } motion;
+    struct {
+        Uint32 type;
+        Uint32 which;
+    } button;
+    struct {
+        Uint32 type;
+        Uint32 which;
+    } wheel;
 } SDL_Event;
 
 extern void SDL_Log(const char *format, ...);
@@ -171,6 +190,9 @@ extern int SDL_RenderDebugText(SDL_Renderer *renderer, float x, float y,
 extern int SDL_RenderPresent(SDL_Renderer *renderer);
 extern int SDL_SetClipboardText(const char *text);
 extern char *SDL_GetClipboardText(void);
+extern int SDL_ShowCursor(void);
+extern int SDL_HideCursor(void);
+extern int SDL_SetWindowTitle(SDL_Window *window, const char *title);
 
 #define SDL_HINT_MAIN_CALLBACK_RATE "SDL_MAIN_CALLBACK_RATE"
 #define SDL_HINT_RENDER_DRIVER      "SDL_RENDER_DRIVER"

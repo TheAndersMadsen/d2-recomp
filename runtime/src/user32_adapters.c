@@ -90,6 +90,10 @@ ADAPT(PtInRect,            d2r_PtInRect(M, a[0], I(1), I(2)))
 
 /* ---- text / resources / dialogs ----------------------------------------- */
 ADAPT(MessageBoxA,         d2r_MessageBoxA(M, a[0], a[1], a[2], a[3]))
+static uint32_t a_MessageBoxW(d2r_cpu *c, const uint32_t *a) {
+    if (d2r_guest_stopped(c)) return 0;
+    return (a[3] & 0xFu) == 4u /* MB_YESNO */ ? 6u /* IDYES */ : 1u /* IDOK */;
+}
 ADAPT(DrawTextA,           d2r_DrawTextA(M, a[0], a[1], I(2), a[3], a[4]))
 ADAPT(LoadStringA,         d2r_LoadStringA(M, a[0], a[1], a[2], I(3)))
 ADAPT(LoadImageA,          d2r_LoadImageA(M, a[0], a[1], a[2], I(3), I(4),
@@ -148,18 +152,19 @@ static const d2r_user32_adapter k_table[] = {
     S(CreateWindowExA, 12),     S(DefWindowProcA, 4),
     S(DestroyWindow, 1),        S(DispatchMessageA, 1),
     S(DrawTextA, 5),            S(EmptyClipboard, 0),
-    S(FindWindowA, 2),          S(GetAsyncKeyState, 1),
-    S(GetClientRect, 2),        S(GetClipboardData, 1),
-    S(GetCursorPos, 1),         S(GetDC, 1),
-    S(GetDesktopWindow, 0),     S(GetKeyState, 1),
-    S(GetKeyboardLayout, 1),    S(GetMessageA, 4),
-    S(GetMonitorInfoA, 2),      S(GetSystemMetrics, 1),
-    S(GetWindowPlacement, 2),   S(GetWindowRect, 2),
-    S(IntersectRect, 3),        S(IsClipboardFormatAvailable, 1),
-    S(IsIconic, 1),             S(IsWindow, 1),
-    S(IsWindowVisible, 1),      S(LoadAcceleratorsA, 2),
-    S(LoadCursorA, 2),          S(LoadImageA, 6),
-    S(LoadStringA, 4),          S(MessageBoxA, 4),
+    S(FindWindowA, 2),          S(GetActiveWindow, 0),
+    S(GetAsyncKeyState, 1),     S(GetClientRect, 2),
+    S(GetClipboardData, 1),     S(GetCursorPos, 1),
+    S(GetDC, 1),                S(GetDesktopWindow, 0),
+    S(GetKeyState, 1),          S(GetKeyboardLayout, 1),
+    S(GetMessageA, 4),          S(GetMonitorInfoA, 2),
+    S(GetSystemMetrics, 1),     S(GetWindowPlacement, 2),
+    S(GetWindowRect, 2),        S(IntersectRect, 3),
+    S(IsClipboardFormatAvailable, 1), S(IsIconic, 1),
+    S(IsWindow, 1),             S(IsWindowVisible, 1),
+    S(LoadAcceleratorsA, 2),    S(LoadCursorA, 2),
+    S(LoadImageA, 6),           S(LoadStringA, 4),
+    S(MessageBoxA, 4),          S(MessageBoxW, 4),
     S(MonitorFromWindow, 2),    S(MoveWindow, 6),
     S(OpenClipboard, 1),        S(PeekMessageA, 5),
     S(PostQuitMessage, 1),      S(PtInRect, 3),
@@ -183,8 +188,7 @@ static const d2r_user32_adapter k_extra[] = {
     S(SetTimer, 4),             S(KillTimer, 2),
     S(ScreenToClient, 2),       S(ClientToScreen, 2),
     S(SetCursor, 1),            S(ClipCursor, 1),
-    S(GetFocus, 0),             S(GetActiveWindow, 0),
-    S(LoadIconA, 2),
+    S(GetFocus, 0),             S(LoadIconA, 2),
 };
 
 #undef S

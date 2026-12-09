@@ -471,6 +471,19 @@ static void boot_text_input(void *user, int enabled) {
     if (enabled) SDL_StartTextInput(app->window);
     else SDL_StopTextInput(app->window);
 }
+static void boot_toggle_fullscreen(void *user) {
+    d2r_apple_app *app = user;
+    if (app && app->video) d2r_sdl_video_toggle_fullscreen(app->video);
+}
+static void boot_show_cursor(void *user, int visible) {
+    (void)user;
+    if (visible) SDL_ShowCursor();
+    else SDL_HideCursor();
+}
+static void boot_set_title(void *user, const char *title) {
+    d2r_apple_app *app = user;
+    if (app && app->window && title) SDL_SetWindowTitle(app->window, title);
+}
 static int app_clip_set(void *user, const char *text, uint32_t len) {
     d2r_apple_app *app = user;
     if (!app || !app->clip_lock) return 0;
@@ -537,8 +550,14 @@ static void boot_try_start(d2r_apple_app *app) {
     const int use_host_text = !app->ui.pads_wanted;
     const d2r_u32_host_config cfg = {D2R_U32_HOST_EVENTS_PUSHED,
         use_host_text ? D2R_U32_HOST_TEXT_HOST : D2R_U32_HOST_TEXT_SYNTH, 0, 0};
-    const d2r_u32_host_services svc = { .user = app, .text_input = boot_text_input };
-    app->boot_host = d2r_u32_host_create(&cfg, use_host_text ? &svc : NULL);
+    const d2r_u32_host_services svc = {
+        .user = app,
+        .toggle_fullscreen = !app->ui.pads_wanted ? boot_toggle_fullscreen : NULL,
+        .set_title = !app->ui.pads_wanted ? boot_set_title : NULL,
+        .show_cursor = !app->ui.pads_wanted ? boot_show_cursor : NULL,
+        .text_input = use_host_text ? boot_text_input : NULL,
+    };
+    app->boot_host = d2r_u32_host_create(&cfg, &svc);
     if (!app->boot_host) {
         (void)d2r_mem_destroy(app->launch_arena);
         app->launch_arena = NULL;
@@ -703,7 +722,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     app->events_lock = SDL_CreateMutex();
     app->lifecycle = d2r_apple_lifecycle_create(save_on_suspend, app);
     if (!app->events_lock || !app->lifecycle) return SDL_APP_FAILURE;
-#if defined(__APPLE__) && TARGET_OS_IPHONE
+#ifdef __APPLE__
     SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, "120");
 #else
     SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, "60");
@@ -779,7 +798,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     app->clip_lock = SDL_CreateMutex();
     if (!app->state_lock || !app->clip_lock) return SDL_APP_FAILURE;
     int audio = -1; /* undecided */
-#if defined(__APPLE__) && TARGET_OS_IPHONE
+#ifdef __APPLE__
     app->launch_cfg.use_glide = 1;
 #else
     app->launch_cfg.use_glide = 0;
@@ -957,6 +976,7 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
     return SDL_APP_CONTINUE;
 }
 static void handle_event(d2r_apple_app *app, SDL_Event *event) {
+    int host_consumed = 0;
     switch (event->type) {
     case SDL_EVENT_QUIT:
     case SDL_EVENT_TERMINATING:
@@ -982,9 +1002,27 @@ static void handle_event(d2r_apple_app *app, SDL_Event *event) {
 #ifdef D2R_APPLE_GAME_LAUNCH_REAL
         if ((event->key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) && event->key.key == SDLK_V)
             clip_sync_pull(app);
+#ifdef __APPLE__
+        if ((event->key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) && event->key.key == SDLK_M) {
+            const char *preset = platform_cycle_preset(app);
+            char toast[64];
+            snprintf(toast, sizeof toast, "Display: %s", preset ? preset : "classic");
+            d2r_apple_platform_toast(app->platform, toast);
+            SDL_Log("d2r-apple: Metal preset -> %s", preset ? preset : "classic");
+            host_consumed = 1;
+        }
+#if !TARGET_OS_IPHONE
+        if ((event->key.mod & SDL_KMOD_GUI) && event->key.key == SDLK_RETURN) {
+            d2r_sdl_video_toggle_fullscreen(app->video);
+            host_consumed = 1;
+        }
 #endif
-        if ((event->key.mod & SDL_KMOD_CTRL) && event->key.key == SDLK_O)
+#endif
+#endif
+        if ((event->key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) && event->key.key == SDLK_O) {
             d2r_apple_platform_import(app->platform);
+            host_consumed = 1;
+        }
         break;
     default: break;
     }
@@ -992,22 +1030,27 @@ static void handle_event(d2r_apple_app *app, SDL_Event *event) {
 #ifdef D2R_APPLE_BOOT_WIRING
     /* Keyboard input reaches the guest through the session's USER32 host. On
      * desktop runs (!pads_wanted) the host uses TEXT_HOST (SDL_EVENT_TEXT_INPUT)
-     * so international / AltGr characters like '@' reach WM_CHAR natively. On
-     * touch/iOS runs it keeps TEXT_SYNTH (UIKit text arrives as virtual keys
-     * bracketed by Shift) and lets TranslateMessage derive WM_CHAR. Pointer
-     * events are deliberately not forwarded: touches and controllers own the
-     * cursor and the mouse buttons through the virtual controls
-     * (apple_user32_input.h). The host keeps hardware keys and virtual-control
-     * keys in separate slots. */
-    if (app->boot_host && (event->type == SDL_EVENT_KEY_DOWN ||
-                           event->type == SDL_EVENT_KEY_UP ||
-                           event->type == SDL_EVENT_TEXT_INPUT ||
-                           event->type == SDL_EVENT_WINDOW_FOCUS_GAINED ||
-                           event->type == SDL_EVENT_WINDOW_FOCUS_LOST ||
-                           event->type == SDL_EVENT_WILL_ENTER_BACKGROUND ||
-                           event->type == SDL_EVENT_DID_ENTER_FOREGROUND))
-        (void)d2r_u32_host_handle_sdl_event(app->boot_host, event);
+     * so international / AltGr characters like '@' reach WM_CHAR natively, and
+     * real mouse events go straight to the USER32 host. On touch/iOS runs it
+     * keeps TEXT_SYNTH and lets touches/controllers own the cursor. */
+    if (!host_consumed && app->boot_host) {
+        int forward = (event->type == SDL_EVENT_KEY_DOWN ||
+                       event->type == SDL_EVENT_KEY_UP ||
+                       event->type == SDL_EVENT_TEXT_INPUT ||
+                       event->type == SDL_EVENT_WINDOW_FOCUS_GAINED ||
+                       event->type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+                       event->type == SDL_EVENT_WILL_ENTER_BACKGROUND ||
+                       event->type == SDL_EVENT_DID_ENTER_FOREGROUND);
+        if (!forward && !app->ui.pads_wanted) {
+            forward = (event->type == SDL_EVENT_MOUSE_MOTION && event->motion.which != SDL_TOUCH_MOUSEID) ||
+                      ((event->type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                        event->type == SDL_EVENT_MOUSE_BUTTON_UP) && event->button.which != SDL_TOUCH_MOUSEID) ||
+                      (event->type == SDL_EVENT_MOUSE_WHEEL && event->wheel.which != SDL_TOUCH_MOUSEID);
+        }
+        if (forward) (void)d2r_u32_host_handle_sdl_event(app->boot_host, event);
+    }
 #endif
+    (void)host_consumed;
     if (event->type == SDL_EVENT_WINDOW_FOCUS_LOST)
         d2r_apple_user32_input_cancel(&app->guest_input);
 }
@@ -1107,6 +1150,10 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
         d2r_host_view event_view = {0};
         d2r_sdl_video_get_view(app->video, &event_view);
         d2r_apple_controls_view(&app->controls, &event_view);
+#ifdef D2R_APPLE_BOOT_WIRING
+        if (app->boot_host && event_view.dst_w > 0 && event_view.dst_h > 0)
+            d2r_u32_host_set_view(app->boot_host, &event_view);
+#endif
         handle_event(app, &queued.event);
     }
 #ifdef D2R_APPLE_GAME_LAUNCH_REAL
@@ -1191,6 +1238,10 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
     d2r_host_view view;
     d2r_sdl_video_get_view(app->video, &view);
     d2r_apple_controls_view(&app->controls, &view);
+#ifdef D2R_APPLE_BOOT_WIRING
+    if (app->boot_host && view.dst_w > 0 && view.dst_h > 0)
+        d2r_u32_host_set_view(app->boot_host, &view);
+#endif
     d2r_apple_sdl_input_tick(&app->input);
     /* Timed parts of the controls: presses that are due, what a tap turned
      * out to be on. Then show the controls if they changed and the game did

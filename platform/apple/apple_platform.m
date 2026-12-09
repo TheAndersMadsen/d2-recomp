@@ -17,7 +17,11 @@
 #import <CoreHaptics/CoreHaptics.h>
 #else
 #import <AppKit/AppKit.h>
+#import <QuartzCore/QuartzCore.h>
 #endif
+
+enum { D2R_INK = 0x0D0A09, D2R_GOLD = 0xD8BD7A, D2R_GOLD_LIT = 0xFFF0C0, D2R_GILT = 0xB9954A,
+       D2R_PARCHMENT = 0xD9CBA6, D2R_FADED = 0x8F8266, D2R_EMBER = 0x8A2A12 };
 
 #if TARGET_OS_IPHONE
 /* ---- Look: carved stone, forged frames, gilt lettering ----------------------
@@ -28,8 +32,6 @@
 enum { D2R_GLYPH_COLUMNS = 4, D2R_GLYPH_ROWS = 6 };
 _Static_assert(D2R_APPLE_GLYPH_COUNT == D2R_GLYPH_COLUMNS * D2R_GLYPH_ROWS,
                "the glyph sheet has a cell for every d2r_apple_glyph");
-enum { D2R_INK = 0x0D0A09, D2R_GOLD = 0xD8BD7A, D2R_GOLD_LIT = 0xFFF0C0, D2R_GILT = 0xB9954A,
-       D2R_PARCHMENT = 0xD9CBA6, D2R_FADED = 0x8F8266, D2R_EMBER = 0x8A2A12 };
 
 static UIColor *D2RColor(uint32_t rgb, CGFloat alpha) {
     return [UIColor colorWithRed:((rgb >> 16) & 0xFF) / 255.0 green:((rgb >> 8) & 0xFF) / 255.0
@@ -700,8 +702,8 @@ static NSString *D2RControlName(const d2r_apple_hud_item *item) {
     uint64_t lastAttackHapticMs;
     uint64_t lastHitHapticMs;
     uint64_t lastTransitionHapticMs;
-    NSUInteger toastSeq;
 #endif
+    NSUInteger toastSeq;
     /* The header promises paths that stay valid until destroy. NSString's
      * fileSystemRepresentation is autoreleased storage, so own the bytes. */
     char gameRootPath[1024], saveRootPath[1024];
@@ -728,6 +730,11 @@ static NSString *D2RControlName(const d2r_apple_hud_item *item) {
 #else
 @property(nonatomic, weak) NSWindow *window;
 @property(nonatomic, strong) NSMenuItem *importItem;
+@property(nonatomic, strong) NSMenuItem *presetItem;
+@property(nonatomic, strong) NSView *home;
+@property(nonatomic, strong) NSTextField *statusLabel;
+@property(nonatomic, strong) NSButton *importButton;
+@property(nonatomic, strong) NSTextField *toastLabel;
 #endif
 - (void)beginImport;
 - (void)consumeURLs:(NSArray<NSURL *> *)urls;
@@ -771,6 +778,10 @@ static int verify_pe(const char *path, const char *name, void *user, char *error
 #if TARGET_OS_IPHONE
     self.importButton.enabled = !playing;
     [self.spinner stopAnimating];
+#else
+    self.importItem.enabled = !playing;
+    self.importButton.enabled = !playing;
+    [self showStatus:message];
 #endif
     if (live && hooks.import_finished)
         hooks.import_finished(hooks.user, complete, message.UTF8String);
@@ -781,8 +792,11 @@ static int verify_pe(const char *path, const char *name, void *user, char *error
 #if TARGET_OS_IPHONE
     self.importButton.enabled = NO;
     [self.spinner startAnimating];
-    [self showStatus:urls.count ? @"Copying and checking your game files…" : @"Checking game files…"];
+#else
+    self.importItem.enabled = NO;
+    self.importButton.enabled = NO;
 #endif
+    [self showStatus:urls.count ? @"Copying and checking your game files…" : @"Checking game files…"];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         @autoreleasepool {
             NSMutableArray<NSString *> *failures = [NSMutableArray array];
@@ -935,9 +949,18 @@ static int verify_pe(const char *path, const char *name, void *user, char *error
     }
     if (intensity >= 0.35f) [self.haptics impactOccurredWithIntensity:intensity];
 }
+#else
+static NSColor *D2RMacColor(uint32_t rgb, CGFloat alpha) {
+    return [NSColor colorWithSRGBRed:((rgb >> 16) & 0xFF) / 255.0
+                               green:((rgb >> 8) & 0xFF) / 255.0
+                                blue:(rgb & 0xFF) / 255.0
+                               alpha:alpha];
+}
+#endif
 - (void)showToast:(NSString *)message {
     if (!live || !self.toastLabel || !message.length) return;
     NSUInteger seq = ++toastSeq;
+#if TARGET_OS_IPHONE
     self.toastLabel.text = [NSString stringWithFormat:@"    %@    ", message];
     self.toastLabel.hidden = NO;
     self.toastLabel.alpha = 0.0;
@@ -955,6 +978,22 @@ static int verify_pe(const char *path, const char *name, void *user, char *error
             if (s->toastSeq == seq) s.toastLabel.hidden = YES;
         }];
     });
+#else
+    self.toastLabel.stringValue = [NSString stringWithFormat:@"  %@  ", message];
+    self.toastLabel.hidden = NO;
+    self.toastLabel.alphaValue = 1.0;
+    __weak D2RApplePlatformState *weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        D2RApplePlatformState *s = weakSelf;
+        if (!s || !s->live || s->toastSeq != seq) return;
+        [NSAnimationContext runAnimationGroup:^(NSAnimationContext *ctx) {
+            ctx.duration = 0.25;
+            s.toastLabel.animator.alphaValue = 0.0;
+        } completionHandler:^{
+            if (s->toastSeq == seq) s.toastLabel.hidden = YES;
+        }];
+    });
+#endif
 }
 - (void)handlePresetTap {
     if (!live || !playing || !hooks.cycle_visual_preset) return;
@@ -962,9 +1001,12 @@ static int verify_pe(const char *path, const char *name, void *user, char *error
     if (!next || !next[0]) return;
     NSString *presetStr = @(next);
     [[NSUserDefaults standardUserDefaults] setObject:presetStr forKey:@"d2r_metal_preset"];
+#if TARGET_OS_IPHONE
     [self playHapticIntensity:0.55f sharpness:0.80f duration:0.0];
+#endif
     [self showToast:[NSString stringWithFormat:@"Display: %@", [presetStr uppercaseString]]];
 }
+#if TARGET_OS_IPHONE
 - (void)updateIdleTimer {
     UIApplication.sharedApplication.idleTimerDisabled = (live && playing && !background);
 }
@@ -1296,6 +1338,77 @@ static void D2RConfigureTextFields(UIView *root) {
 }
 #else
 - (void)importMenu:(id)sender { (void)sender; [self beginImport]; }
+- (void)presetMenu:(id)sender { (void)sender; [self handlePresetTap]; }
+- (void)installDesktopShell {
+    NSView *content = self.window.contentView;
+    if (!content) return;
+    NSView *home = [[NSView alloc] initWithFrame:content.bounds];
+    home.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    home.wantsLayer = YES;
+    home.layer.backgroundColor = D2RMacColor(D2R_INK, 1).CGColor;
+
+    NSImage *iconImg = [NSImage imageNamed:@"Emblem"] ?: [NSImage imageNamed:NSImageNameApplicationIcon];
+    NSImageView *emblem = [[NSImageView alloc] initWithFrame:NSMakeRect(0, 0, 128, 128)];
+    emblem.image = iconImg;
+    emblem.imageScaling = NSImageScaleProportionallyUpOrDown;
+
+    NSString *name = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleDisplayName"] ?: @"D2 Recomp";
+    NSTextField *title = [NSTextField labelWithString:name];
+    title.font = [NSFont fontWithName:@"Copperplate-Bold" size:30] ?: [NSFont boldSystemFontOfSize:30];
+    title.textColor = D2RMacColor(D2R_GOLD, 1);
+    title.alignment = NSTextAlignmentCenter;
+
+    self.statusLabel = [NSTextField wrappingLabelWithString:@"Checking game files…"];
+    self.statusLabel.font = [NSFont systemFontOfSize:14 weight:NSFontWeightRegular];
+    self.statusLabel.textColor = D2RMacColor(D2R_PARCHMENT, 1);
+    self.statusLabel.alignment = NSTextAlignmentCenter;
+
+    self.importButton = [NSButton buttonWithTitle:@"Import Game Folder…" target:self action:@selector(beginImport)];
+    self.importButton.bezelStyle = NSBezelStyleRounded;
+    self.importButton.controlSize = NSControlSizeLarge;
+
+    NSTextField *hint = [NSTextField wrappingLabelWithString:
+        @"This app contains no game data. Files stay locally inside the app container’s GameData folder."];
+    hint.font = [NSFont systemFontOfSize:12 weight:NSFontWeightRegular];
+    hint.textColor = D2RMacColor(D2R_FADED, 1);
+    hint.alignment = NSTextAlignmentCenter;
+
+    NSStackView *stack = [NSStackView stackViewWithViews:@[emblem, title, self.statusLabel, self.importButton, hint]];
+    stack.orientation = NSUserInterfaceLayoutOrientationVertical;
+    stack.alignment = NSLayoutAttributeCenterX;
+    stack.spacing = 12;
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    [home addSubview:stack];
+    [content addSubview:home positioned:NSWindowAbove relativeTo:nil];
+    [NSLayoutConstraint activateConstraints:@[
+        [emblem.widthAnchor constraintEqualToConstant:128],
+        [emblem.heightAnchor constraintEqualToConstant:128],
+        [stack.widthAnchor constraintLessThanOrEqualToConstant:440],
+        [stack.centerXAnchor constraintEqualToAnchor:home.centerXAnchor],
+        [stack.centerYAnchor constraintEqualToAnchor:home.centerYAnchor],
+        [stack.leadingAnchor constraintGreaterThanOrEqualToAnchor:home.leadingAnchor constant:24],
+        [stack.trailingAnchor constraintLessThanOrEqualToAnchor:home.trailingAnchor constant:-24],
+    ]];
+    self.home = home;
+
+    self.toastLabel = [NSTextField labelWithString:@""];
+    self.toastLabel.font = [NSFont systemFontOfSize:13 weight:NSFontWeightSemibold];
+    self.toastLabel.textColor = D2RMacColor(D2R_GOLD, 1);
+    self.toastLabel.alignment = NSTextAlignmentCenter;
+    self.toastLabel.wantsLayer = YES;
+    self.toastLabel.layer.backgroundColor = D2RMacColor(0x0D0A09, 0.85).CGColor;
+    self.toastLabel.layer.cornerRadius = 10;
+    self.toastLabel.layer.borderColor = D2RMacColor(D2R_GILT, 0.5).CGColor;
+    self.toastLabel.layer.borderWidth = 1;
+    self.toastLabel.hidden = YES;
+    self.toastLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    [content addSubview:self.toastLabel positioned:NSWindowAbove relativeTo:nil];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.toastLabel.centerXAnchor constraintEqualToAnchor:content.centerXAnchor],
+        [self.toastLabel.topAnchor constraintEqualToAnchor:content.topAnchor constant:16],
+        [self.toastLabel.heightAnchor constraintEqualToConstant:28],
+    ]];
+}
 #endif
 - (void)setSessionPlaying:(BOOL)value {
     playing = value;
@@ -1304,7 +1417,10 @@ static void D2RConfigureTextFields(UIView *root) {
     [self updateIdleTimer];
     [self refreshOverlay];
 #else
+    self.home.hidden = playing;
     self.importItem.enabled = !playing && !busy;
+    self.importButton.enabled = !playing && !busy;
+    self.presetItem.enabled = playing;
 #endif
 }
 - (void)setBackground:(BOOL)value {
@@ -1333,26 +1449,28 @@ static void D2RConfigureTextFields(UIView *root) {
 #endif
 - (void)showStatus:(NSString *)message {
 #if TARGET_OS_IPHONE
-    self.statusLabel.text = message;
+    self.statusLabel.text = message ?: @"";
 #else
-    (void)message; /* the shell draws its own idle text on macOS */
+    self.statusLabel.stringValue = message ?: @"";
 #endif
 }
 @end
 
-#if TARGET_OS_IPHONE
-/* Documents/Logs, made if it is not there: the run log and the snapshots. */
+/* Logs folder (Documents/Logs on iOS; Application Support/<bundle>/Logs on macOS). */
 static NSURL *D2RLogsFolder(void) {
     NSFileManager *files = NSFileManager.defaultManager;
-    NSURL *logs = [[files URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject
-        URLByAppendingPathComponent:@"Logs" isDirectory:YES];
+#if TARGET_OS_IPHONE
+    NSURL *base = [files URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+#else
+    NSURL *base = [[files URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject
+        URLByAppendingPathComponent:NSBundle.mainBundle.bundleIdentifier ?: @"com.d2recomp" isDirectory:YES];
+#endif
+    NSURL *logs = [base URLByAppendingPathComponent:@"Logs" isDirectory:YES];
     if (!logs || ![files createDirectoryAtURL:logs withIntermediateDirectories:YES attributes:nil error:NULL])
         return nil;
     return logs;
 }
-#endif
 void d2r_apple_platform_keep_log(void) {
-#if TARGET_OS_IPHONE
     /* Only when nobody would read it: a console or a file given at launch
      * (devicectl --console, simctl --stderr) keeps what it was given. */
     struct stat err, null;
@@ -1369,7 +1487,6 @@ void d2r_apple_platform_keep_log(void) {
         /* A line at a time, so that a run that ends badly leaves its last words. */
         if (freopen(last, "w", stderr)) setvbuf(stderr, NULL, _IOLBF, 0);
     }
-#endif
 }
 
 d2r_apple_platform *d2r_apple_platform_create(SDL_Window *window,
@@ -1425,6 +1542,14 @@ d2r_apple_platform *d2r_apple_platform_create(SDL_Window *window,
         s.importItem = [[NSMenuItem alloc] initWithTitle:@"Import Game Folder…" action:@selector(importMenu:) keyEquivalent:@"o"];
         s.importItem.target = s;
         [submenu addItem:s.importItem]; parent.submenu = submenu; [menu addItem:parent];
+        NSMenuItem *viewParent = [[NSMenuItem alloc] initWithTitle:@"View" action:NULL keyEquivalent:@""];
+        NSMenu *viewMenu = [[NSMenu alloc] initWithTitle:@"View"];
+        viewMenu.autoenablesItems = NO;
+        s.presetItem = [[NSMenuItem alloc] initWithTitle:@"Cycle Display Preset" action:@selector(presetMenu:) keyEquivalent:@"m"];
+        s.presetItem.target = s;
+        s.presetItem.enabled = NO;
+        [viewMenu addItem:s.presetItem]; viewParent.submenu = viewMenu; [menu addItem:viewParent];
+        [s installDesktopShell];
 #endif
         [s consumeURLs:@[]]; /* Validate existing sandbox data on every launch. */
         return p;
@@ -1615,17 +1740,12 @@ void d2r_apple_platform_set_haptics_enabled(d2r_apple_platform *p, int enabled) 
 #endif
 }
 void d2r_apple_platform_toast(d2r_apple_platform *p, const char *message) {
-#if TARGET_OS_IPHONE
     @autoreleasepool {
         [state(p) showToast:message ? [NSString stringWithUTF8String:message] ?: @"" : @""];
     }
-#else
-    (void)p; (void)message;
-#endif
 }
 int d2r_apple_platform_saved_preset(d2r_apple_platform *p, char *out, size_t capacity) {
     (void)p;
-#if TARGET_OS_IPHONE
     if (!out || capacity == 0) return 0;
     @autoreleasepool {
         NSString *saved = [[NSUserDefaults standardUserDefaults] stringForKey:@"d2r_metal_preset"];
@@ -1633,10 +1753,6 @@ int d2r_apple_platform_saved_preset(d2r_apple_platform *p, char *out, size_t cap
         if (!utf8 || !utf8[0]) return 0;
         return strlcpy(out, utf8, capacity) < capacity;
     }
-#else
-    if (out && capacity) out[0] = '\0';
-    return 0;
-#endif
 }
 void d2r_apple_platform_destroy(d2r_apple_platform *p) {
     if (!p) return;
@@ -1669,6 +1785,10 @@ void d2r_apple_platform_destroy(d2r_apple_platform *p) {
 #else
     s.importItem.target = nil;
     [s.importItem.menu removeItem:s.importItem];
+    s.presetItem.target = nil;
+    [s.presetItem.menu removeItem:s.presetItem];
+    [s.home removeFromSuperview];
+    [s.toastLabel removeFromSuperview];
 #endif
     free(p);
     /* An in-flight file copy retains s until its worker finishes. Its queued
