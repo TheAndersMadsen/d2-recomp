@@ -84,6 +84,9 @@ build_slice() {
             --disable-static \
             --disable-programs \
             --disable-doc \
+            --disable-avdevice \
+            --disable-avfilter \
+            --disable-postproc \
             --disable-everything \
             --enable-demuxer=bink,smacker \
             --enable-decoder=bink,binkaudio_rdft,binkaudio_dct,smackvid,smackaud \
@@ -172,10 +175,10 @@ for comp in comps:
             want = f"@rpath/lib{dcomp}.{majors[dcomp]}.dylib"
             if dep != want:
                 subprocess.run(["install_name_tool", "-change", dep, want, libpath], check=True)
-    verify = subprocess.check_output(["otool", "-L", libpath], text=True)
+    verify_deps = "\n".join(subprocess.check_output(["otool", "-L", libpath], text=True).splitlines()[1:])
     for forbidden in ("/Users/", "/opt/homebrew/", "/usr/local/"):
-        if forbidden in verify:
-            raise RuntimeError(f"forbidden path {forbidden} in otool -L {libpath}:\n{verify}")
+        if forbidden in verify_deps:
+            raise RuntimeError(f"forbidden path {forbidden} in otool -L {libpath}:\n{verify_deps}")
     print(f"verified {libpath}")
 PYEOF
 }
