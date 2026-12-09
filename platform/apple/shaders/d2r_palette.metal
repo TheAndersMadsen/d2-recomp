@@ -411,7 +411,7 @@ fragment float4 d2r_fragment_composite(D2RVertexOut in [[stage_in]],
                                       u.src_size, u.uv_rect.zw, u.dst_size);
     }
 
-    if (u.sharpen_strength > 0.001f && (u.use_upscaled_tex != 0u || u.mode == 1u || u.mode == 2u)) {
+    if (u.sharpen_strength > 0.001f && u.use_upscaled_tex != 0u) {
         color = rcas_contrast(color_tex, linSampler, uv, color, u.sharpen_strength);
     }
 

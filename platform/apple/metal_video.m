@@ -374,12 +374,30 @@ void d2r_sdl_video_get_view(d2r_sdl_video *v, d2r_host_view *out) {
     out->game_h = game_h;
 }
 
+static void sync_layer_drawable_size(d2r_sdl_video *v, D2RMetalRendererObj *m) {
+    if (!v || !v->window || !m || !m->layer) return;
+    int ww = 0, wh = 0, pw = 0, ph = 0;
+    SDL_GetWindowSize(v->window, &ww, &wh);
+    SDL_GetWindowSizeInPixels(v->window, &pw, &ph);
+    if (ww <= 0 || wh <= 0) return;
+    if (pw <= 0 || ph <= 0) { pw = ww; ph = wh; }
+    CGFloat scale = (CGFloat)pw / (CGFloat)ww;
+    if (fabs(m->layer.contentsScale - scale) > 0.01)
+        m->layer.contentsScale = scale;
+    CGSize targetSize = CGSizeMake((CGFloat)pw, (CGFloat)ph);
+    if (!CGSizeEqualToSize(m->layer.drawableSize, targetSize))
+        m->layer.drawableSize = targetSize;
+}
+
 void d2r_sdl_video_set_content_rect(d2r_sdl_video *v, int x, int y, int w, int h) {
     if (!v) return;
     v->content_set = w > 0 && h > 0;
     v->cx = x; v->cy = y; v->cw = w; v->ch = h;
     D2RMetalRendererObj *m = metal_obj(v);
-    if (m) m->needsPresent = YES;
+    if (m) {
+        sync_layer_drawable_size(v, m);
+        m->needsPresent = YES;
+    }
 }
 
 void d2r_sdl_video_set_source_rect(d2r_sdl_video *v, int x, int y, int w, int h) {
@@ -992,46 +1010,41 @@ static void encode_surface_pass(d2r_sdl_video *v, D2RMetalRendererObj *m,
 
 static void render_drawable_frame(d2r_sdl_video *v, D2RMetalRendererObj *m,
                                 id<CAMetalDrawable> drawable) {
-    if (!v || !m || !drawable || atomic_load(&v->background)) return;
+    if (!v || !m) return;
+    dispatch_semaphore_t sem = m->inflightSem;
     D2RMetalSurfaceObj *s = shown_surface(v);
-    if (!s || !s->live) return;
-
-    int ww = 0, wh = 0, pw = 0, ph = 0;
-    SDL_GetWindowSize(v->window, &ww, &wh);
-    SDL_GetWindowSizeInPixels(v->window, &pw, &ph);
-    if (ww <= 0 || wh <= 0) return;
-    if (pw <= 0 || ph <= 0) { pw = ww; ph = wh; }
+    if (!drawable || atomic_load(&v->background) || !s || !s->live) {
+        if (sem) dispatch_semaphore_signal(sem);
+        return;
+    }
 
     Uint64 t0 = SDL_GetTicksNS();
     uint32_t slot = v->slot_cursor;
     v->slot_cursor = (slot + 1u) % D2R_METAL_INFLIGHT;
     uint64_t dirty_rows = 0;
-    dispatch_semaphore_t sem = m->inflightSem;
     d2r_sdl_video *videoRef = v;
     BOOL committed = NO;
 
     @autoreleasepool {
-        CGFloat scale = (CGFloat)pw / (CGFloat)ww;
-        if (fabs(m->layer.contentsScale - scale) > 0.01)
-            m->layer.contentsScale = scale;
-        CGSize targetSize = CGSizeMake((CGFloat)pw, (CGFloat)ph);
-        if (!CGSizeEqualToSize(m->layer.drawableSize, targetSize))
-            m->layer.drawableSize = targetSize;
-
-        sync_slot_resources(v, m, s, slot, &dirty_rows);
-        id<MTLCommandBuffer> cmd = [m->queue commandBuffer];
-        if (cmd) {
-            encode_surface_pass(v, m, s, slot, cmd, drawable.texture, pw, ph, NO);
-            [cmd presentDrawable:drawable];
-            [cmd addCompletedHandler:^(id<MTLCommandBuffer> _Nonnull cb) {
-                if (cb.GPUEndTime > cb.GPUStartTime) {
-                    uint64_t gpu_us = (uint64_t)((cb.GPUEndTime - cb.GPUStartTime) * 1e6);
-                    atomic_fetch_add(&videoRef->stat_gpu_us, gpu_us);
-                }
-                dispatch_semaphore_signal(sem);
-            }];
-            [cmd commit];
-            committed = YES;
+        sync_layer_drawable_size(v, m);
+        int dw = (int)drawable.texture.width;
+        int dh = (int)drawable.texture.height;
+        if (dw > 0 && dh > 0) {
+            sync_slot_resources(v, m, s, slot, &dirty_rows);
+            id<MTLCommandBuffer> cmd = [m->queue commandBuffer];
+            if (cmd) {
+                encode_surface_pass(v, m, s, slot, cmd, drawable.texture, dw, dh, NO);
+                [cmd presentDrawable:drawable];
+                [cmd addCompletedHandler:^(id<MTLCommandBuffer> _Nonnull cb) {
+                    if (cb.GPUEndTime > cb.GPUStartTime) {
+                        uint64_t gpu_us = (uint64_t)((cb.GPUEndTime - cb.GPUStartTime) * 1e6);
+                        atomic_fetch_add(&videoRef->stat_gpu_us, gpu_us);
+                    }
+                    dispatch_semaphore_signal(sem);
+                }];
+                [cmd commit];
+                committed = YES;
+            }
         }
     }
     if (!committed) dispatch_semaphore_signal(sem);
@@ -1041,15 +1054,17 @@ static void render_drawable_frame(d2r_sdl_video *v, D2RMetalRendererObj *m,
     uint64_t nframes = atomic_fetch_add(&v->stat_frames, 1u) + 1u;
     atomic_fetch_add(&v->stat_cpu_us, cpu_us);
     atomic_fetch_add(&v->stat_dirty_rows, dirty_rows);
-    if ((nframes % 300u) == 0u) {
+    if (nframes == 120u || (nframes % 300u) == 0u) {
+        uint32_t prev = atomic_exchange(&v->stat_last_logged, (uint32_t)nframes);
+        double win = (nframes > prev) ? (double)(nframes - prev) : 1.0;
         uint64_t c = atomic_exchange(&v->stat_cpu_us, 0u);
         uint64_t g = atomic_exchange(&v->stat_gpu_us, 0u);
         uint64_t r = atomic_exchange(&v->stat_dirty_rows, 0u);
         SDL_Log("d2r-metal: frames=%llu avg_cpu_ms=%.2f avg_gpu_ms=%.2f avg_dirty_rows=%.1f metalfx=%d edr=%.2f preset=%s thermal=%s",
                 (unsigned long long)nframes,
-                (double)c / 300000.0,
-                (double)g / 300000.0,
-                (double)r / 300.0,
+                (double)c / (win * 1000.0),
+                (double)g / (win * 1000.0),
+                (double)r / win,
                 m->lastUsedMetalFX ? 1 : 0,
                 m->lastEdrHeadroom,
                 preset_to_name(effective_preset(m)),
@@ -1205,6 +1220,7 @@ static void metal_present(void *ctx, int handle) {
     if (@available(iOS 17.0, *)) {
         if (m->displayLink) {
             // Non-blocking: CAMetalDisplayLink renders on next display vsync with zero stall.
+            sync_layer_drawable_size(v, m);
             m->needsPresent = YES;
             return;
         }
