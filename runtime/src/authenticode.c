@@ -244,11 +244,13 @@ int d2r_trust_store_add_file(d2r_trust_store *store, const char *path) {
     return n;
 }
 
-/* The p11-kit anchor bundle that update-ca-trust maintains (Arch, Fedora,
- * RHEL, openSUSE): every CA the system trusts, TRUSTED CERTIFICATE format. */
-static const char *const k_p11kit_bundles[] = {
+/* System CA bundles checked in default mode: Linux p11-kit/Debian/RHEL paths
+ * and Apple's standard macOS PEM bundle (/etc/ssl/cert.pem). */
+static const char *const k_system_bundles[] = {
     "/etc/ca-certificates/extracted/ca-bundle.trust.crt",
     "/etc/pki/ca-trust/extracted/ca-bundle.trust.crt",
+    "/etc/ssl/certs/ca-certificates.crt",
+    "/etc/ssl/cert.pem",
     NULL
 };
 
@@ -354,12 +356,19 @@ int d2r_trust_store_add_default_roots(d2r_trust_store *store) {
      * locations were accepted at all. */
     added += (X509_STORE_set_default_paths(store->st) == 1) ? 1 : 0;
     ERR_clear_error();
-    for (size_t i = 0; k_p11kit_bundles[i]; i++) {
+    for (size_t i = 0; k_system_bundles[i]; i++) {
         unsigned char *data = NULL;
         size_t len = 0;
-        if (read_file(k_p11kit_bundles[i], &data, &len) != 0) continue;
+        if (read_file(k_system_bundles[i], &data, &len) != 0) continue;
         added += d2r_trust_store_add_pem(store, (const char *)data, len);
         free(data);
+    }
+    /* Apple iOS/macOS app bundles stage /etc/ssl/cert.pem inside Resources as
+     * d2r_roots.pem (no OpenSSL system CA directory exists inside iOS sandbox). */
+    const char *bundle_roots = getenv("D2R_BUNDLE_TRUST_ROOTS");
+    if (bundle_roots && bundle_roots[0]) {
+        int n = d2r_trust_store_add_file(store, bundle_roots);
+        if (n > 0) added += n;
     }
     /* Populate historical TSA-only store (never added to store->st). */
     if (!store->tsa_st) store->tsa_st = X509_STORE_new();

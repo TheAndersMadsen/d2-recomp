@@ -721,6 +721,11 @@ int main(int argc, char **argv) {
     long pem_len = BIO_get_mem_data(bio, &pem);
     d2r_trust_store *store = d2r_trust_store_new();
     CHECK(d2r_trust_store_add_pem(store, pem, (size_t)pem_len) == 1);
+
+    /* Verify D2R_BUNDLE_TRUST_ROOTS loads a bundled PEM file under default_roots */
+    char p_bundle_ca[512];
+    snprintf(p_bundle_ca, sizeof p_bundle_ca, "%s/bundle_ca.pem", sandbox);
+    CHECK(write_host_file(p_bundle_ca, (const uint8_t *)pem, (size_t)pem_len) == 0);
     BIO_free(bio);
 
     /* Build unsigned, signed, and 1-byte-flipped synthetic PEs */
@@ -738,6 +743,21 @@ int main(int argc, char **argv) {
     d2r_trust_result tr;
     CHECK(d2r_authenticode_verify(signed_pe, slen, store, now, &tr) == 0);
     CHECK(tr.status == D2R_TRUST_OK && tr.trusted == 1);
+
+    {
+        const char *old_tr = getenv("D2R_TRUST_ROOTS");
+        char *saved_tr = old_tr ? strdup(old_tr) : NULL;
+        unsetenv("D2R_TRUST_ROOTS");
+        setenv("D2R_BUNDLE_TRUST_ROOTS", p_bundle_ca, 1);
+        d2r_trust_store *bundle_store = d2r_trust_store_new();
+        CHECK(bundle_store != NULL);
+        CHECK(d2r_trust_store_add_default_roots(bundle_store) >= 1);
+        CHECK(d2r_authenticode_verify(signed_pe, slen, bundle_store, now, &tr) == 0);
+        CHECK(tr.status == D2R_TRUST_OK && tr.trusted == 1);
+        d2r_trust_store_free(bundle_store);
+        unsetenv("D2R_BUNDLE_TRUST_ROOTS");
+        if (saved_tr) { setenv("D2R_TRUST_ROOTS", saved_tr, 1); free(saved_tr); }
+    }
     CHECK(strcmp(tr.signer_simple, "Synthetic Publisher") == 0);
     CHECK(strcmp(tr.signer_org, "Synthetic Publisher") == 0);
     CHECK(tr.chain_depth == 2);

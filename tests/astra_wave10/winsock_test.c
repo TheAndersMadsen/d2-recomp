@@ -460,6 +460,22 @@ static void peer_disconnect(void) {
     CHECK(C(3,peer)==0); d2r_iocp_reset();
     puts("winsock_test: peer disconnect returns direct/overlapped errors without SIGPIPE");
 }
+static void select_read_and_except(void) {
+    uint32_t server, peer;
+    local_pair(&server, &peer);
+    put(BUF, "bnet", 4);
+    CHECK(C(19, server, BUF, 4, 0) == 4);
+    set(READSET, peer);
+    set(EXCEPTSET, peer);
+    timeout(0, 100000);
+    CHECK(C(18, 0, READSET, 0, EXCEPTSET, TIMEOUT) == 1);
+    CHECK(u32(READSET) == 1 && C(151, peer, READSET) == 1);
+    CHECK(u32(EXCEPTSET) == 0);
+    receive_bytes(peer, BUF2, 4);
+    eq(BUF2, "bnet");
+    CHECK(C(3, server) == 0 && C(3, peer) == 0);
+    puts("winsock_test: select with same socket in readfds and exceptfds passed");
+}
 static void modes_cleanup(void) {
     uint32_t s=socket_tcp(); CHECK(C0(116)==0);
     CHECK(d2r_winsock_get_stats().live_sockets==0);
@@ -522,7 +538,7 @@ int main(void) {
     if (!child) { close(ready_pipe[1]); client(ready_pipe[0]); return 0; }
     close(ready_pipe[0]); host(ready_pipe[1]);
     int status=0; CHECK(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
-    udp_and_abi(); errors_options_config(); permission_outputs(); iocp_bridge(); threads(); timeout_and_close(); cleanup_order(); peer_disconnect(); modes_cleanup();
+    udp_and_abi(); errors_options_config(); permission_outputs(); iocp_bridge(); threads(); timeout_and_close(); cleanup_order(); peer_disconnect(); select_read_and_except(); modes_cleanup();
     d2r_registry_reset(); d2r_dispatch_remove_image(img); d2r_pe_destroy(img);
     d2r_dispatch_init(NULL,NULL,0); cpu.mem=NULL; CHECK(d2r_mem_destroy(mem)==0);
     session_restart();

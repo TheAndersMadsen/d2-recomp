@@ -1202,6 +1202,9 @@ void d2r_apple_platform_keep_log(void) {
 d2r_apple_platform *d2r_apple_platform_create(SDL_Window *window,
     const d2r_apple_platform_hooks *hooks, const char *hash, char *error, size_t capacity) {
     @autoreleasepool {
+        NSString *roots = [NSBundle.mainBundle pathForResource:@"d2r_roots" ofType:@"pem"];
+        if (roots.length > 0 && roots.fileSystemRepresentation)
+            setenv("D2R_BUNDLE_TRUST_ROOTS", roots.fileSystemRepresentation, 0);
         D2RApplePlatformState *s = [[D2RApplePlatformState alloc] init];
         s->hooks = *hooks;
         s->live = YES;

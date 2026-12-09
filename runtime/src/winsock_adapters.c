@@ -1065,10 +1065,11 @@ static uint32_t ws_select(d2r_cpu *c, const uint32_t *a) {
         if (sec < 0 || usec < 0 || usec >= 1000000) return fail(D2R_WSAEINVAL);
         duration = (int64_t)sec * 1000 + (usec + 999) / 1000;
     }
-    struct pollfd pf[POLL_CAP]; socket_slot *refs[POLL_CAP];
-    uint32_t tokens[POLL_CAP], counts[3] = {0}, starts[3] = {0};
-    unsigned char ready[POLL_CAP];
-    uint32_t n = 0, result = BAD;
+    struct pollfd pf[POLL_CAP]; socket_slot *urefs[POLL_CAP];
+    uint32_t utokens[POLL_CAP], tokens[POLL_CAP], umap[POLL_CAP];
+    uint32_t counts[3] = {0}, starts[3] = {0};
+    unsigned char umask[POLL_CAP], uready[POLL_CAP];
+    uint32_t n = 0, un = 0, result = BAD;
     for (uint32_t set = 0; set < 3; ++set) {
         uint32_t p = a[set + 1]; starts[set] = n;
         if (!p) continue;
@@ -1081,50 +1082,63 @@ static uint32_t ws_select(d2r_cpu *c, const uint32_t *a) {
             int duplicate = 0;
             for (uint32_t j = starts[set]; j < n; ++j) if (tokens[j] == token) duplicate = 1;
             if (duplicate) continue;
-            socket_slot *s = acquire(token); if (!s) goto finish;
-            refs[n] = s; tokens[n] = token;
-            pf[n].fd = s->fd; pf[n].events = set == 0 ? POLLIN : set == 1 ? POLLOUT : POLLPRI;
-            /* An except-only wait must wake when connect succeeds or fails. */
-            pthread_mutex_lock(&lock);
-            if (set == 2 && s->connecting) pf[n].events |= POLLOUT;
-            pthread_mutex_unlock(&lock);
-            pf[n].revents = 0; ++n; ++counts[set];
+            uint32_t u = un;
+            for (uint32_t k = 0; k < un; ++k) if (utokens[k] == token) { u = k; break; }
+            if (u == un) {
+                socket_slot *s = acquire(token); if (!s) goto finish;
+                urefs[u] = s; utokens[u] = token; umask[u] = 0;
+                pf[u].fd = s->fd; pf[u].events = 0; pf[u].revents = 0;
+                ++un;
+            }
+            umask[u] |= (unsigned char)(1u << set);
+            tokens[n] = token; umap[n] = u; ++n; ++counts[set];
         }
     }
     if (!n) { fail(D2R_WSAEINVAL); goto finish; }
+    /* One pollfd per host fd: Darwin maps POLLIN and POLLPRI to the same kevent,
+     * so a duplicate {fd, POLLPRI} entry silently clobbers an earlier POLLIN. */
+    pthread_mutex_lock(&lock);
+    for (uint32_t u = 0; u < un; ++u) {
+        short ev = 0;
+        if (umask[u] & 1u) ev |= POLLIN;
+        if ((umask[u] & 2u) || ((umask[u] & 4u) && urefs[u]->connecting)) ev |= POLLOUT;
+        if (umask[u] & 4u) ev |= POLLPRI;
+        pf[u].events = ev;
+    }
+    pthread_mutex_unlock(&lock);
     int64_t due = duration < 0 ? -1 : now_ms() + duration;
     for (;;) {
         int64_t left = due < 0 ? 100 : due - now_ms();
         int wait = left > 100 ? 100 : left > 0 ? (int)left : 0;
-        int rc = poll(pf, n, wait);
+        int rc = poll(pf, un, wait);
         if (rc < 0) {
             if (errno == EINTR) continue;
             fail(d2r_winsock_error_from_errno(errno));
             goto finish;
         }
-        memset(ready, 0, n); result = 0;
+        memset(uready, 0, un); result = 0;
         pthread_mutex_lock(&lock);
-        for (uint32_t set = 0; set < 3; ++set) for (uint32_t i = starts[set]; i < starts[set] + counts[set]; ++i) {
-            socket_slot *s = refs[i];
+        for (uint32_t u = 0; u < un; ++u) {
+            socket_slot *s = urefs[u];
             if (!s->live || !depth) {
                 uint32_t e = depth ? D2R_WSAENOTSOCK : D2R_WSANOTINITIALISED;
                 pthread_mutex_unlock(&lock); result = fail(e); goto finish;
             }
-            short events = pf[i].revents;
+            short events = pf[u].revents;
             if (s->connecting && (events & (POLLOUT | POLLERR | POLLHUP))) {
                 int e = 0; socklen_t elen = sizeof e;
                 if (getsockopt(s->fd, SOL_SOCKET, SO_ERROR, &e, &elen) < 0) e = errno;
                 s->connect_error = e; s->connecting = 0;
             }
-            if (set == 0) ready[i] = (events & (POLLIN | POLLHUP | POLLERR)) != 0;
-            if (set == 1) ready[i] = !s->connect_error && (events & POLLOUT) != 0;
-            if (set == 2) ready[i] = s->connect_error || (events & POLLPRI);
-            result += ready[i] != 0;
-            if (set == 2 && !s->connecting) pf[i].events = POLLPRI;
+            if ((umask[u] & 1u) && (events & (POLLIN | POLLHUP | POLLERR))) { uready[u] |= 1u; ++result; }
+            if ((umask[u] & 2u) && !s->connect_error && (events & POLLOUT)) { uready[u] |= 2u; ++result; }
+            if ((umask[u] & 4u) && (s->connect_error || (events & POLLPRI))) { uready[u] |= 4u; ++result; }
+            if ((!s->connecting && !(umask[u] & 2u)) || s->connect_error) pf[u].events &= (short)~POLLOUT;
             /* poll repeatedly reports a failed connect as writable; suppress
              * that irrelevant event when the caller omitted exceptfds. */
-            if ((set == 1 && s->connect_error) ||
-                (set == 2 && !ready[i] && (events & (POLLERR | POLLHUP)))) pf[i].fd = -1;
+            if (pf[u].events == 0 ||
+                (!uready[u] && (events & (POLLERR | POLLHUP)) && pf[u].events == POLLPRI))
+                pf[u].fd = -1;
         }
         pthread_mutex_unlock(&lock);
         if (result || (due >= 0 && now_ms() >= due)) break;
@@ -1132,11 +1146,11 @@ static uint32_t ws_select(d2r_cpu *c, const uint32_t *a) {
     for (uint32_t set = 0; set < 3; ++set) if (a[set + 1]) {
         uint32_t count = 0;
         for (uint32_t i = starts[set]; i < starts[set] + counts[set]; ++i)
-            if (ready[i]) d2r_store32(c->mem, a[set + 1] + 4 + 4 * count++, tokens[i], 0);
+            if (uready[umap[i]] & (1u << set)) d2r_store32(c->mem, a[set + 1] + 4 + 4 * count++, tokens[i], 0);
         d2r_store32(c->mem, a[set + 1], count, 0);
     }
 finish:
-    for (uint32_t i = 0; i < n; ++i) release(refs[i]);
+    for (uint32_t u = 0; u < un; ++u) release(urefs[u]);
     return result;
 }
 

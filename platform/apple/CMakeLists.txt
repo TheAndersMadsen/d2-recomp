@@ -691,6 +691,18 @@ d2r_apple_package(${D2R_APP_TARGET})
 set_source_files_properties("${D2R_APPLE_DIR}/licenses/AbyssEngine-MIT.txt" PROPERTIES
     HEADER_FILE_ONLY TRUE MACOSX_PACKAGE_LOCATION Resources)
 target_sources(${D2R_APP_TARGET} PRIVATE "${D2R_APPLE_DIR}/licenses/AbyssEngine-MIT.txt")
+if(EXISTS "/etc/ssl/cert.pem")
+    set(D2R_BUNDLE_ROOTS "${CMAKE_CURRENT_BINARY_DIR}/d2r_roots.pem")
+    add_custom_command(OUTPUT "${D2R_BUNDLE_ROOTS}"
+        COMMAND "${CMAKE_COMMAND}" -E copy "/etc/ssl/cert.pem" "${D2R_BUNDLE_ROOTS}"
+        DEPENDS "/etc/ssl/cert.pem"
+        COMMENT "Copy Apple system root CAs for offline Authenticode verification" VERBATIM)
+    add_custom_target(d2r-bundle-roots DEPENDS "${D2R_BUNDLE_ROOTS}")
+    add_dependencies(${D2R_APP_TARGET} d2r-bundle-roots)
+    set_source_files_properties("${D2R_BUNDLE_ROOTS}" PROPERTIES
+        GENERATED TRUE HEADER_FILE_ONLY TRUE MACOSX_PACKAGE_LOCATION Resources)
+    target_sources(${D2R_APP_TARGET} PRIVATE "${D2R_BUNDLE_ROOTS}")
+endif()
 # User supplies XCODE_ATTRIBUTE_DEVELOPMENT_TEAM locally; do not overwrite it.
 
 # Explicit Metal compilation and resource copying, independent of generator
