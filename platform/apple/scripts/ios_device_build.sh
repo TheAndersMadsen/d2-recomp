@@ -71,6 +71,7 @@ GAME_DIR=""
 SAVE_DIR=""
 LAUNCH=0
 LAUNCH_ARGS=()
+FFMPEG_ROOT="${D2R_FFMPEG_ROOT:-}"
 BUNDLE_ID="com.d2recomp.d2r-ios"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -80,6 +81,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --round) value "$@"; ROUND="$2"; shift 2 ;;
         --bundle) value "$@"; BUNDLE_TGZ="$2"; shift 2 ;;
+        --ffmpeg-root) value "$@"; FFMPEG_ROOT="$2"; shift 2 ;;
         --jobs) value "$@"; JOBS="$2"; shift 2 ;;
         --configure-only) CONFIGURE_ONLY=1; shift ;;
         --skip-build) SKIP_BUILD=1; shift ;;
@@ -213,6 +215,10 @@ if [ "$SKIP_BUILD" -eq 0 ]; then
     if [ -n "${D2R_WARDEN_MAIEV_SHA256:-}" ]; then
         EXTRA_CMAKE+=("-DD2R_WARDEN_MAIEV_SHA256=$D2R_WARDEN_MAIEV_SHA256")
     fi
+    if [ -n "$FFMPEG_ROOT" ]; then
+        [ -d "$FFMPEG_ROOT" ] || die "--ffmpeg-root is not a directory: $FFMPEG_ROOT"
+        EXTRA_CMAKE+=("-DD2R_APPLE_FFMPEG=ON" "-DD2R_FFMPEG_ROOT=$FFMPEG_ROOT")
+    fi
     cmake -G Ninja -S "$REPO/platform/apple" -B "$BUILD_DIR" \
         -DCMAKE_SYSTEM_NAME=iOS \
         -DCMAKE_OSX_SYSROOT=iphoneos \
@@ -325,7 +331,18 @@ echo "== signing"
 signed=0
 while IFS= read -r sha; do
     [ -n "$sha" ] || continue
-    if codesign --force --sign "$sha" --timestamp=none --generate-entitlement-der \
+    fw_ok=1
+    if [ -d "$APP/Frameworks" ]; then
+        shopt -s nullglob
+        for fw in "$APP/Frameworks"/*.dylib; do
+            if ! codesign --force --sign "$sha" --timestamp=none "$fw" 2> "$SIGN_DIR/codesign.err"; then
+                fw_ok=0
+                break
+            fi
+        done
+        shopt -u nullglob
+    fi
+    if [ "$fw_ok" -eq 1 ] && codesign --force --sign "$sha" --timestamp=none --generate-entitlement-der \
         --entitlements "$SIGN_DIR/entitlements.plist" "$APP" 2> "$SIGN_DIR/codesign.err"; then
         signed=1
         break
@@ -338,7 +355,7 @@ holds it is locked for this shell, as it is for one that came in over ssh: run
   security unlock-keychain ~/Library/Keychains/login.keychain-db
 in the same shell first, or run this script in a terminal on the Mac itself."
 fi
-codesign --verify --strict "$APP" || die "the signature does not verify"
+codesign --verify --deep --strict "$APP" || die "the signature does not verify"
 
 # --- install + game data -----------------------------------------------------
 if [ -z "$UDID" ]; then

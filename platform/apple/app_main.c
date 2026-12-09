@@ -90,6 +90,10 @@ typedef struct d2r_apple_app {
     d2r_game_snapshot state;        /* guarded by state_lock */
     int state_fresh;                /* guarded by state_lock */
     d2r_game_snapshot state_seen;   /* the main thread's copy */
+    SDL_Mutex *clip_lock;
+    char clip_buf[4096];
+    uint32_t clip_len;
+    int clip_write_pending;
     char script_path[1024];
     char net_log_path[1024];       /* --net-log PATH: the network lane's traffic log, app-owned copy */
     char saves_name[32];            /* --saves NAME: settings and heroes of this run's own */
@@ -467,6 +471,63 @@ static void boot_text_input(void *user, int enabled) {
     if (enabled) SDL_StartTextInput(app->window);
     else SDL_StopTextInput(app->window);
 }
+static int app_clip_set(void *user, const char *text, uint32_t len) {
+    d2r_apple_app *app = user;
+    if (!app || !app->clip_lock) return 0;
+    SDL_LockMutex(app->clip_lock);
+    uint32_t n = (text && len > 0u) ? len : 0u;
+    if (n >= sizeof app->clip_buf) n = (uint32_t)(sizeof app->clip_buf - 1u);
+    if (n > 0u) memcpy(app->clip_buf, text, n);
+    app->clip_buf[n] = '\0';
+    app->clip_len = n;
+    app->clip_write_pending = 1;
+    SDL_UnlockMutex(app->clip_lock);
+    return 1;
+}
+static uint32_t app_clip_get(void *user, char *out, uint32_t cap) {
+    d2r_apple_app *app = user;
+    if (!app || !app->clip_lock) return 0u;
+    SDL_LockMutex(app->clip_lock);
+    uint32_t n = app->clip_len;
+    if (out) {
+        if (cap < n) {
+            n = 0u;
+        } else if (n > 0u) {
+            memcpy(out, app->clip_buf, n);
+        }
+    }
+    SDL_UnlockMutex(app->clip_lock);
+    return n;
+}
+static void clip_sync_push(d2r_apple_app *app) {
+    if (!app || !app->clip_lock) return;
+    char tmp[4096];
+    int send = 0;
+    SDL_LockMutex(app->clip_lock);
+    if (app->clip_write_pending) {
+        memcpy(tmp, app->clip_buf, sizeof tmp);
+        tmp[sizeof tmp - 1u] = '\0';
+        app->clip_write_pending = 0;
+        send = 1;
+    }
+    SDL_UnlockMutex(app->clip_lock);
+    if (send) (void)SDL_SetClipboardText(tmp);
+}
+static void clip_sync_pull(d2r_apple_app *app) {
+    if (!app || !app->clip_lock || !SDL_HasClipboardText()) return;
+    char *txt = SDL_GetClipboardText();
+    if (!txt) return;
+    size_t len = strlen(txt);
+    if (len >= sizeof app->clip_buf) len = sizeof app->clip_buf - 1u;
+    SDL_LockMutex(app->clip_lock);
+    if (!app->clip_write_pending) {
+        if (len > 0u) memcpy(app->clip_buf, txt, len);
+        app->clip_buf[len] = '\0';
+        app->clip_len = (uint32_t)len;
+    }
+    SDL_UnlockMutex(app->clip_lock);
+    SDL_free(txt);
+}
 static void boot_try_start(d2r_apple_app *app) {
     app->launch_arena = d2r_mem_reserve();
     if (!app->launch_arena) {
@@ -518,6 +579,12 @@ static void boot_try_start(d2r_apple_app *app) {
         : NULL;
     app->launch_cfg.game_state = game_state;
     app->launch_cfg.game_state_user = app;
+#if !(defined(__APPLE__) && TARGET_OS_IPHONE)
+    clip_sync_pull(app);
+#endif
+    app->launch_cfg.clipboard_set = app_clip_set;
+    app->launch_cfg.clipboard_get = app_clip_get;
+    app->launch_cfg.clipboard_user = app;
     if (app->launch_cfg.enable_audio) {
         if (SDL_InitSubSystem(SDL_INIT_AUDIO) &&
             d2r_dsound_init(app->launch_arena, D2R_DSOUND_MIX) == 0 &&
@@ -709,7 +776,8 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char **argv) {
     d2r_apple_platform_set_playing(app->platform, 0);
 #ifdef D2R_APPLE_GAME_LAUNCH_REAL
     app->state_lock = SDL_CreateMutex();
-    if (!app->state_lock) return SDL_APP_FAILURE;
+    app->clip_lock = SDL_CreateMutex();
+    if (!app->state_lock || !app->clip_lock) return SDL_APP_FAILURE;
     int audio = -1; /* undecided */
 #if defined(__APPLE__) && TARGET_OS_IPHONE
     app->launch_cfg.use_glide = 1;
@@ -900,8 +968,21 @@ static void handle_event(d2r_apple_app *app, SDL_Event *event) {
         break;
     case SDL_EVENT_DID_ENTER_FOREGROUND:
         app->input.last_tick = SDL_GetTicks();
+#if defined(D2R_APPLE_GAME_LAUNCH_REAL) && !(defined(__APPLE__) && TARGET_OS_IPHONE)
+        clip_sync_pull(app);
+#endif
+        break;
+    case SDL_EVENT_WINDOW_FOCUS_GAINED:
+    case SDL_EVENT_CLIPBOARD_UPDATE:
+#if defined(D2R_APPLE_GAME_LAUNCH_REAL) && !(defined(__APPLE__) && TARGET_OS_IPHONE)
+        clip_sync_pull(app);
+#endif
         break;
     case SDL_EVENT_KEY_DOWN:
+#ifdef D2R_APPLE_GAME_LAUNCH_REAL
+        if ((event->key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) && event->key.key == SDLK_V)
+            clip_sync_pull(app);
+#endif
         if ((event->key.mod & SDL_KMOD_CTRL) && event->key.key == SDLK_O)
             d2r_apple_platform_import(app->platform);
         break;
@@ -1028,6 +1109,9 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
         d2r_apple_controls_view(&app->controls, &event_view);
         handle_event(app, &queued.event);
     }
+#ifdef D2R_APPLE_GAME_LAUNCH_REAL
+    clip_sync_push(app);
+#endif
     if (SDL_GetAtomicInt(&app->quit_requested)) app->quit = 1;
     d2r_apple_lifecycle_status lifecycle;
     d2r_apple_lifecycle_snapshot(app->lifecycle, &lifecycle);
@@ -1187,6 +1271,7 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result) {
         app->launch_arena = NULL;
     }
     if (app->state_lock) SDL_DestroyMutex(app->state_lock);
+    if (app->clip_lock) SDL_DestroyMutex(app->clip_lock);
 #endif
     if (app->script) d2r_apple_script_close(app->script);
     d2r_apple_platform_destroy(app->platform);

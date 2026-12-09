@@ -6,6 +6,7 @@
 #include "apple_retail_time.h"
 #include "apple_user32_input.h"
 #include "game_control.h"
+#include "jpeg_writer.h"
 #include "d2r/advapi_adapters.h"
 #include "d2r/audio_deferred_adapters.h"
 #include "d2r/audio_stub_adapters.h"
@@ -33,6 +34,9 @@
 #include "d2r/translated_module.h"
 #ifdef D2R_HAVE_TRUST_ENV
 #include "d2r/trust_env_adapters.h"
+#endif
+#ifdef D2R_HAVE_BINK_PLAYER
+#include "bink_player.h"
 #endif
 #include "d2r/user32_adapters.h"
 #include "d2r/user32shim.h"
@@ -457,6 +461,65 @@ static int wrap_message_box(void *user, const char *text,
     return 1; /* IDOK */
 }
 
+static int32_t wrap_async_key_state(void *user, uint32_t vk) {
+    d2r_launch_ctx *ctx = user;
+    if (ctx->has_inner_u32 && ctx->inner_u32.async_key_state)
+        return ctx->inner_u32.async_key_state(ctx->inner_u32.user, vk);
+    return 0;
+}
+
+static int wrap_clipboard_set(void *user, const char *text, uint32_t len) {
+    d2r_launch_ctx *ctx = user;
+    if (ctx->cfg && ctx->cfg->clipboard_set)
+        return ctx->cfg->clipboard_set(ctx->cfg->clipboard_user, text, len);
+    return 0;
+}
+
+static uint32_t wrap_clipboard_get(void *user, char *out, uint32_t cap) {
+    d2r_launch_ctx *ctx = user;
+    if (ctx->cfg && ctx->cfg->clipboard_get)
+        return ctx->cfg->clipboard_get(ctx->cfg->clipboard_user, out, cap);
+    return 0u;
+}
+
+static int launch_ijl11_writer(void *user, const char *guest_path,
+                               const uint8_t *pixels, uint32_t width,
+                               uint32_t height, uint32_t stride_bytes,
+                               int is_bgr, int bottom_up, int quality) {
+    (void)user;
+    if (!guest_path || !guest_path[0]) return -1;
+    uint8_t *jpg = NULL;
+    size_t jpg_len = 0u;
+    if (d2r_jpeg_encode_rgb24(pixels, width, height, stride_bytes, is_bgr,
+                              bottom_up, quality, &jpg, &jpg_len) != 0)
+        return -1;
+    int rc = -1;
+    uint32_t h = d2r_CreateFileA(guest_path, D2R_GENERIC_WRITE, 0u,
+                                 D2R_CREATE_ALWAYS, 0u);
+    if (h != D2R_INVALID_HANDLE) {
+        size_t off = 0u;
+        int ok = 1;
+        while (off < jpg_len) {
+            size_t rem = jpg_len - off;
+            uint32_t chunk = rem > 65536u ? 65536u : (uint32_t)rem;
+            uint32_t wrote = 0u;
+            if (!d2r_WriteFile(h, jpg + off, chunk, &wrote) || wrote != chunk) {
+                ok = 0;
+                break;
+            }
+            off += wrote;
+        }
+        (void)d2r_CloseHandle(h);
+        if (ok) {
+            rc = 0;
+            fprintf(stderr, "d2r-launch: saved JPEG screenshot %s (%ux%u, %zu bytes)\n",
+                    guest_path, width, height, jpg_len);
+        }
+    }
+    free(jpg);
+    return rc;
+}
+
 /* ---- the game's options ------------------------------------------------------
  * The game keeps them in the registry (resolution, gamma, contrast, ...). They
  * live in a small text file in the save directory, one value a line as
@@ -642,6 +705,7 @@ static int register_all_adapters(d2r_memory *mem, const d2r_apple_launch_config 
         d2r_misc_register_native_module("glide3x.dll", d2r_glide3x_proc_address) < 0)
         return -1;
     if (d2r_register_ijl11() < 0) return -1;
+    d2r_ijl11_set_writer(launch_ijl11_writer, NULL);
     if (d2r_register_audio_stubs() < 0) return -1;
     if (d2r_register_audio_deferred() < 0) return -1;
     if (d2r_register_import_gap() < 0) return -1;
@@ -672,7 +736,8 @@ static void reset_all_adapters(int skip_sync_reset, int skip_registry_reset) {
     }
     d2r_socket_stub_reset();
     d2r_kernel32_boot_reset();
-    (void)d2r_audio_set_bink_lifecycle(NULL);
+    (void)d2r_audio_set_bink_playback(NULL);
+    d2r_ijl11_set_writer(NULL, NULL);
     d2r_misc_reset();
     d2r_user32_reset();
     d2r_user32_set_memory(NULL);
@@ -1013,7 +1078,10 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
         .show_cursor = wrap_show_cursor,
         .set_cursor_pos = wrap_set_cursor_pos,
         .get_cursor_pos = wrap_get_cursor_pos,
-        .message_box = wrap_message_box
+        .message_box = wrap_message_box,
+        .clipboard_set = (cfg->clipboard_set && cfg->clipboard_get) ? wrap_clipboard_set : NULL,
+        .clipboard_get = (cfg->clipboard_set && cfg->clipboard_get) ? wrap_clipboard_get : NULL,
+        .async_key_state = wrap_async_key_state
     };
     d2r_user32_set_backend(&wrapped);
 
@@ -1052,6 +1120,19 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
                          cfg->glide_backend ? NULL : ctx.capture);
         d2r_glide3x_set_frame_callback(launch_on_glide_frame, &ctx);
     }
+
+#ifdef D2R_HAVE_BINK_PLAYER
+    d2r_bink_player * volatile bink_player = d2r_bink_player_create();
+    if (bink_player) {
+        d2r_bink_playback bink_cb;
+        d2r_bink_player_get_callbacks(bink_player, &bink_cb);
+        if (d2r_audio_set_bink_playback(&bink_cb) != 0) {
+            fprintf(stderr, "d2r-launch: d2r_audio_set_bink_playback rejected\n");
+            d2r_bink_player_destroy(bink_player);
+            bink_player = NULL;
+        }
+    }
+#endif
 
     int rc = 0;
     ctx.cleanup_base = launch_cleanup_top();
@@ -1113,6 +1194,13 @@ int d2r_apple_game_launch_run(d2r_apple_session *session,
         }
         d2r_guest_hook_reset();
         if (cfg->use_glide) d2r_glide3x_shutdown();
+#ifdef D2R_HAVE_BINK_PLAYER
+        (void)d2r_audio_set_bink_playback(NULL);
+        if (bink_player) {
+            d2r_bink_player_destroy(bink_player);
+            bink_player = NULL;
+        }
+#endif
         reset_all_adapters(0, 1);
         d2r_dispatch_shutdown();
         d2r_dynamic_module_unbind();

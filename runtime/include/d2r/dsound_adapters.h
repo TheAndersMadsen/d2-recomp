@@ -73,6 +73,13 @@ const d2r_target *d2r_dsound_targets(uint32_t *count);
 void d2r_dsound_set_paused(int paused);
 void d2r_dsound_render(float *out, uint32_t frames);
 void d2r_dsound_render_callback(void *user, float *out, uint32_t frames);
+
+/* Auxiliary 48 kHz stereo S16 ring buffer mixed onto the DirectSound output
+ * (used by streaming Bink cinematics). Thread-safe and lock-independent from
+ * the main COM lock; honors pause and SILENT mode automatically. */
+uint32_t d2r_dsound_aux_push_s16(const int16_t *interleaved_stereo, uint32_t frames);
+void     d2r_dsound_aux_flush(void);
+uint32_t d2r_dsound_aux_queued_frames(void);
 #ifdef __cplusplus
 }
 #endif

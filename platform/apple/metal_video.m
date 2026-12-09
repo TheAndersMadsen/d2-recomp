@@ -57,7 +57,7 @@ typedef struct D2RDecodeUniforms {
     float    deband_threshold;
     float    emissive_threshold;
     float    gamma_exp;
-    uint32_t _pad1;
+    uint32_t use_gamma_lut;
 } D2RDecodeUniforms;
 
 typedef struct D2RGlideUniforms {
@@ -171,6 +171,10 @@ typedef struct D2RCompositeUniforms {
     id<MTLTexture>       dummyIdxTex;
     id<MTLTexture>       dummyPalTex;
     id<MTLTexture>       dummyRgbTex;
+    id<MTLTexture>       gammaLutTex;
+    BOOL                 hasGammaLut;
+    uint16_t            *lfbScratch;
+    size_t               lfbScratchPx;
 
     BOOL                 hasClear;
     MTLClearColor        clearColor;
@@ -203,6 +207,9 @@ typedef struct D2RCompositeUniforms {
     verts = NULL;
     free(batches);
     batches = NULL;
+    free(lfbScratch);
+    lfbScratch = NULL;
+    lfbScratchPx = 0u;
     pthread_mutex_destroy(&lock);
 }
 @end
@@ -996,11 +1003,22 @@ static void encode_surface_pass(d2r_sdl_video *v, D2RMetalRendererObj *m,
             du.deband_threshold = 0.026f;
             du.emissive_threshold = 0.40f;
             du.gamma_exp = (glideTex != nil && glideGamma > 0.01f) ? glideGamma : 1.0f;
+            id<MTLTexture> glut = nil;
+            BOOL useGlut = NO;
+            if (glideTex != nil && m->glide) {
+                pthread_mutex_lock(&m->glide->lock);
+                glut = m->glide->gammaLutTex;
+                useGlut = m->glide->hasGammaLut && glut != nil;
+                pthread_mutex_unlock(&m->glide->lock);
+            }
+            if (!glut && m->glide) glut = m->glide->dummyPalTex;
+            du.use_gamma_lut = useGlut ? 1u : 0u;
 
             if (glideTex != nil) {
                 [comp setBytes:&du length:sizeof du atIndex:0];
                 [comp setTexture:glideTex atIndex:0];
                 [comp setTexture:m->decodedTex atIndex:1];
+                [comp setTexture:glut atIndex:2];
                 dispatch_2d(comp, m->compDecodeRgba32, (uint32_t)part.w, (uint32_t)part.h);
             } else if (s && s->isIndexed8) {
                 [comp setBytes:&du length:sizeof du atIndex:0];
@@ -1009,9 +1027,11 @@ static void encode_surface_pass(d2r_sdl_video *v, D2RMetalRendererObj *m,
                 [comp setTexture:m->decodedTex atIndex:2];
                 dispatch_2d(comp, m->compDecodePalette, (uint32_t)part.w, (uint32_t)part.h);
             } else if (s) {
+                du.use_gamma_lut = 0u;
                 [comp setBytes:&du length:sizeof du atIndex:0];
                 [comp setTexture:s->rgbaTex[slot] atIndex:0];
                 [comp setTexture:m->decodedTex atIndex:1];
+                [comp setTexture:(glut ? glut : m->palTex[slot]) atIndex:2];
                 dispatch_2d(comp, m->compDecodeRgba32, (uint32_t)part.w, (uint32_t)part.h);
             }
 
@@ -1698,6 +1718,9 @@ static BOOL ensure_glide_dummies(D2RMetalRendererObj *m) {
                                mipmapLevel:0 withBytes:&white bytesPerRow:4];
         }
     }
+    if (!gl->gammaLutTex && gl->dummyPalTex) {
+        gl->gammaLutTex = gl->dummyPalTex;
+    }
     return gl->dummyIdxTex && gl->dummyPalTex && gl->dummyRgbTex;
 }
 
@@ -1729,7 +1752,6 @@ static int glide_open_window(void *ctx, uint32_t w, uint32_t h) {
         gl->activeH = 0u;
         gl->activeRt = nil;
         gl->lastSubmittedRt = nil;
-        gl->gammaExp = 1.0f;
         gl->active = YES;
         pthread_mutex_unlock(&gl->lock);
 
@@ -1809,6 +1831,30 @@ static void glide_set_gamma(void *ctx, float gamma_exp) {
     pthread_mutex_lock(&m->glide->lock);
     m->glide->gammaExp = gamma_exp;
     pthread_mutex_unlock(&m->glide->lock);
+    atomic_store(&m->needsPresent, 1);
+}
+
+static void glide_set_gamma_table(void *ctx, const uint8_t lut_rgba[256 * 4]) {
+    d2r_sdl_video *v = ctx;
+    D2RMetalRendererObj *m = metal_obj(v);
+    if (!m || !m->glide || !m->device || !lut_rgba) return;
+    @autoreleasepool {
+        MTLTextureDescriptor *desc =
+            [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+                                                               width:256 height:1 mipmapped:NO];
+        desc.storageMode = MTLStorageModeShared;
+        desc.usage = MTLTextureUsageShaderRead;
+        id<MTLTexture> nt = [m->device newTextureWithDescriptor:desc];
+        if (!nt) return;
+        [nt replaceRegion:MTLRegionMake2D(0, 0, 256, 1)
+              mipmapLevel:0
+                withBytes:lut_rgba
+              bytesPerRow:256u * 4u];
+        pthread_mutex_lock(&m->glide->lock);
+        m->glide->gammaLutTex = nt;
+        m->glide->hasGammaLut = YES;
+        pthread_mutex_unlock(&m->glide->lock);
+    }
     atomic_store(&m->needsPresent, 1);
 }
 
@@ -2200,6 +2246,73 @@ static void glide_blit_lfb_rgb565(void *ctx, const uint16_t *src, uint32_t strid
     atomic_store(&m->needsPresent, 1);
 }
 
+static void glide_blit_lfb_bgra32(void *ctx, const uint8_t *src_bgra,
+                                  uint32_t stride_bytes, uint32_t w, uint32_t h,
+                                  int present_now) {
+    d2r_sdl_video *v = ctx;
+    D2RMetalRendererObj *m = metal_obj(v);
+    if (!v || !m || !m->glide || !src_bgra || w == 0u || h == 0u || atomic_load(&v->background))
+        return;
+    static uint16_t u8_to_f16[256];
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        for (uint32_t i = 0; i < 256u; i++) {
+            u8_to_f16[i] = glide_f32_to_f16((float)i / 255.0f);
+        }
+    });
+
+    D2RMetalGlideObj *gl = m->glide;
+    pthread_mutex_lock(&gl->lock);
+    BOOL ok = gl->active && gl->w >= w && gl->h >= h;
+    uint32_t slot = gl->rtCursor % D2R_GLIDE_RTS;
+    if (ok) {
+        for (uint32_t probe = 0u; probe < D2R_GLIDE_RTS; probe++) {
+            uint32_t cand = (gl->rtCursor + probe) % D2R_GLIDE_RTS;
+            if (gl->rtTex[cand] != gl->activeRt && gl->rtTex[cand] != gl->lastSubmittedRt) {
+                slot = cand;
+                break;
+            }
+        }
+    }
+    gl->rtCursor = slot + 1u;
+    id<MTLTexture> rt = ok ? gl->rtTex[slot] : nil;
+    size_t npx = (size_t)w * h;
+    if (ok && npx > gl->lfbScratchPx) {
+        uint16_t *nb = realloc(gl->lfbScratch, npx * 8u);
+        if (nb) {
+            gl->lfbScratch = nb;
+            gl->lfbScratchPx = npx;
+        }
+    }
+    uint16_t *tmp = (ok && gl->lfbScratch && gl->lfbScratchPx >= npx) ? gl->lfbScratch : NULL;
+    if (rt && tmp) {
+        const uint16_t one = u8_to_f16[255];
+        for (uint32_t y = 0; y < h; y++) {
+            const uint8_t *sr = src_bgra + (size_t)y * stride_bytes;
+            uint16_t *dr = tmp + (size_t)y * w * 4u;
+            for (uint32_t x = 0; x < w; x++) {
+                dr[x * 4u + 0u] = u8_to_f16[sr[x * 4u + 2u]];
+                dr[x * 4u + 1u] = u8_to_f16[sr[x * 4u + 1u]];
+                dr[x * 4u + 2u] = u8_to_f16[sr[x * 4u + 0u]];
+                dr[x * 4u + 3u] = one;
+            }
+        }
+        [rt replaceRegion:MTLRegionMake2D(0, 0, w, h)
+              mipmapLevel:0
+                withBytes:tmp
+              bytesPerRow:(NSUInteger)w * 8u];
+        gl->activeRt = rt;
+        gl->lastSubmittedRt = rt;
+        gl->activeW = w;
+        gl->activeH = h;
+    }
+    pthread_mutex_unlock(&gl->lock);
+    if (rt && tmp && present_now) {
+        atomic_fetch_add(&v->glide_frames, 1u);
+        atomic_store(&m->needsPresent, 1);
+    }
+}
+
 const d2r_glide_backend *d2r_sdl_video_glide_backend(d2r_sdl_video *v) {
     static d2r_glide_backend gb = {
         NULL,
@@ -2213,6 +2326,8 @@ const d2r_glide_backend *d2r_sdl_video_glide_backend(d2r_sdl_video *v) {
         glide_swap,
         glide_read_rgb565,
         glide_blit_lfb_rgb565,
+        glide_set_gamma_table,
+        glide_blit_lfb_bgra32,
     };
     if (!v || !metal_obj(v)) return NULL;
     gb.ctx = v;
@@ -2344,6 +2459,7 @@ int d2r_sdl_video_init_renderer(d2r_sdl_video *v, int vsync,
         m->pipeGlide[D2R_GLIDE_BLEND_ALPHA]  = make_glide_pso(dev, lib, D2R_GLIDE_BLEND_ALPHA, NULL, 0);
         m->glide = [[D2RMetalGlideObj alloc] init];
         m->glide->glideSem = dispatch_semaphore_create(D2R_GLIDE_RTS);
+        (void)ensure_glide_dummies(m);
         m->compDecodePalette = make_compute_pso(dev, lib, @"d2r_kernel_decode_palette");
         m->compDecodeRgba32 = make_compute_pso(dev, lib, @"d2r_kernel_decode_rgba32");
         m->compBloomDownPre = make_compute_pso(dev, lib, @"d2r_kernel_bloom_downsample_prefilter");

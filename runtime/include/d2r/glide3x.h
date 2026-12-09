@@ -15,13 +15,13 @@ extern "C" {
 #endif
 
 /* Synthetic unmapped guest VA block for 45 Glide3 functions (stride 16)
- * and 2 MiB LFB staging window (lazily mapped in grLfbLock). */
+ * and 4 MiB LFB staging window (lazily mapped in grLfbLock). */
 #define D2R_GLIDE_REGION       0xD2B00000u
 #define D2R_GLIDE_FN_COUNT     45u
 #define D2R_GLIDE_STRIDE       16u
 #define D2R_GLIDE_STRING_VA    (D2R_GLIDE_REGION + 0x1000u)
 #define D2R_GLIDE_LFB_VA       0xD2C00000u
-#define D2R_GLIDE_LFB_BYTES    (2u * 1024u * 1024u)
+#define D2R_GLIDE_LFB_BYTES    (4u * 1024u * 1024u)
 
 #define D2R_GLIDE_FMT_P8       5u
 #define D2R_GLIDE_FMT_RGB565   10u
@@ -70,6 +70,9 @@ typedef struct d2r_glide_backend {
                         uint32_t w, uint32_t h);
     void (*blit_lfb_rgb565)(void *ctx, const uint16_t *src, uint32_t stride_px,
                             uint32_t w, uint32_t h);
+    void (*set_gamma_table)(void *ctx, const uint8_t lut_rgba[256 * 4]);
+    void (*blit_lfb_bgra32)(void *ctx, const uint8_t *src_bgra, uint32_t stride_bytes,
+                            uint32_t w, uint32_t h, int present_now);
 } d2r_glide_backend;
 
 const d2r_target *d2r_glide3x_targets(uint32_t *count_out);

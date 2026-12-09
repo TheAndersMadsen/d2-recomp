@@ -54,6 +54,14 @@ static _Atomic uint64_t g_init_exhausted;  /* no free slot              */
 static _Atomic uint64_t g_write_calls;
 static _Atomic uint64_t g_free_calls;
 
+static d2r_ijl11_write_fn g_writer;
+static void *g_writer_user;
+
+void d2r_ijl11_set_writer(d2r_ijl11_write_fn fn, void *user) {
+    g_writer = fn;
+    g_writer_user = user;
+}
+
 /* #2 ijlInit — __stdcall, pops 4: a[0] = guest JPEG_CORE_PROPERTIES*.
  * The real body zeroes the whole struct and returns IJL_OK. This stub
  * cannot initialize codec state on this host, so success means only
@@ -84,15 +92,62 @@ static uint32_t stub_ijl_init(d2r_cpu *c, const uint32_t *a) {
 }
 
 /* #5 ijlWrite — __stdcall, pops 8: a[0] = guest struct pointer, a[1] =
- * int stage (the real body stores the stage and dispatches on a struct
- * field). Honest body: no decode, no encode, no bytes written anywhere —
- * a "successful" write that produced nothing would be a documented
- * diagnostic lie, so every call gets the unsupported IJLERR. */
+ * int stage. When no host writer is installed, refuses unconditionally with
+ * D2R_IJL_UNSUPPORTED_FUNCTION. When a writer is registered, extracts the
+ * verified JPEG_CORE_PROPERTIES fields and delegates whole-image writes
+ * (stage == 8). */
 static uint32_t stub_ijl_write(d2r_cpu *c, const uint32_t *a) {
-    (void)c;
-    (void)a;
     atomic_fetch_add_explicit(&g_write_calls, 1, memory_order_relaxed);
-    return D2R_IJL_UNSUPPORTED_FUNCTION;
+    d2r_ijl11_write_fn writer = g_writer;
+    if (!writer || !c || !c->mem) return D2R_IJL_UNSUPPORTED_FUNCTION;
+    uint32_t props = a[0];
+    uint32_t stage = a[1];
+    if (stage != 8u || props == 0u ||
+        !d2r_mem_is_mapped(c->mem, props, 0x54u))
+        return D2R_IJL_UNSUPPORTED_FUNCTION;
+
+    uint32_t dib_va = d2r_load32(c->mem, props + 0x04u, 0u);
+    uint32_t width  = d2r_load32(c->mem, props + 0x08u, 0u);
+    int32_t  h_raw  = (int32_t)d2r_load32(c->mem, props + 0x0Cu, 0u);
+    uint32_t pad    = d2r_load32(c->mem, props + 0x10u, 0u);
+    uint32_t color  = d2r_load32(c->mem, props + 0x18u, 0u);
+    uint32_t path_va = d2r_load32(c->mem, props + 0x20u, 0u);
+    int32_t  qual   = (int32_t)d2r_load32(c->mem, props + 0x50u, 0u);
+
+    if (h_raw == 0 || h_raw == INT32_MIN) return D2R_IJL_UNSUPPORTED_FUNCTION;
+    int bottom_up = h_raw < 0;
+    uint32_t height = (uint32_t)(bottom_up ? -(int64_t)h_raw : (int64_t)h_raw);
+    if (!dib_va || !path_va || width == 0u || width > 4096u ||
+        height == 0u || height > 4096u || pad > 256u)
+        return D2R_IJL_UNSUPPORTED_FUNCTION;
+    if (color != 1u && color != 2u) return D2R_IJL_UNSUPPORTED_FUNCTION;
+
+    uint64_t stride = (uint64_t)width * 3u + pad;
+    uint64_t span = stride * height;
+    if (span == 0u || span > 64u * 1024u * 1024u ||
+        !d2r_mem_is_mapped(c->mem, dib_va, (uint32_t)span))
+        return D2R_IJL_UNSUPPORTED_FUNCTION;
+
+    char path[512];
+    size_t i = 0u;
+    for (; i + 1u < sizeof path; ++i) {
+        if (!d2r_mem_is_mapped(c->mem, path_va + (uint32_t)i, 1u)) {
+            path[i] = '\0';
+            break;
+        }
+        path[i] = (char)d2r_load8(c->mem, path_va + (uint32_t)i, 0u);
+        if (!path[i]) break;
+    }
+    path[sizeof path - 1u] = '\0';
+    if (!path[0]) return D2R_IJL_UNSUPPORTED_FUNCTION;
+
+    const uint8_t *pixels = (const uint8_t *)d2r_mem_host_ptr(c->mem, dib_va, (uint32_t)span);
+    if (!pixels) return D2R_IJL_UNSUPPORTED_FUNCTION;
+
+    if (qual <= 0 || qual > 100) qual = 75;
+    int rc = writer(g_writer_user, path, pixels, width, height,
+                    (uint32_t)stride, color == 2u, bottom_up, qual);
+    return rc == 0 ? D2R_IJL_OK : D2R_IJL_UNSUPPORTED_FUNCTION;
 }
 
 /* #3 ijlFree — __stdcall, pops 4: a[0] = same guest struct pointer.

@@ -488,6 +488,45 @@ int main(void) {
     (void)call_glide(&c, "grBufferSwap", &swap_arg, 1u);
     CHECK((fb.pixels[10u * 320u + 10u] & 0x00ffffffu) == 0x0000ff00u);
 
+    /* 32-bit LFB WRITE_ONLY FRONTBUFFER (GR_LFBWRITEMODE_8888 = 5) presents immediately */
+    int pres_before = fb.present_count;
+    int cb_before = fb.cb_count;
+    uint32_t lfb_w32[6] = {1u /*WRITE_ONLY*/, 0u /*FRONTBUFFER*/, 5u /*8888*/, 0u, 0u, LFB_INFO_VA};
+    CHECK(call_glide(&c, "grLfbLock", lfb_w32, 6u) == 1u);
+    uint32_t stride32 = d2r_load32(mem, LFB_INFO_VA + 8u, 0);
+    uint32_t mode32 = d2r_load32(mem, LFB_INFO_VA + 12u, 0);
+    CHECK(stride32 == 320u * 4u);
+    CHECK(mode32 == 5u);
+    /* Write BGRA (B=0x22, G=0x44, R=0x88, X=0) at (12, 14) */
+    d2r_store32(mem, lfb_va + 14u * stride32 + 12u * 4u, 0x00884422u, 0);
+    CHECK(call_glide(&c, "grLfbUnlock", (uint32_t[2]){1u, 0u}, 2u) == 1u);
+    CHECK(fb.present_count == pres_before + 1);
+    CHECK(fb.cb_count == cb_before + 1);
+    CHECK(fb.pixels[14u * 320u + 12u] == 0xff224488u);
+
+    /* True 256-entry RGB gamma/contrast LUT transforms output without corrupting readback */
+    const uint32_t GAMMA_R = SCRATCH + 0x4000u;
+    const uint32_t GAMMA_G = SCRATCH + 0x4400u;
+    const uint32_t GAMMA_B = SCRATCH + 0x4800u;
+    for (uint32_t i = 0; i < 256u; ++i) {
+        d2r_store32(mem, GAMMA_R + i * 4u, i / 2u, 0);
+        d2r_store32(mem, GAMMA_G + i * 4u, 255u - i, 0);
+        d2r_store32(mem, GAMMA_B + i * 4u, i, 0);
+    }
+    uint32_t gt[4] = {256u, GAMMA_R, GAMMA_G, GAMMA_B};
+    (void)call_glide(&c, "grLoadGammaTable", gt, 4u);
+    (void)call_glide(&c, "grBufferSwap", &swap_arg, 1u);
+    uint32_t out_px = fb.pixels[14u * 320u + 12u];
+    CHECK((out_px & 0xffu) == (0x88u / 2u));
+    CHECK(((out_px >> 8) & 0xffu) == (255u - 0x44u));
+    CHECK(((out_px >> 16) & 0xffu) == 0x22u);
+
+    /* Reset to neutral gamma 1.0f via guGammaCorrectionRGB */
+    uint32_t g1 = f2u(1.0f);
+    (void)call_glide(&c, "guGammaCorrectionRGB", (uint32_t[3]){g1, g1, g1}, 3u);
+    (void)call_glide(&c, "grBufferSwap", &swap_arg, 1u);
+    CHECK(fb.pixels[14u * 320u + 12u] == 0xff224488u);
+
     (void)call_glide(&c, "grGlideShutdown", NULL, 0u);
     d2r_glide3x_shutdown();
     CHECK(g_traps == 0);

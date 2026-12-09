@@ -72,6 +72,12 @@ static d2r_dsound_output_hooks output_hooks;
 static void *output_stream, *output_user, *output_pause_stream;
 static d2r_dsound_output_pause_fn output_pause_fn;
 static object objects[D2R_DSOUND_MAX_BUFFERS + 16];
+
+/* Auxiliary 48 kHz stereo S16 ring (~2.0 s) mixed directly in render(). */
+#define D2R_DSOUND_AUX_CAP (48000u * 2u)
+static pthread_mutex_t aux_mutex = PTHREAD_MUTEX_INITIALIZER;
+static int16_t  aux_ring[D2R_DSOUND_AUX_CAP * 2u];
+static uint32_t aux_rpos, aux_wpos, aux_count;
 static const uint8_t iid_unknown[16] = {0,0,0,0,0,0,0,0,0xc0,0,0,0,0,0,0,0x46};
 static const uint8_t iid_device[16] = {0x83,0xfa,0x9a,0x27,0x81,0x49,0xce,0x11,0xa5,0x21,0,0x20,0xaf,0x0b,0xe5,0x60};
 static const uint8_t iid_buffer[16] = {0x85,0xfa,0x9a,0x27,0x81,0x49,0xce,0x11,0xa5,0x21,0,0x20,0xaf,0x0b,0xe5,0x60};
@@ -497,6 +503,7 @@ int d2r_dsound_try_shutdown(void) {
     /* Preserve the output hook contract: final callbacks can still render
      * live objects until close has joined them. Lifecycle is host-serialized. */
     d2r_dsound_output_close();
+    d2r_dsound_aux_flush();
     pthread_mutex_lock(&mutex);
     if (memory) {
         retiring=1;
@@ -553,36 +560,99 @@ static void prepare(object *o,uint32_t frames) {
         }
     }
 }
+static void aux_mix_into(float *out, uint32_t frames) {
+    pthread_mutex_lock(&aux_mutex);
+    uint32_t n = aux_count < frames ? aux_count : frames;
+    for (uint32_t i = 0; i < n; ++i) {
+        uint32_t idx = (aux_rpos + i) % D2R_DSOUND_AUX_CAP;
+        float l = (float)aux_ring[idx * 2u + 0u] * (1.0f / 32768.0f);
+        float r = (float)aux_ring[idx * 2u + 1u] * (1.0f / 32768.0f);
+        float ol = out[i * 2u + 0u] + l;
+        float orv = out[i * 2u + 1u] + r;
+        if (ol > 1.0f) ol = 1.0f; else if (ol < -1.0f) ol = -1.0f;
+        if (orv > 1.0f) orv = 1.0f; else if (orv < -1.0f) orv = -1.0f;
+        out[i * 2u + 0u] = ol;
+        out[i * 2u + 1u] = orv;
+    }
+    aux_rpos = (aux_rpos + n) % D2R_DSOUND_AUX_CAP;
+    aux_count -= n;
+    pthread_mutex_unlock(&aux_mutex);
+}
+
+uint32_t d2r_dsound_aux_push_s16(const int16_t *interleaved_stereo, uint32_t frames) {
+    if (!interleaved_stereo || !frames) return 0u;
+    pthread_mutex_lock(&aux_mutex);
+    uint32_t avail = D2R_DSOUND_AUX_CAP - aux_count;
+    uint32_t push = frames < avail ? frames : avail;
+    for (uint32_t i = 0; i < push; ++i) {
+        uint32_t idx = (aux_wpos + i) % D2R_DSOUND_AUX_CAP;
+        aux_ring[idx * 2u + 0u] = interleaved_stereo[i * 2u + 0u];
+        aux_ring[idx * 2u + 1u] = interleaved_stereo[i * 2u + 1u];
+    }
+    aux_wpos = (aux_wpos + push) % D2R_DSOUND_AUX_CAP;
+    aux_count += push;
+    pthread_mutex_unlock(&aux_mutex);
+    return push;
+}
+
+void d2r_dsound_aux_flush(void) {
+    pthread_mutex_lock(&aux_mutex);
+    aux_rpos = 0u;
+    aux_wpos = 0u;
+    aux_count = 0u;
+    pthread_mutex_unlock(&aux_mutex);
+}
+
+uint32_t d2r_dsound_aux_queued_frames(void) {
+    pthread_mutex_lock(&aux_mutex);
+    uint32_t q = aux_count;
+    pthread_mutex_unlock(&aux_mutex);
+    return q;
+}
+
 void d2r_dsound_render(float *out,uint32_t frames) {
     if (!out || !frames) return;
     pthread_mutex_lock(&mutex);
-    if (!memory || retiring || paused) {memset(out,0,(size_t)frames*2*sizeof *out); pthread_mutex_unlock(&mutex); return;}
-    uint32_t done=0;
-    while (done<frames) {
-        uint32_t chunk=frames-done;
-        if (chunk>CHUNK) chunk=CHUNK;
-        for (size_t i=0;i<sizeof objects/sizeof objects[0];++i) {
-            object *o=&objects[i];
-            if (!o->refs || o->device || !o->playing) continue;
-            if (o->flags&PRIMARY) {
-                uint64_t end=(uint64_t)(o->data->bytes/o->fmt.align)<<32;
-                o->pos=(o->pos+chunk*(((uint64_t)o->frequency<<32)/D2R_MIXER_RATE))%end;
-                continue;
-            }
-            prepare(o,chunk);
-            d2r_mixer_voice_opts opts={0};
-            opts.sample.samples=o->scratch; opts.sample.frame_count=chunk;
-            opts.sample.channels=o->fmt.channels; opts.sample.sample_rate=D2R_MIXER_RATE;
-            opts.volume_cdb=o->volume; opts.pan=o->pan;
-            /* Dedicated pool is larger than the maximum number of objects;
-             * every submitted voice expires in exactly this render pass. */
-            (void)d2r_mixer_play(mixer,&opts,NULL);
-        }
-        d2r_mixer_render(mixer,out+(size_t)done*2,chunk);
-        done+=chunk;
+    if (retiring || paused) {
+        memset(out,0,(size_t)frames*2*sizeof *out);
+        pthread_mutex_unlock(&mutex);
+        return;
     }
-    if (mode==D2R_DSOUND_SILENT) memset(out,0,(size_t)frames*2*sizeof *out);
+    if (!memory) {
+        memset(out,0,(size_t)frames*2*sizeof *out);
+    } else {
+        uint32_t done=0;
+        while (done<frames) {
+            uint32_t chunk=frames-done;
+            if (chunk>CHUNK) chunk=CHUNK;
+            for (size_t i=0;i<sizeof objects/sizeof objects[0];++i) {
+                object *o=&objects[i];
+                if (!o->refs || o->device || !o->playing) continue;
+                if (o->flags&PRIMARY) {
+                    uint64_t end=(uint64_t)(o->data->bytes/o->fmt.align)<<32;
+                    o->pos=(o->pos+chunk*(((uint64_t)o->frequency<<32)/D2R_MIXER_RATE))%end;
+                    continue;
+                }
+                prepare(o,chunk);
+                d2r_mixer_voice_opts opts={0};
+                opts.sample.samples=o->scratch; opts.sample.frame_count=chunk;
+                opts.sample.channels=o->fmt.channels; opts.sample.sample_rate=D2R_MIXER_RATE;
+                opts.volume_cdb=o->volume; opts.pan=o->pan;
+                /* Dedicated pool is larger than the maximum number of objects;
+                 * every submitted voice expires in exactly this render pass. */
+                (void)d2r_mixer_play(mixer,&opts,NULL);
+            }
+            d2r_mixer_render(mixer,out+(size_t)done*2,chunk);
+            done+=chunk;
+        }
+    }
+    int silent = (mode == D2R_DSOUND_SILENT);
     pthread_mutex_unlock(&mutex);
+    if (silent) {
+        memset(out,0,(size_t)frames*2*sizeof *out);
+    } else {
+        aux_mix_into(out, frames);
+    }
 }
 void d2r_dsound_render_callback(void *user,float *out,uint32_t frames) {
     (void)user; d2r_dsound_render(out,frames);

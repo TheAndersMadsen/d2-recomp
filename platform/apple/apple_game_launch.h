@@ -61,6 +61,11 @@ typedef struct d2r_apple_launch_config {
      * with what is on screen (game_control.h). Copy it and return. */
     void (*game_state)(void *user, const struct d2r_game_snapshot *snapshot);
     void *game_state_user;
+    /* Optional thread-safe system clipboard bridge (called on guest thread;
+     * must not re-enter user32shim or block on main thread). */
+    int      (*clipboard_set)(void *user, const char *text, uint32_t len);
+    uint32_t (*clipboard_get)(void *user, char *out, uint32_t cap);
+    void    *clipboard_user;
     /* Diagnostics populated during/after run (read after worker join): */
     uint32_t iat_total;
     uint32_t iat_bound;

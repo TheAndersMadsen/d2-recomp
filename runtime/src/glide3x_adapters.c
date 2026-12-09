@@ -83,6 +83,17 @@ enum {
     GR_LFB_WRITE_ONLY = 1
 };
 
+enum {
+    GR_BUFFER_FRONTBUFFER = 0,
+    GR_BUFFER_BACKBUFFER  = 1
+};
+
+enum {
+    GR_LFBWRITEMODE_565  = 0,
+    GR_LFBWRITEMODE_888  = 4,
+    GR_LFBWRITEMODE_8888 = 5
+};
+
 #define GLIDE_MAX_TMU_MEM   0x01000000u
 #define GLIDE_TEX_MIN_ADDR  0x00100000u
 #define GLIDE_TEX_MAX_ADDR  (GLIDE_TEX_MIN_ADDR + GLIDE_MAX_TMU_MEM)
@@ -110,6 +121,7 @@ typedef struct glide_state {
     int                sw_surface;
     uint32_t           sw_w, sw_h;
     uint32_t          *fb_rgba;
+    uint32_t          *fb_out_rgba;
     size_t             fb_cap_px;
     sw_tex            *sw_texs;
     size_t             sw_tex_count;
@@ -138,6 +150,8 @@ typedef struct glide_state {
     int       chromakey_on;
     uint32_t  chromakey_val;
     float     gamma_exp;
+    uint8_t   gamma_lut[256 * 4];
+    int       gamma_lut_non_identity;
 
     /* Vertex layout byte offsets (D2Glide defaults from FUN_00509bc0). */
     int32_t   off_xy;
@@ -162,6 +176,8 @@ typedef struct glide_state {
     int       strings_mapped;
     int       lfb_mapped;
     uint32_t  lfb_lock_type;
+    uint32_t  lfb_lock_buffer;
+    uint32_t  lfb_lock_mode;
     uint32_t  lfb_lock_w, lfb_lock_h;
 } glide_state;
 
@@ -171,6 +187,80 @@ static glide_state g;
 
 static uint32_t pack_rgba(uint8_t r, uint8_t g8, uint8_t b, uint8_t a) {
     return (uint32_t)r | ((uint32_t)g8 << 8) | ((uint32_t)b << 16) | ((uint32_t)a << 24);
+}
+
+static void gamma_lut_reset(void) {
+    for (uint32_t i = 0; i < 256u; ++i) {
+        g.gamma_lut[i * 4u + 0u] = (uint8_t)i;
+        g.gamma_lut[i * 4u + 1u] = (uint8_t)i;
+        g.gamma_lut[i * 4u + 2u] = (uint8_t)i;
+        g.gamma_lut[i * 4u + 3u] = 255u;
+    }
+    g.gamma_lut_non_identity = 0;
+}
+
+static void gamma_lut_refresh_flag(void) {
+    int diff = 0;
+    for (uint32_t i = 0; i < 256u; ++i) {
+        if (g.gamma_lut[i * 4u + 0u] != i ||
+            g.gamma_lut[i * 4u + 1u] != i ||
+            g.gamma_lut[i * 4u + 2u] != i) {
+            diff = 1;
+            break;
+        }
+    }
+    g.gamma_lut_non_identity = diff;
+}
+
+static void gamma_lut_push(void) {
+    if (!g.has_backend) return;
+    if (g.backend.set_gamma_table) {
+        g.backend.set_gamma_table(g.backend.ctx, g.gamma_lut);
+    } else if (g.backend.set_gamma) {
+        g.backend.set_gamma(g.backend.ctx, g.gamma_exp);
+    }
+}
+
+static void lfb_clear_staging(void) {
+    if (!g.lfb_mapped || !g.mem) return;
+    uint32_t w = g.fb_w ? g.fb_w : 640u;
+    uint32_t h = g.fb_h ? g.fb_h : 480u;
+    size_t bytes = (size_t)w * (size_t)h * 4u;
+    if (bytes > D2R_GLIDE_LFB_BYTES) bytes = D2R_GLIDE_LFB_BYTES;
+    void *lfb = d2r_mem_host_ptr(g.mem, D2R_GLIDE_LFB_VA, (uint32_t)bytes);
+    if (lfb) memset(lfb, 0, bytes);
+}
+
+static void sw_present_fb(void) {
+    if (!g.sw_vb || !g.fb_rgba || !g.fb_w || !g.fb_h) return;
+    if (!g.sw_surface || g.sw_w != g.fb_w || g.sw_h != g.fb_h) {
+        int h = g.sw_vb->create_surface(g.sw_vb->ctx, g.fb_w, g.fb_h);
+        if (h > 0) {
+            if (g.sw_surface && g.sw_vb->destroy_surface)
+                g.sw_vb->destroy_surface(g.sw_vb->ctx, g.sw_surface);
+            g.sw_surface = h;
+            g.sw_w = g.fb_w;
+            g.sw_h = g.fb_h;
+        }
+    }
+    if (g.sw_surface > 0) {
+        const uint32_t *src = g.fb_rgba;
+        if (g.gamma_lut_non_identity && g.fb_out_rgba) {
+            size_t n = (size_t)g.fb_w * g.fb_h;
+            for (size_t i = 0; i < n; ++i) {
+                uint32_t c = g.fb_rgba[i];
+                uint8_t r = g.gamma_lut[(c & 0xffu) * 4u + 0u];
+                uint8_t g8 = g.gamma_lut[((c >> 8) & 0xffu) * 4u + 1u];
+                uint8_t b = g.gamma_lut[((c >> 16) & 0xffu) * 4u + 2u];
+                uint8_t a = (uint8_t)((c >> 24) & 0xffu);
+                g.fb_out_rgba[i] = pack_rgba(r, g8, b, a);
+            }
+            src = g.fb_out_rgba;
+        }
+        d2r_rect r = {0u, 0u, g.fb_w, g.fb_h};
+        g.sw_vb->upload_indices(g.sw_vb->ctx, g.sw_surface, src, g.fb_w, &r);
+        g.sw_vb->present(g.sw_vb->ctx, g.sw_surface);
+    }
 }
 
 static void res_to_dims(uint32_t res, uint32_t *w, uint32_t *h) {
@@ -590,17 +680,41 @@ static uint32_t glide_arg(d2r_cpu *c, uint32_t i, uint32_t pc) {
 
 static void fn_guGammaCorrectionRGB(d2r_cpu *c) {
     uint32_t pc = D2R_GLIDE_REGION + 0u * D2R_GLIDE_STRIDE;
-    uint32_t rg_bits = glide_arg(c, 1, pc);
-    float gg = 1.55f;
-    memcpy(&gg, &rg_bits, 4);
-    if (gg < 0.35f) gg = 0.35f;
-    if (gg > 3.00f) gg = 3.00f;
-    float expv = 1.55f / gg;
-    if (expv < 0.55f) expv = 0.55f;
-    if (expv > 1.80f) expv = 1.80f;
+    uint32_t args[3] = {
+        glide_arg(c, 0, pc),
+        glide_arg(c, 1, pc),
+        glide_arg(c, 2, pc)
+    };
+    float ch_g[3] = {1.0f, 1.0f, 1.0f};
+    for (int ch = 0; ch < 3; ++ch) {
+        float v = 1.0f;
+        memcpy(&v, &args[ch], 4);
+        if (!isfinite(v) || v < 0.35f) v = 0.35f;
+        if (v > 3.00f) v = 3.00f;
+        ch_g[ch] = v;
+    }
+    for (int ch = 0; ch < 3; ++ch) {
+        float inv_g = 1.0f / ch_g[ch];
+        for (uint32_t i = 0; i < 256u; ++i) {
+            if (i == 0u) {
+                g.gamma_lut[i * 4u + (uint32_t)ch] = 0u;
+            } else if (i == 255u) {
+                g.gamma_lut[i * 4u + (uint32_t)ch] = 255u;
+            } else {
+                long q = lrintf(255.0f * powf((float)i / 255.0f, inv_g));
+                if (q < 0) q = 0;
+                if (q > 255) q = 255;
+                g.gamma_lut[i * 4u + (uint32_t)ch] = (uint8_t)q;
+            }
+            g.gamma_lut[i * 4u + 3u] = 255u;
+        }
+    }
+    gamma_lut_refresh_flag();
+    float expv = 1.0f / ch_g[1];
+    if (expv < 0.35f) expv = 0.35f;
+    if (expv > 2.50f) expv = 2.50f;
     g.gamma_exp = expv;
-    if (g.has_backend && g.backend.set_gamma)
-        g.backend.set_gamma(g.backend.ctx, g.gamma_exp);
+    gamma_lut_push();
     glide_ret(c, 3, 0, pc);
 }
 
@@ -721,6 +835,7 @@ static void fn_grBufferClear(d2r_cpu *c) {
     float r = (float)((col >> 24) & 0xffu) / 255.0f;
     float g8 = (float)((col >> 16) & 0xffu) / 255.0f;
     float b = (float)((col >> 8) & 0xffu) / 255.0f;
+    lfb_clear_staging();
     if (g.has_backend && g.backend.clear) {
         g.backend.clear(g.backend.ctx, r, g8, b, 1.0f);
     } else if (g.sw_vb) {
@@ -735,21 +850,7 @@ static void fn_grBufferSwap(d2r_cpu *c) {
         if (g.has_backend && g.backend.swap) {
             g.backend.swap(g.backend.ctx);
         } else if (g.sw_vb && g.fb_rgba && g.fb_w && g.fb_h) {
-            if (!g.sw_surface || g.sw_w != g.fb_w || g.sw_h != g.fb_h) {
-                int h = g.sw_vb->create_surface(g.sw_vb->ctx, g.fb_w, g.fb_h);
-                if (h > 0) {
-                    if (g.sw_surface && g.sw_vb->destroy_surface)
-                        g.sw_vb->destroy_surface(g.sw_vb->ctx, g.sw_surface);
-                    g.sw_surface = h;
-                    g.sw_w = g.fb_w;
-                    g.sw_h = g.fb_h;
-                }
-            }
-            if (g.sw_surface > 0) {
-                d2r_rect r = {0u, 0u, g.fb_w, g.fb_h};
-                g.sw_vb->upload_indices(g.sw_vb->ctx, g.sw_surface, g.fb_rgba, g.fb_w, &r);
-                g.sw_vb->present(g.sw_vb->ctx, g.sw_surface);
-            }
+            sw_present_fb();
         }
         if (g.frame_cb) g.frame_cb(g.frame_cb_user, g.fb_w, g.fb_h);
     }
@@ -773,6 +874,7 @@ static void fn_grSstWinOpen(d2r_cpu *c) {
     g.origin = org;
     g.clip_x0 = 0u; g.clip_y0 = 0u; g.clip_x1 = w; g.clip_y1 = h;
     g.win_open = 1;
+    lfb_clear_staging();
 
     if (!g.logged_open || g.sw_w != w || g.sw_h != h) {
         g.logged_open = 1;
@@ -787,11 +889,21 @@ static void fn_grSstWinOpen(d2r_cpu *c) {
         size_t px = (size_t)w * h;
         if (px > g.fb_cap_px) {
             uint32_t *buf = realloc(g.fb_rgba, px * sizeof *buf);
-            if (!buf) ok = 0;
-            else { g.fb_rgba = buf; g.fb_cap_px = px; }
+            uint32_t *obuf = realloc(g.fb_out_rgba, px * sizeof *obuf);
+            if (!buf || !obuf) {
+                if (buf) g.fb_rgba = buf;
+                if (obuf) g.fb_out_rgba = obuf;
+                ok = 0;
+            } else {
+                g.fb_rgba = buf;
+                g.fb_out_rgba = obuf;
+                g.fb_cap_px = px;
+            }
         }
         if (g.fb_rgba) memset(g.fb_rgba, 0, px * sizeof *g.fb_rgba);
+        if (g.fb_out_rgba) memset(g.fb_out_rgba, 0, px * sizeof *g.fb_out_rgba);
     }
+    if (ok && g.gamma_lut_non_identity) gamma_lut_push();
     glide_ret(c, 7, ok ? 1u : 0u, pc);
 }
 
@@ -886,21 +998,35 @@ static void fn_grDitherMode(d2r_cpu *c) {
 static void fn_grLoadGammaTable(d2r_cpu *c) {
     uint32_t pc = D2R_GLIDE_REGION + 25u * D2R_GLIDE_STRIDE;
     uint32_t n = glide_arg(c, 0, pc);
+    uint32_t red_va = glide_arg(c, 1, pc);
     uint32_t green_va = glide_arg(c, 2, pc);
-    if (n >= 16u && n <= 1024u && green_va &&
-        d2r_mem_is_mapped(c->mem, green_va, n * 4u)) {
-        uint32_t mid = d2r_load32(c->mem, green_va + (n / 2u) * 4u, pc);
-        if (mid > 0u && mid < 255u) {
-            float y = (float)mid / 255.0f;
-            /* Estimate effective inverse gamma normalized around 1.55 default. */
-            float raw_exp = logf(y) / logf(0.5f);
-            float expv = 1.55f * raw_exp;
-            if (expv < 0.55f) expv = 0.55f;
-            if (expv > 1.80f) expv = 1.80f;
-            g.gamma_exp = expv;
-            if (g.has_backend && g.backend.set_gamma)
-                g.backend.set_gamma(g.backend.ctx, g.gamma_exp);
+    uint32_t blue_va = glide_arg(c, 3, pc);
+    if (n >= 16u && n <= 1024u && red_va && green_va && blue_va &&
+        d2r_mem_is_mapped(c->mem, red_va, n * 4u) &&
+        d2r_mem_is_mapped(c->mem, green_va, n * 4u) &&
+        d2r_mem_is_mapped(c->mem, blue_va, n * 4u)) {
+        const uint32_t vas[3] = {red_va, green_va, blue_va};
+        for (uint32_t i = 0; i < 256u; ++i) {
+            uint32_t idx = (i * (n - 1u) + 127u) / 255u;
+            if (idx >= n) idx = n - 1u;
+            for (uint32_t ch = 0; ch < 3u; ++ch) {
+                uint32_t v = d2r_load32(c->mem, vas[ch] + idx * 4u, pc);
+                if (v > 255u) v = 255u;
+                g.gamma_lut[i * 4u + ch] = (uint8_t)v;
+            }
+            g.gamma_lut[i * 4u + 3u] = 255u;
         }
+        gamma_lut_refresh_flag();
+        uint32_t mid = g.gamma_lut[128u * 4u + 1u];
+        if (mid > 0u && mid < 255u) {
+            float expv = logf((float)mid / 255.0f) / logf(0.5f);
+            if (expv < 0.35f) expv = 0.35f;
+            if (expv > 2.50f) expv = 2.50f;
+            g.gamma_exp = expv;
+        } else {
+            g.gamma_exp = 1.0f;
+        }
+        gamma_lut_push();
     }
     glide_ret(c, 4, 0, pc);
 }
@@ -1103,6 +1229,8 @@ static void fn_grTexMipMapMode(d2r_cpu *c) {
 static void fn_grLfbLock(d2r_cpu *c) {
     uint32_t pc = D2R_GLIDE_REGION + 41u * D2R_GLIDE_STRIDE;
     uint32_t type = glide_arg(c, 0, pc);
+    uint32_t buffer = glide_arg(c, 1, pc);
+    uint32_t write_mode = glide_arg(c, 2, pc);
     uint32_t info_va = glide_arg(c, 5, pc);
     if (!g.lfb_mapped && g.mem) {
         if (d2r_mem_map(g.mem, D2R_GLIDE_LFB_VA, D2R_GLIDE_LFB_BYTES,
@@ -1111,17 +1239,25 @@ static void fn_grLfbLock(d2r_cpu *c) {
     }
     uint32_t ok = 0u;
     uint32_t w = g.fb_w ? g.fb_w : 640u, h = g.fb_h ? g.fb_h : 480u;
-    uint32_t stride_bytes = w * 2u;
+    uint32_t actual_mode = GR_LFBWRITEMODE_565;
+    uint32_t bpp = 2u;
+    if (type == GR_LFB_WRITE_ONLY &&
+        (write_mode == GR_LFBWRITEMODE_888 || write_mode == GR_LFBWRITEMODE_8888)) {
+        actual_mode = write_mode;
+        bpp = 4u;
+    }
+    uint32_t stride_bytes = w * bpp;
     if (g.lfb_mapped && info_va && d2r_mem_is_mapped(c->mem, info_va, 20u) &&
         (size_t)stride_bytes * h <= D2R_GLIDE_LFB_BYTES) {
-        uint16_t *lfb = (uint16_t *)d2r_mem_host_ptr(c->mem, D2R_GLIDE_LFB_VA,
-                                                     stride_bytes * h);
-        if (lfb) {
+        uint8_t *lfb_u8 = (uint8_t *)d2r_mem_host_ptr(c->mem, D2R_GLIDE_LFB_VA,
+                                                      stride_bytes * h);
+        if (lfb_u8) {
             if (type == GR_LFB_READ_ONLY) {
+                uint16_t *lfb = (uint16_t *)lfb_u8;
                 int got = 0;
                 if (g.has_backend && g.backend.read_rgb565)
                     got = g.backend.read_rgb565(g.backend.ctx, lfb, w, w, h);
-                if (!got && g.fb_rgba && g.sw_w == w && g.sw_h == h) {
+                if (!got && g.fb_rgba && g.fb_w == w && g.fb_h == h) {
                     for (size_t i = 0, n = (size_t)w * h; i < n; ++i) {
                         uint32_t rgba = g.fb_rgba[i];
                         uint16_t r5 = (uint16_t)(((rgba & 0xffu) >> 3) & 31u);
@@ -1134,12 +1270,14 @@ static void fn_grLfbLock(d2r_cpu *c) {
                 if (!got) memset(lfb, 0, (size_t)stride_bytes * h);
             }
             g.lfb_lock_type = type;
+            g.lfb_lock_buffer = buffer;
+            g.lfb_lock_mode = actual_mode;
             g.lfb_lock_w = w;
             g.lfb_lock_h = h;
             d2r_store32(c->mem, info_va + 0u, 20u, pc);               /* size */
             d2r_store32(c->mem, info_va + 4u, D2R_GLIDE_LFB_VA, pc);  /* lfbPtr */
             d2r_store32(c->mem, info_va + 8u, stride_bytes, pc);      /* strideInBytes */
-            d2r_store32(c->mem, info_va + 12u, 0u, pc);               /* GR_LFBWRITEMODE_565 */
+            d2r_store32(c->mem, info_va + 12u, actual_mode, pc);      /* writeMode */
             d2r_store32(c->mem, info_va + 16u, 0u, pc);               /* GR_ORIGIN_UPPER_LEFT */
             ok = 1u;
         }
@@ -1151,19 +1289,49 @@ static void fn_grLfbUnlock(d2r_cpu *c) {
     uint32_t pc = D2R_GLIDE_REGION + 42u * D2R_GLIDE_STRIDE;
     if (g.lfb_mapped && g.lfb_lock_type == GR_LFB_WRITE_ONLY &&
         g.lfb_lock_w > 0u && g.lfb_lock_h > 0u) {
-        const uint16_t *lfb = (const uint16_t *)d2r_mem_host_ptr(
-            c->mem, D2R_GLIDE_LFB_VA, g.lfb_lock_w * 2u * g.lfb_lock_h);
-        if (lfb) {
-            if (g.has_backend && g.backend.blit_lfb_rgb565) {
-                g.backend.blit_lfb_rgb565(g.backend.ctx, lfb, g.lfb_lock_w,
-                                          g.lfb_lock_w, g.lfb_lock_h);
-            } else if (g.sw_vb && g.fb_rgba &&
-                       g.lfb_lock_w <= g.fb_w && g.lfb_lock_h <= g.fb_h) {
-                for (uint32_t y = 0; y < g.lfb_lock_h; ++y) {
-                    const uint16_t *sr = lfb + (size_t)y * g.lfb_lock_w;
-                    uint32_t *dr = g.fb_rgba + (size_t)y * g.fb_w;
-                    for (uint32_t x = 0; x < g.lfb_lock_w; ++x)
-                        dr[x] = sw_rgb565_to_rgba(sr[x]);
+        int is_32 = (g.lfb_lock_mode == GR_LFBWRITEMODE_888 ||
+                     g.lfb_lock_mode == GR_LFBWRITEMODE_8888);
+        int present_now = (g.lfb_lock_buffer == GR_BUFFER_FRONTBUFFER);
+        if (is_32) {
+            uint32_t stride_bytes = g.lfb_lock_w * 4u;
+            const uint8_t *lfb = (const uint8_t *)d2r_mem_host_ptr(
+                c->mem, D2R_GLIDE_LFB_VA, stride_bytes * g.lfb_lock_h);
+            if (lfb) {
+                if (g.has_backend && g.backend.blit_lfb_bgra32) {
+                    g.backend.blit_lfb_bgra32(g.backend.ctx, lfb, stride_bytes,
+                                              g.lfb_lock_w, g.lfb_lock_h, present_now);
+                } else if (g.sw_vb && g.fb_rgba &&
+                           g.lfb_lock_w <= g.fb_w && g.lfb_lock_h <= g.fb_h) {
+                    for (uint32_t y = 0; y < g.lfb_lock_h; ++y) {
+                        const uint8_t *sr = lfb + (size_t)y * stride_bytes;
+                        uint32_t *dr = g.fb_rgba + (size_t)y * g.fb_w;
+                        for (uint32_t x = 0; x < g.lfb_lock_w; ++x) {
+                            uint8_t b = sr[x * 4u + 0u];
+                            uint8_t g8 = sr[x * 4u + 1u];
+                            uint8_t r = sr[x * 4u + 2u];
+                            dr[x] = pack_rgba(r, g8, b, 255u);
+                        }
+                    }
+                    if (present_now) sw_present_fb();
+                }
+                if (present_now && g.frame_cb)
+                    g.frame_cb(g.frame_cb_user, g.fb_w, g.fb_h);
+            }
+        } else {
+            const uint16_t *lfb = (const uint16_t *)d2r_mem_host_ptr(
+                c->mem, D2R_GLIDE_LFB_VA, g.lfb_lock_w * 2u * g.lfb_lock_h);
+            if (lfb) {
+                if (g.has_backend && g.backend.blit_lfb_rgb565) {
+                    g.backend.blit_lfb_rgb565(g.backend.ctx, lfb, g.lfb_lock_w,
+                                              g.lfb_lock_w, g.lfb_lock_h);
+                } else if (g.sw_vb && g.fb_rgba &&
+                           g.lfb_lock_w <= g.fb_w && g.lfb_lock_h <= g.fb_h) {
+                    for (uint32_t y = 0; y < g.lfb_lock_h; ++y) {
+                        const uint16_t *sr = lfb + (size_t)y * g.lfb_lock_w;
+                        uint32_t *dr = g.fb_rgba + (size_t)y * g.fb_w;
+                        for (uint32_t x = 0; x < g.lfb_lock_w; ++x)
+                            dr[x] = sw_rgb565_to_rgba(sr[x]);
+                    }
                 }
             }
         }
@@ -1280,6 +1448,7 @@ void d2r_glide3x_init(d2r_memory *mem, const d2r_glide_backend *backend,
     g.chromakey_on = 1;
     g.chromakey_val = 0xffu;
     g.gamma_exp = 1.0f;
+    gamma_lut_reset();
     g.off_xy = 0;    g.has_xy = 1;
     g.off_pargb = 8; g.has_pargb = 1;
     g.off_q0 = 12;   g.has_q0 = 1;
@@ -1306,6 +1475,7 @@ void d2r_glide3x_shutdown(void) {
     for (size_t i = 0; i < g.sw_tex_count; ++i) free(g.sw_texs[i].pixels);
     free(g.sw_texs);
     free(g.fb_rgba);
+    free(g.fb_out_rgba);
     free(g.scratch_verts);
     memset(&g, 0, sizeof g);
 }

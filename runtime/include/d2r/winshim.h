@@ -491,6 +491,14 @@ uint32_t d2r_CreateFileA(const char *name, uint32_t desired_access,
 int d2r_file_copy_borrowed_tail(uint32_t handle, size_t max_bytes,
                                 uint8_t **bytes, size_t *length);
 
+/* Host-only zero-copy streaming slice for a guest read handle (e.g. a .bik
+ * subfile inside an open MPQ). Duplicates the underlying OS file descriptor
+ * (FD_CLOEXEC) and captures the current file cursor and remaining extent under
+ * the file-table lock. Reads through *fd_out must use pread() only and never
+ * touch the guest handle. Caller must close(*fd_out). Returns 1 on success. */
+int d2r_file_dup_slice(uint32_t handle, int *fd_out,
+                       int64_t *offset_out, int64_t *size_out);
+
 int      d2r_ReadFile(uint32_t handle, void *buffer, uint32_t bytes,
                       uint32_t *bytes_read);
 int      d2r_WriteFile(uint32_t handle, const void *buffer, uint32_t bytes,

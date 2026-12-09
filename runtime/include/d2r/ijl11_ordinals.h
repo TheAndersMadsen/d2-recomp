@@ -82,6 +82,15 @@ uint32_t d2r_ijl11_stub_live_cookies(void);
  * guest threads, like every other registration/reset entry point. */
 void d2r_ijl11_stub_reset(void);
 
+/* Optional host JPEG writer hook for ijlWrite (#5). When unset (NULL),
+ * ijlWrite keeps its default refusal contract (D2R_IJL_UNSUPPORTED_FUNCTION).
+ * Returns 0 on success (mapped to D2R_IJL_OK), nonzero on failure. */
+typedef int (*d2r_ijl11_write_fn)(void *user, const char *guest_path,
+                                  const uint8_t *pixels, uint32_t width,
+                                  uint32_t height, uint32_t stride_bytes,
+                                  int is_bgr, int bottom_up, int quality);
+void d2r_ijl11_set_writer(d2r_ijl11_write_fn fn, void *user);
+
 #ifdef __cplusplus
 }
 #endif

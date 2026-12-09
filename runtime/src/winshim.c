@@ -38,6 +38,7 @@
 #define D2R_HAVE_PTHREADS 1
 #define D2R_HAVE_POSIX 1
 #include <dirent.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <strings.h>  /* strcasecmp */
 #include <sys/stat.h> /* stat */
@@ -3756,6 +3757,43 @@ int d2r_file_copy_borrowed_tail(uint32_t handle, size_t max_bytes,
     free(copy);
     shim_unlock();
     return ok;
+}
+
+int d2r_file_dup_slice(uint32_t handle, int *fd_out,
+                       int64_t *offset_out, int64_t *size_out) {
+    if (fd_out) *fd_out = -1;
+    if (offset_out) *offset_out = 0;
+    if (size_out) *size_out = 0;
+    if (!fd_out || !offset_out || !size_out) return 0;
+#ifdef D2R_HAVE_POSIX
+    int ok = 0;
+    shim_lock();
+    FILE *f = file_lookup(handle);
+    if (f && (g_files[handle - 1].access & D2R_GENERIC_READ)) {
+        int raw_fd = fileno(f);
+        struct stat st;
+        int64_t origin = file_tell(f);
+        if (raw_fd >= 0 && origin >= 0 && fstat(raw_fd, &st) == 0 &&
+            (int64_t)st.st_size > origin) {
+            int dup_fd = fcntl(raw_fd, F_DUPFD_CLOEXEC, 0);
+            if (dup_fd < 0) {
+                dup_fd = dup(raw_fd);
+                if (dup_fd >= 0) (void)fcntl(dup_fd, F_SETFD, FD_CLOEXEC);
+            }
+            if (dup_fd >= 0) {
+                *fd_out = dup_fd;
+                *offset_out = origin;
+                *size_out = (int64_t)st.st_size - origin;
+                ok = 1;
+            }
+        }
+    }
+    shim_unlock();
+    return ok;
+#else
+    (void)handle;
+    return 0;
+#endif
 }
 
 uint32_t d2r_SetFilePointer(uint32_t handle, int32_t distance_lo,

@@ -52,6 +52,7 @@ SKIP_BUILD=0
 UDID=""
 GAME_DIR=""
 LAUNCH=0
+FFMPEG_ROOT="${D2R_FFMPEG_ROOT:-}"
 BUNDLE_ID="com.d2recomp.d2r-ios"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -61,6 +62,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --round) value "$@"; ROUND="$2"; shift 2 ;;
         --bundle) value "$@"; BUNDLE_TGZ="$2"; shift 2 ;;
+        --ffmpeg-root) value "$@"; FFMPEG_ROOT="$2"; shift 2 ;;
         --jobs) value "$@"; JOBS="$2"; shift 2 ;;
         --configure-only) CONFIGURE_ONLY=1; shift ;;
         --skip-build) SKIP_BUILD=1; shift ;;
@@ -169,6 +171,26 @@ esac
 
 if [ "$SKIP_BUILD" -eq 0 ]; then
     echo "== configuring d2r-ios (simulator, arm64, $JOBS shard jobs)"
+    EXTRA_CMAKE=()
+    if [ -n "${D2R_OPENSSL_ROOT:-}" ]; then
+        EXTRA_CMAKE+=("-DOPENSSL_ROOT_DIR=$D2R_OPENSSL_ROOT" "-DCMAKE_PREFIX_PATH=$D2R_OPENSSL_ROOT")
+    fi
+    if [ -n "${D2R_CHECKREV_LIB:-}" ]; then
+        EXTRA_CMAKE+=("-DD2R_CHECKREV_LIB=$D2R_CHECKREV_LIB")
+    fi
+    if [ -n "${D2R_CHECKREV_SHA256:-}" ]; then
+        EXTRA_CMAKE+=("-DD2R_CHECKREV_SHA256=$D2R_CHECKREV_SHA256")
+    fi
+    if [ -n "${D2R_WARDEN_MAIEV_LIB:-}" ]; then
+        EXTRA_CMAKE+=("-DD2R_WARDEN_MAIEV_LIB=$D2R_WARDEN_MAIEV_LIB")
+    fi
+    if [ -n "${D2R_WARDEN_MAIEV_SHA256:-}" ]; then
+        EXTRA_CMAKE+=("-DD2R_WARDEN_MAIEV_SHA256=$D2R_WARDEN_MAIEV_SHA256")
+    fi
+    if [ -n "$FFMPEG_ROOT" ]; then
+        [ -d "$FFMPEG_ROOT" ] || die "--ffmpeg-root is not a directory: $FFMPEG_ROOT"
+        EXTRA_CMAKE+=("-DD2R_APPLE_FFMPEG=ON" "-DD2R_FFMPEG_ROOT=$FFMPEG_ROOT")
+    fi
     cmake -G Ninja -S "$REPO/platform/apple" -B "$BUILD_DIR" \
         -DCMAKE_SYSTEM_NAME=iOS \
         -DCMAKE_OSX_SYSROOT=iphonesimulator \
@@ -186,7 +208,8 @@ if [ "$SKIP_BUILD" -eq 0 ]; then
         -DD2R_GAME_VERSION=auto \
         -DD2R_GAME_SOURCE_DIR="$GAME_SRC" \
         -DD2R_GAME_IMAGE="$GAME_SRC/Game.exe" \
-        -DD2R_GAME_COMPILE_JOBS="$JOBS"
+        -DD2R_GAME_COMPILE_JOBS="$JOBS" \
+        ${EXTRA_CMAKE[@]+"${EXTRA_CMAKE[@]}"}
     if [ "$CONFIGURE_ONLY" -eq 1 ]; then
         echo "OK: configured $BUILD_DIR"
         exit 0
@@ -197,8 +220,16 @@ if [ "$SKIP_BUILD" -eq 0 ]; then
     # signature; it carries the configured (empty unless D2R_IOS_EXTENDED_VA)
     # entitlements.
     echo "== signing (ad hoc)"
+    if [ -d "$APP/Frameworks" ]; then
+        shopt -s nullglob
+        for fw in "$APP/Frameworks"/*.dylib; do
+            codesign --force --sign - --timestamp=none "$fw"
+        done
+        shopt -u nullglob
+    fi
     codesign --force --sign - --timestamp=none \
         --entitlements "$BUILD_DIR/d2r-ios.entitlements" "$APP"
+    codesign --verify --deep --strict "$APP" || die "the signature does not verify"
 elif [ "$CONFIGURE_ONLY" -eq 1 ]; then
     die "--configure-only and --skip-build exclude each other"
 fi

@@ -21,7 +21,7 @@ struct D2RDecodeUniforms {
     float deband_threshold;   // max linear channel delta treated as smooth band
     float emissive_threshold; // chroma-weighted luminance threshold for bloom/EDR
     float gamma_exp;          // optional normalized gamma exponent (1.0 = neutral)
-    uint  _pad1;
+    uint  use_gamma_lut;      // non-zero: sample 256-entry RGB gamma/contrast LUT
 };
 
 struct D2RBloomUniforms {
@@ -239,14 +239,28 @@ kernel void d2r_kernel_decode_palette(
 }
 
 kernel void d2r_kernel_decode_rgba32(
-    texture2d<float, access::read>  rgba_tex [[texture(0)]],
-    texture2d<float, access::write> out_tex  [[texture(1)]],
-    constant D2RDecodeUniforms      &u       [[buffer(0)]],
-    uint2                           gid      [[thread_position_in_grid]])
+    texture2d<float, access::read>  rgba_tex      [[texture(0)]],
+    texture2d<float, access::write> out_tex       [[texture(1)]],
+    texture2d<float, access::read>  gamma_lut_tex [[texture(2)]],
+    constant D2RDecodeUniforms      &u            [[buffer(0)]],
+    uint2                           gid           [[thread_position_in_grid]])
 {
     if (gid.x >= u.src_rect.z || gid.y >= u.src_rect.w) return;
     float3 raw = max(rgba_tex.read(d2r_src_coord(int2(gid), u)).rgb, 0.0f);
-    if (u.gamma_exp > 0.01f && abs(u.gamma_exp - 1.0f) > 0.005f) {
+    if (u.use_gamma_lut != 0u) {
+        float3 c_sdr = clamp(raw, 0.0f, 1.0f);
+        float3 hdr = max(raw - 1.0f, 0.0f);
+        float fr = c_sdr.r * 255.0f;
+        float fg = c_sdr.g * 255.0f;
+        float fb = c_sdr.b * 255.0f;
+        uint r0 = uint(fr), r1 = min(r0 + 1u, 255u);
+        uint g0 = uint(fg), g1 = min(g0 + 1u, 255u);
+        uint b0 = uint(fb), b1 = min(b0 + 1u, 255u);
+        float out_r = mix(gamma_lut_tex.read(uint2(r0, 0u)).r, gamma_lut_tex.read(uint2(r1, 0u)).r, fr - float(r0));
+        float out_g = mix(gamma_lut_tex.read(uint2(g0, 0u)).g, gamma_lut_tex.read(uint2(g1, 0u)).g, fg - float(g0));
+        float out_b = mix(gamma_lut_tex.read(uint2(b0, 0u)).b, gamma_lut_tex.read(uint2(b1, 0u)).b, fb - float(b0));
+        raw = float3(out_r, out_g, out_b) + hdr;
+    } else if (u.gamma_exp > 0.01f && abs(u.gamma_exp - 1.0f) > 0.005f) {
         raw = pow(min(raw, 1.0f), float3(u.gamma_exp)) + max(raw - 1.0f, 0.0f);
     }
     float3 c = d2r_srgb_to_linear(min(raw, 1.0f)) + max(raw - 1.0f, 0.0f) * 1.4f;

@@ -428,6 +428,7 @@ if(D2R_APPLE_BUILD_PRIMARY_HOST)
         "${D2R_ROOT}/platform/host/game_runtime.c"
         "${D2R_ROOT}/platform/host/game_runtime_session.c"
         "${D2R_ROOT}/platform/host/game_audio_binding.c"
+        "${D2R_ROOT}/platform/host/jpeg_writer.c"
         "${D2R_ROOT}/runtime/src/kernel32_memory_adapters.c"
         "${D2R_ROOT}/runtime/src/kernel32_process_adapters.c"
         "${D2R_ROOT}/runtime/src/kernel32_files_adapters.c"
@@ -475,6 +476,9 @@ if(D2R_APPLE_BUILD_PRIMARY_HOST)
     # The host's Battle.net key check (apple_network_policy.c) asks the MPQ
     # reader whether d2sfx.mpq / d2char.mpq hold the key names.
     target_link_libraries(d2rgame_primary_host PUBLIC d2rapple_session d2rmpq)
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(d2rgame_primary_host PUBLIC m)
+    endif()
     add_library(d2rapple_primary_host STATIC "${D2R_APPLE_DIR}/apple_primary_host.c")
     d2r_c11(d2rapple_primary_host)
     target_link_libraries(d2rapple_primary_host PUBLIC d2rgame_primary_host d2rapple_resources)
@@ -554,6 +558,17 @@ if(D2R_APPLE_BUILD_CHECKS AND NOT CMAKE_CROSSCOMPILING)
         target_compile_options(d2r-glide3x-check PRIVATE -UNDEBUG)
         target_link_libraries(d2r-glide3x-check PRIVATE d2rgame_primary_host m)
         add_test(NAME apple-glide3x COMMAND d2r-glide3x-check)
+
+        add_executable(d2r-bink-features-check "${D2R_APPLE_DIR}/checks/bink_features_test.c")
+        d2r_c11(d2r-bink-features-check)
+        target_compile_options(d2r-bink-features-check PRIVATE -UNDEBUG)
+        if(D2R_APPLE_FFMPEG AND TARGET d2rapple_bink)
+            target_compile_definitions(d2r-bink-features-check PRIVATE D2R_HAVE_BINK_PLAYER=1)
+            target_link_libraries(d2r-bink-features-check PRIVATE d2rapple_bink)
+        endif()
+        target_link_libraries(d2r-bink-features-check PRIVATE d2rgame_primary_host m)
+        add_test(NAME apple-bink-features COMMAND d2r-bink-features-check
+            "${D2R_ROOT}/priv/game/1.14d")
     endif()
 endif()
 if(NOT APPLE)
@@ -626,7 +641,13 @@ if(NOT APPLE)
         d2r_c11(d2r-playhost)
         target_compile_definitions(d2r-playhost PRIVATE
             D2R_APPLE_GAME=1 D2R_APPLE_BOOT_WIRING=1 D2R_APPLE_GAME_LAUNCH_REAL=1)
+        if(D2R_APPLE_FFMPEG AND TARGET d2rapple_bink)
+            target_compile_definitions(d2r-playhost PRIVATE D2R_HAVE_BINK_PLAYER=1)
+        endif()
         target_include_directories(d2r-playhost PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+        if(D2R_APPLE_FFMPEG AND TARGET d2rapple_bink)
+            target_link_libraries(d2r-playhost PRIVATE d2rapple_bink)
+        endif()
         target_link_libraries(d2r-playhost PRIVATE
             d2rapple_primary_host game114b d2rapple_ui d2rapple_arena m)
         d2r_maybe_link_checkrev(d2r-playhost)
@@ -691,6 +712,10 @@ if(D2R_APPLE_GAME_LAUNCH)
         target_sources(${D2R_APP_TARGET} PRIVATE "${D2R_APPLE_DIR}/apple_game_launch.c")
         target_compile_definitions(${D2R_APP_TARGET} PRIVATE
             D2R_APPLE_GAME=1 D2R_APPLE_GAME_LAUNCH_REAL=1)
+        if(D2R_APPLE_FFMPEG AND TARGET d2rapple_bink)
+            target_compile_definitions(${D2R_APP_TARGET} PRIVATE D2R_HAVE_BINK_PLAYER=1)
+            target_link_libraries(${D2R_APP_TARGET} PRIVATE d2rapple_bink)
+        endif()
         target_link_libraries(${D2R_APP_TARGET} PRIVATE d2rapple_primary_host game114b m)
         d2r_maybe_link_checkrev(${D2R_APP_TARGET})
         d2r_maybe_link_warden_maiev(${D2R_APP_TARGET})
@@ -856,4 +881,26 @@ else()
         COMMENT "Compile asset catalog (icon, launch screen) for ${D2R_METAL_SDK}" VERBATIM)
     set_property(TARGET ${D2R_APP_TARGET} APPEND PROPERTY LINK_DEPENDS
         ${D2R_ASSET_CATALOG_FILES})
+endif()
+if(D2R_APPLE_FFMPEG AND D2R_FFMPEG_ROOT)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        set(D2R_BUNDLE_RPATH "@executable_path/Frameworks")
+    else()
+        set(D2R_BUNDLE_RPATH "@executable_path/../Frameworks")
+    endif()
+    set_target_properties(${D2R_APP_TARGET} PROPERTIES
+        BUILD_RPATH "${D2R_BUNDLE_RPATH}"
+        INSTALL_RPATH "${D2R_BUNDLE_RPATH}"
+        XCODE_ATTRIBUTE_LD_RUNPATH_SEARCH_PATHS "${D2R_BUNDLE_RPATH}")
+    if(NOT CMAKE_GENERATOR STREQUAL "Xcode")
+        target_link_options(${D2R_APP_TARGET} PRIVATE "-Wl,-rpath,${D2R_BUNDLE_RPATH}")
+    endif()
+    add_custom_command(TARGET ${D2R_APP_TARGET} POST_BUILD
+        COMMAND "${Python3_EXECUTABLE}" -c
+            "import os, shutil, sys; src, dst, notice = sys.argv[1], sys.argv[2], sys.argv[3]; os.makedirs(dst, exist_ok=True); seen = set(); [shutil.copy2(rp, os.path.join(dst, os.path.basename(rp))) for f in sorted(os.listdir(src)) if f.endswith('.dylib') and (rp := os.path.realpath(os.path.join(src, f))) not in seen and not seen.add(rp)]; (shutil.copy2(notice, os.path.join(dst, 'COPYING.LGPLv2.1')) if os.path.isfile(notice) else None)"
+            "${D2R_FFMPEG_ROOT}/lib"
+            "$<TARGET_BUNDLE_CONTENT_DIR:${D2R_APP_TARGET}>/Frameworks"
+            "${D2R_FFMPEG_ROOT}/share/ffmpeg/COPYING.LGPLv2.1"
+        COMMENT "Embed dynamic LGPL FFmpeg libraries into bundle Frameworks" VERBATIM)
 endif()

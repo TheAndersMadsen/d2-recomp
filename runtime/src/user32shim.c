@@ -130,16 +130,89 @@ static void sleep_ms(uint32_t ms) {
 
 static uint32_t g_scratch_top = U32_SCRATCH_BASE;
 
+#define U32_MAX_FREE_SCRATCH 32
+typedef struct {
+    uint32_t addr;
+    uint32_t step;
+} u32_free_span;
+static u32_free_span g_free_scratch[U32_MAX_FREE_SCRATCH];
+static uint32_t g_free_scratch_count;
+
 static void guest_zero(d2r_memory *mem, uint32_t addr, uint32_t n) {
     for (uint32_t i = 0; i < n; i++) d2r_store8(mem, addr + i, 0, SHIM_PC);
+}
+
+static void scratch_coalesce_tail(void) {
+    int shrunk = 1;
+    while (shrunk) {
+        shrunk = 0;
+        for (uint32_t i = 0; i < g_free_scratch_count; ) {
+            if (g_free_scratch[i].addr + g_free_scratch[i].step == g_scratch_top) {
+                g_scratch_top = g_free_scratch[i].addr;
+                g_free_scratch[i] = g_free_scratch[--g_free_scratch_count];
+                shrunk = 1;
+            } else {
+                i++;
+            }
+        }
+    }
+}
+
+static void scratch_free(uint32_t addr, uint32_t size) {
+    if (!addr || !size) return;
+    uint32_t step = (size + 15u) & ~15u;
+    if (addr < U32_SCRATCH_BASE || addr + step > g_scratch_top) return;
+    if (addr + step == g_scratch_top) {
+        g_scratch_top = addr;
+        scratch_coalesce_tail();
+        return;
+    }
+    for (uint32_t i = 0; i < g_free_scratch_count; i++) {
+        if (g_free_scratch[i].addr + g_free_scratch[i].step == addr) {
+            g_free_scratch[i].step += step;
+            scratch_coalesce_tail();
+            return;
+        }
+        if (addr + step == g_free_scratch[i].addr) {
+            g_free_scratch[i].addr = addr;
+            g_free_scratch[i].step += step;
+            scratch_coalesce_tail();
+            return;
+        }
+    }
+    if (g_free_scratch_count < U32_MAX_FREE_SCRATCH) {
+        g_free_scratch[g_free_scratch_count++] = (u32_free_span){addr, step};
+    }
 }
 
 static uint32_t scratch_alloc(d2r_memory *mem, uint32_t size) {
     if (!mem || size == 0 || size > U32_SCRATCH_LIMIT - U32_SCRATCH_BASE)
         return 0;
     uint32_t step = (size + 15u) & ~15u;
+    if (step == 0) return 0;
+
+    int best = -1;
+    for (uint32_t i = 0; i < g_free_scratch_count; i++) {
+        if (g_free_scratch[i].step >= step &&
+            (best < 0 || g_free_scratch[i].step < g_free_scratch[best].step)) {
+            best = (int)i;
+        }
+    }
+    if (best >= 0) {
+        uint32_t addr = g_free_scratch[best].addr;
+        uint32_t rem = g_free_scratch[best].step - step;
+        if (rem > 0u) {
+            g_free_scratch[best].addr += step;
+            g_free_scratch[best].step = rem;
+        } else {
+            g_free_scratch[best] = g_free_scratch[--g_free_scratch_count];
+        }
+        guest_zero(mem, addr, step);
+        return addr;
+    }
+
     uint32_t addr = g_scratch_top;
-    if (step == 0 || addr > U32_SCRATCH_LIMIT || step > U32_SCRATCH_LIMIT - addr)
+    if (addr > U32_SCRATCH_LIMIT || step > U32_SCRATCH_LIMIT - addr)
         return 0;
     if (d2r_mem_is_arena(mem)) {
         uint32_t s = addr & ~(U32_PAGE - 1u);
@@ -2340,6 +2413,9 @@ int d2r_DeleteObject(uint32_t obj) {
     }
     free(o->ctab);
     o->ctab = NULL;
+    if (o->type == U32_OBJ_DIB && o->aux && o->size) {
+        scratch_free(o->aux, o->size);
+    }
     present_lock();
     if (g_present.dib == obj) g_present.dib = 0; /* bits are gone */
     present_unlock();
@@ -2717,6 +2793,8 @@ void d2r_user32_reset(void) {
     atomic_store_explicit(&g_present_pal_atomic, 0u, memory_order_release);
     present_unlock();
     g_scratch_top = U32_SCRATCH_BASE;
+    g_free_scratch_count = 0;
+    memset(g_free_scratch, 0, sizeof(g_free_scratch));
     g_stretchblt_warned = 0;
     u32_unlock();
 }
