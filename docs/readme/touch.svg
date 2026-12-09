@@ -1,22 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc">
-  <title id="title">The touch layout in landscape</title>
-  <desc id="desc">A drawing, not a screenshot. A device in landscape shows the game picture from edge to edge as an abstract isometric grid with a hero marker, three enemy markers and a piece of loot. A gold ring for the movement stick lies around the life globe in the lower left corner, and a second ring, the main button, around the mana globe in the lower right. Four round skill keys stand on an arc around the main button with a pick-up key above them. Four belt keys and four system keys run up the right edge. The stick's knob and the cursor it steers sway together, and the main button gives off a slow pulse.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="440" viewBox="0 0 600 440" role="img" aria-labelledby="title desc">
+  <title id="title">iOS touch controls</title>
+  <desc id="desc">A sculpted Black Titanium iPhone in landscape showing Diablo II touch controls: an edge-to-edge isometric Sanctuary viewport with a swaying thumbstick on the red life globe, a pulsing main attack ring on the blue mana globe, four F1 to F4 skill keys on an arc, a loot pick-up key, four belt quick-slots, and four system keys along the right edge.</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; }
-    .eyebrow { font-size: 15px; font-weight: 600; letter-spacing: 2.2px; fill: #4ade80; text-anchor: middle; }
-    .head    { font-size: 40px; font-weight: 700; letter-spacing: -.8px; fill: #f5f5f7; text-anchor: middle; }
-    .lead    { font-size: 20px; fill: #a8a8b3; text-anchor: middle; }
-    .foot    { font-size: 15.5px; fill: #8e8e99; text-anchor: middle; }
-    .call    { font-size: 18.5px; font-weight: 600; fill: #f5f5f7; }
-    .what    { font-size: 15.5px; fill: #a8a8b3; }
-    .end     { text-anchor: end; }
-    .lead-line { fill: none; stroke: #6b7280; stroke-width: 1.25; }
-    .lead-dot  { fill: #f5f5f7; }
+    .eyebrow { font-size: 14.5px; font-weight: 600; letter-spacing: 2.2px; fill: #4ade80; text-anchor: middle; }
+    .head    { font-size: 32px; font-weight: 700; letter-spacing: -.7px; fill: #f5f5f7; text-anchor: middle; }
+    .legend  { font-size: 14.5px; font-weight: 600; letter-spacing: -.1px; fill: #e4e4ec; }
 
     .gilt  { fill: none; stroke: #e0bd6a; }
-    .disc  { fill: #0a0b0e; fill-opacity: .62; stroke: #e0bd6a; stroke-opacity: .85; stroke-width: 1.5; }
-    .icon  { fill: none; stroke: #e0bd6a; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-    .key   { font-size: 12.5px; font-weight: 700; text-anchor: middle; }
+    .disc  { fill: #090b10; fill-opacity: .76; stroke: #e0bd6a; stroke-opacity: .8; stroke-width: 1.2; }
+    .icon  { fill: none; stroke: #e0bd6a; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+    .key   { font-size: 9px; font-weight: 700; text-anchor: middle; }
     .skill { fill: #8ab4ff; }
     .belt  { fill: #ff958b; }
     .enemy { fill: #ef5a4c; }
@@ -27,184 +21,326 @@
     .aim    { animation: aim 5s ease-in-out infinite; }
     .ripple { transform-box: fill-box; transform-origin: center; animation: ripple 6s ease-out infinite; animation-delay: -2s; }
     .glint  { animation: glint 6s ease-in-out infinite; }
-    .wave   { animation: wave 7s linear infinite; }
     .halo   { animation: halo 8s ease-in-out infinite; }
+    .top-glint { opacity: 0; animation: edgeglint 16s ease-in-out infinite; }
 
-    @keyframes steer  { 0%, 100% { transform: rotate(13deg); } 50% { transform: rotate(-24deg); } }
-    @keyframes pulse  { 0% { transform: scale(1); opacity: .65; } 55%, 100% { transform: scale(1.34); opacity: 0; } }
-    @keyframes aim    { 0%, 100% { stroke-opacity: .95; } 50% { stroke-opacity: .35; } }
-    @keyframes ripple { 0% { transform: scale(.55); opacity: .8; } 45%, 100% { transform: scale(1.7); opacity: 0; } }
-    @keyframes glint  { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
-    @keyframes wave   { to { transform: translateX(-40px); } }
-    @keyframes halo   { 0%, 100% { opacity: .7; } 50% { opacity: 1; } }
+    @keyframes steer  { 0%, 100% { transform: rotate(12deg); } 50% { transform: rotate(-24deg); } }
+    @keyframes pulse  { 0% { transform: scale(1); opacity: .72; } 55%, 100% { transform: scale(1.38); opacity: 0; } }
+    @keyframes aim    { 0%, 100% { stroke-opacity: .95; } 50% { stroke-opacity: .32; } }
+    @keyframes ripple { 0% { transform: scale(.55); opacity: .82; } 48%, 100% { transform: scale(1.75); opacity: 0; } }
+    @keyframes glint  { 0%, 100% { opacity: 1; } 50% { opacity: .52; } }
+    @keyframes halo   { 0%, 100% { opacity: .68; } 50% { opacity: 1; } }
+    @keyframes edgeglint {
+      0%   { transform: translateX(-240px); opacity: 0; }
+      10%  { opacity: .8; }
+      55%  { opacity: .8; }
+      65%  { transform: translateX(640px); opacity: 0; }
+      100% { transform: translateX(640px); opacity: 0; }
+    }
     @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
   </style>
+
   <defs>
+    <!-- Obsidian card background -->
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#15171c"/>
-      <stop offset="1" stop-color="#0b0c0f"/>
+      <stop offset=".68" stop-color="#0e1014"/>
+      <stop offset="1" stop-color="#090a0d"/>
     </linearGradient>
-    <radialGradient id="ground" gradientUnits="userSpaceOnUse" cx="288" cy="192" r="360">
-      <stop offset="0" stop-color="#232833"/>
-      <stop offset=".5" stop-color="#14171d"/>
-      <stop offset="1" stop-color="#0b0c10"/>
+
+    <linearGradient id="edge-glint" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e0bd6a" stop-opacity="0"/>
+      <stop offset=".5" stop-color="#f6e3b4" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#e0bd6a" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Studio ambient lighting -->
+    <radialGradient id="stage-ember" cx="50%" cy="58%" r="54%">
+      <stop offset="0" stop-color="#d9480f" stop-opacity=".18"/>
+      <stop offset=".5" stop-color="#9a2b09" stop-opacity=".06"/>
+      <stop offset="1" stop-color="#9a2b09" stop-opacity="0"/>
     </radialGradient>
-    <pattern id="lattice" width="64" height="32" patternUnits="userSpaceOnUse">
-      <path d="M0 16L32 0L64 16L32 32Z" fill="none" stroke="#2c323e" stroke-width="1"/>
+    <radialGradient id="stage-gilt" cx="50%" cy="12%" r="48%">
+      <stop offset="0" stop-color="#e0bd6a" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#e0bd6a" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Studio shelf horizon & surface sheen -->
+    <linearGradient id="horizon" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#3a4050" stop-opacity="0"/>
+      <stop offset=".12" stop-color="#3c4354" stop-opacity=".55"/>
+      <stop offset=".5" stop-color="#60697e" stop-opacity=".75"/>
+      <stop offset=".88" stop-color="#3c4354" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#3a4050" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="floor-fade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".042"/>
+      <stop offset=".5" stop-color="#ffffff" stop-opacity=".012"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="floor-spill" cx="50%" cy="0%" r="72%">
+      <stop offset="0" stop-color="#ff7a29" stop-opacity=".16"/>
+      <stop offset=".55" stop-color="#e0bd6a" stop-opacity=".04"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="desk-reflect" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8b94a8" stop-opacity=".16"/>
+      <stop offset=".55" stop-color="#5e6678" stop-opacity=".04"/>
+      <stop offset="1" stop-color="#5e6678" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Black Titanium hardware frame -->
+    <linearGradient id="chassis" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#343a47"/>
+      <stop offset=".07" stop-color="#1d2028"/>
+      <stop offset=".93" stop-color="#13151b"/>
+      <stop offset="1" stop-color="#252933"/>
+    </linearGradient>
+    <linearGradient id="titanium-rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#b4bccd" stop-opacity=".9"/>
+      <stop offset=".35" stop-color="#697285" stop-opacity=".65"/>
+      <stop offset=".75" stop-color="#3b4150" stop-opacity=".72"/>
+      <stop offset="1" stop-color="#8b94a8" stop-opacity=".8"/>
+    </linearGradient>
+    <linearGradient id="top-edge-hi" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset=".2" stop-color="#ffffff" stop-opacity=".35"/>
+      <stop offset=".5" stop-color="#ffffff" stop-opacity=".52"/>
+      <stop offset=".8" stop-color="#ffffff" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Sanctuary gameplay viewport lighting -->
+    <radialGradient id="sanctuary-bg" cx="46%" cy="44%" r="64%">
+      <stop offset="0" stop-color="#2a1c16"/>
+      <stop offset=".48" stop-color="#151820"/>
+      <stop offset="1" stop-color="#08090d"/>
+    </radialGradient>
+    <radialGradient id="screen-vignette" cx="50%" cy="48%" r="70%">
+      <stop offset=".58" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity=".5"/>
+    </radialGradient>
+    <radialGradient id="hero-aura">
+      <stop offset="0" stop-color="#ffd584" stop-opacity=".24"/>
+      <stop offset=".55" stop-color="#ffffff" stop-opacity=".07"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="liquid-red" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ea4f42"/>
+      <stop offset=".55" stop-color="#b82921"/>
+      <stop offset="1" stop-color="#5e100d"/>
+    </linearGradient>
+    <linearGradient id="liquid-blue" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4e8ef7"/>
+      <stop offset=".55" stop-color="#2558bf"/>
+      <stop offset="1" stop-color="#10245e"/>
+    </linearGradient>
+    <linearGradient id="glass-sheen" x1="0" y1="0" x2=".62" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".075"/>
+      <stop offset=".36" stop-color="#ffffff" stop-opacity=".015"/>
+      <stop offset=".37" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+
+    <pattern id="iso" width="38" height="19" patternUnits="userSpaceOnUse">
+      <path d="M0 9.5L19 0L38 9.5L19 19Z" fill="none" stroke="#363d4d" stroke-opacity=".42" stroke-width=".85"/>
     </pattern>
-    <clipPath id="screen"><rect width="644" height="430" rx="30"/></clipPath>
-    <clipPath id="life"><circle cx="63" cy="389" r="36"/></clipPath>
-    <clipPath id="mana"><circle cx="509" cy="389" r="36"/></clipPath>
-    <linearGradient id="red" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#e2493d"/>
-      <stop offset="1" stop-color="#8f241d"/>
-    </linearGradient>
-    <linearGradient id="blue" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#4384f5"/>
-      <stop offset="1" stop-color="#1b46a6"/>
-    </linearGradient>
-    <radialGradient id="aura">
-      <stop offset="0" stop-color="#fff" stop-opacity=".2"/>
-      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
-    </radialGradient>
+
+    <filter id="shadow" x="-25%" y="-90%" width="150%" height="280%">
+      <feGaussianBlur stdDeviation="6.5"/>
+    </filter>
+    <filter id="reflect-blur" x="-15%" y="-60%" width="130%" height="220%">
+      <feGaussianBlur stdDeviation="3.2"/>
+    </filter>
+
+    <clipPath id="card-clip"><rect x="9" y="9" width="582" height="422" rx="30"/></clipPath>
+    <clipPath id="screen-clip"><rect width="452" height="218" rx="22"/></clipPath>
+    <clipPath id="life-clip"><circle cx="48" cy="182" r="21.5"/></clipPath>
+    <clipPath id="mana-clip"><circle cx="348" cy="182" r="21.5"/></clipPath>
   </defs>
 
-  <rect x="9" y="9" width="1182" height="702" rx="30" fill="url(#bg)" stroke="#2a2e37" stroke-width="1.5"/>
+  <!-- Outer obsidian studio card -->
+  <rect x="9" y="9" width="582" height="422" rx="30" fill="url(#bg)"/>
+  <g clip-path="url(#card-clip)">
+    <ellipse cx="300" cy="248" rx="320" ry="185" fill="url(#stage-ember)"/>
+    <ellipse cx="300" cy="48" rx="280" ry="110" fill="url(#stage-gilt)"/>
+    <rect class="top-glint" x="0" y="9" width="240" height="2" fill="url(#edge-glint)"/>
 
-  <text class="eyebrow" x="600" y="76">TOUCH</text>
-  <text class="head" x="600" y="124">Made for thumbs.</text>
-  <text class="lead" x="600" y="160">The picture keeps the whole screen. The stick and the main button rest on the two globes.</text>
-
-  <!-- A plain device outline in landscape. -->
-  <rect x="264" y="196" width="672" height="458" rx="44" fill="#1b1d23" stroke="#454a57" stroke-width="1.5"/>
-
-  <g transform="translate(278 210)" clip-path="url(#screen)">
-    <!-- The game picture, 4:3, from the left edge; a narrow band is left beside it. -->
-    <rect width="644" height="430" fill="#000"/>
-    <rect width="572" height="430" fill="url(#ground)"/>
-    <rect width="572" height="430" fill="url(#lattice)"/>
-
-    <!-- The hero, and the cursor the stick holds on the ground. -->
-    <circle class="halo" cx="288" cy="192" r="46" fill="url(#aura)"/>
-    <g transform="translate(288 192)">
-      <g transform="rotate(-35)">
-        <g class="steer">
-          <path d="M17 0H68" fill="none" stroke="#e0bd6a" stroke-opacity=".7" stroke-width="1.5" stroke-dasharray="1.5 6" stroke-linecap="round"/>
-          <circle cx="80" cy="0" r="7" class="gilt" stroke-width="1.75"/>
-          <circle cx="80" cy="0" r="1.75" fill="#e0bd6a"/>
-        </g>
-      </g>
-    </g>
-    <circle cx="288" cy="192" r="11" fill="#0b0c10" stroke="#f5f5f7" stroke-width="2"/>
-    <circle cx="288" cy="192" r="4" fill="#f5f5f7"/>
-
-    <!-- Enemies; the nearest is the main button's target. -->
-    <path class="enemy" d="M404 120l8 8-8 8-8-8zM452 158l7 7-7 7-7-7zM474 97l7 7-7 7-7-7z"/>
-    <circle class="aim" cx="404" cy="128" r="16" fill="none" stroke="#ef5a4c" stroke-width="1.75"/>
-
-    <!-- Loot near the hero, and a tap that lands beside a chest. -->
-    <g class="glint">
-      <path class="loot" d="M226 239l7 7-7 7-7-7z"/>
-      <path d="M226 229v6M226 257v6M209 246h6M237 246h6" fill="none" stroke="#e0bd6a" stroke-opacity=".7" stroke-width="1.25" stroke-linecap="round"/>
-    </g>
-    <rect x="141" y="110" width="18" height="14" rx="3" fill="#0b0c10" stroke="#cbd0d8" stroke-width="1.5"/>
-    <path d="M141 116h18" stroke="#cbd0d8" stroke-width="1.25"/>
-    <path d="M163 127l5 5" fill="none" stroke="#f5f5f7" stroke-opacity=".6" stroke-width="1.25" stroke-dasharray="1 3.5" stroke-linecap="round"/>
-    <circle cx="176" cy="140" r="10" fill="none" stroke="#f5f5f7" stroke-opacity=".8" stroke-width="1.5"/>
-    <circle class="ripple" cx="176" cy="140" r="10" fill="none" stroke="#f5f5f7" stroke-width="1.5" opacity="0"/>
-
-    <!-- The game's own bar and globes, drawn as plain shapes. -->
-    <rect y="387" width="572" height="43" fill="#07080a" opacity=".94"/>
-    <path d="M0 387H572" stroke="#2a2e37"/>
-    <path d="M246 400h18v18h-18zM268 400h18v18h-18zM290 400h18v18h-18zM312 400h18v18h-18z" fill="#0e1014" stroke="#2e333d"/>
-    <circle cx="63" cy="389" r="38" fill="#1d0f10"/>
-    <g clip-path="url(#life)">
-      <path class="wave" d="M7 373q10-3 20 0t20 0 20 0 20 0 20 0 20 0 20 0V430H7z" fill="url(#red)"/>
-    </g>
-    <circle cx="63" cy="389" r="37" fill="none" stroke="#000" stroke-opacity=".5" stroke-width="2"/>
-    <circle cx="509" cy="389" r="38" fill="#0c1222"/>
-    <g clip-path="url(#mana)">
-      <path class="wave" d="M453 389q10-3 20 0t20 0 20 0 20 0 20 0 20 0 20 0V430H453z" fill="url(#blue)"/>
-    </g>
-    <circle cx="509" cy="389" r="37" fill="none" stroke="#000" stroke-opacity=".5" stroke-width="2"/>
-
-    <!-- The overlay. Rings on the globes are hollow, so the globes stay readable. -->
-    <circle class="gilt" cx="63" cy="389" r="40.500" stroke-width="2.5"/>
-    <g transform="translate(63 389)">
-      <g transform="rotate(-35)">
-        <g class="steer">
-          <circle cx="21" cy="0" r="14" fill="#e0bd6a" fill-opacity=".34" stroke="#e0bd6a" stroke-width="2"/>
-        </g>
-      </g>
-    </g>
-
-    <circle class="gilt" cx="509" cy="389" r="40.500" stroke-width="2.5"/>
-    <circle class="gilt pulse" cx="509" cy="389" r="40.500" stroke-width="2" opacity="0"/>
-
-    <circle class="disc" cx="438.600" cy="374" r="20"/>
-    <circle class="disc" cx="464.700" cy="332.300" r="20"/>
-    <circle class="disc" cx="511.500" cy="317" r="20"/>
-    <circle class="disc" cx="557.200" cy="335.500" r="20"/>
-    <text class="key skill" x="438.600" y="378.500">F1</text>
-    <text class="key skill" x="464.700" y="336.800">F2</text>
-    <text class="key skill" x="511.500" y="321.500">F3</text>
-    <text class="key skill" x="557.200" y="340">F4</text>
-
-    <circle class="disc" cx="549.400" cy="278.100" r="20"/>
-    <path class="loot glint" d="M549.400 271.100l7 7-7 7-7-7z"/>
-
-    <circle class="disc" cx="608" cy="395" r="19"/>
-    <circle class="disc" cx="608" cy="353" r="19"/>
-    <circle class="disc" cx="608" cy="311" r="19"/>
-    <circle class="disc" cx="608" cy="269" r="19"/>
-    <text class="key belt" x="608" y="399.500">1</text>
-    <text class="key belt" x="608" y="357.500">2</text>
-    <text class="key belt" x="608" y="315.500">3</text>
-    <text class="key belt" x="608" y="273.500">4</text>
-
-    <circle class="disc" cx="608" cy="27" r="19"/>
-    <circle class="disc" cx="608" cy="69" r="19"/>
-    <circle class="disc" cx="608" cy="111" r="19"/>
-    <circle class="disc" cx="608" cy="153" r="19"/>
-    <path class="icon" d="M600 22h16M600 27h16M600 32h16"/>
-    <path class="icon" d="M601 66h14v9h-14zM605 66v-2a3 3 0 0 1 6 0v2"/>
-    <path class="icon" d="M608 103l8 8-8 8-8-8z"/>
-    <circle cx="608" cy="111" r="1.75" fill="#e0bd6a"/>
-    <circle cx="601" cy="153" r="1.75" fill="#e0bd6a"/>
-    <circle cx="608" cy="153" r="1.75" fill="#e0bd6a"/>
-    <circle cx="615" cy="153" r="1.75" fill="#e0bd6a"/>
+    <!-- Smoked-glass studio surface beneath horizon -->
+    <rect x="9" y="358" width="582" height="73" fill="url(#floor-fade)"/>
+    <line x1="42" y1="358" x2="558" y2="358" stroke="url(#horizon)" stroke-width="1.2"/>
+    <ellipse cx="300" cy="359" rx="210" ry="20" fill="url(#floor-spill)"/>
+    <rect x="92" y="359" width="416" height="14" rx="7" fill="url(#desk-reflect)" opacity=".45" filter="url(#reflect-blur)"/>
   </g>
-  <rect x="278" y="210" width="644" height="430" rx="30" fill="none" stroke="#000" stroke-width="2"/>
+  <rect x="9" y="9" width="582" height="422" rx="30" fill="none" stroke="#2a2e37" stroke-width="1.5"/>
 
-  <!-- Callouts -->
-  <path class="lead-line" d="M244 262H296M244 350H442M244 599H298.500"/>
-  <path class="lead-line" d="M956 279H907M956 392H789.500V505M956 448H827.400V466M956 521H907M956 628H817"/>
-  <circle class="lead-dot" cx="298" cy="262" r="2.5"/>
-  <circle class="lead-dot" cx="444" cy="350" r="2.5"/>
-  <circle class="lead-dot" cx="300.500" cy="599" r="2.5"/>
-  <circle class="lead-dot" cx="905" cy="279" r="2.5"/>
-  <circle class="lead-dot" cx="789.500" cy="507" r="2.5"/>
-  <circle class="lead-dot" cx="827.400" cy="468" r="2.5"/>
-  <circle class="lead-dot" cx="905" cy="521" r="2.5"/>
-  <circle class="lead-dot" cx="815" cy="628" r="2.5"/>
+  <!-- Header -->
+  <text class="eyebrow" x="300" y="60">TOUCH</text>
+  <text class="head" x="300" y="98">Made for thumbs.</text>
 
-  <text class="call end" x="234" y="259">Game picture</text>
-  <text class="what end" x="234" y="279">edge to edge</text>
-  <text class="call end" x="234" y="347">Tap</text>
-  <text class="what end" x="234" y="367">snaps to what is near</text>
-  <text class="call end" x="234" y="596">Stick</text>
-  <text class="what end" x="234" y="616">walk and steer</text>
+  <!-- ====================================================================== -->
+  <!-- Sculpted Black Titanium iPhone Pro Landscape (w=476, h=240, y=118..358)-->
+  <!-- ====================================================================== -->
+  <g id="phone">
+    <ellipse cx="300" cy="358" rx="224" ry="5.5" fill="#000" opacity=".78" filter="url(#shadow)"/>
 
-  <text class="call" x="966" y="276">System keys</text>
-  <text class="what" x="966" y="296">Menu, Items, Map, More</text>
-  <text class="call" x="966" y="389">Skill keys</text>
-  <text class="what" x="966" y="409">four on an arc</text>
-  <text class="call" x="966" y="445">Pick-up</text>
-  <text class="what" x="966" y="465">appears with loot</text>
-  <text class="call" x="966" y="518">Belt</text>
-  <text class="what" x="966" y="538">one key per slot</text>
-  <text class="call" x="966" y="625">Main button</text>
-  <text class="what" x="966" y="645">fight, talk or open</text>
+    <!-- Precision Titanium side buttons on top edge -->
+    <rect x="128" y="115.6" width="18" height="2.6" rx="1.3" fill="#70798d"/>
+    <rect x="156" y="115.6" width="32" height="2.6" rx="1.3" fill="#70798d"/>
+    <rect x="196" y="115.6" width="32" height="2.6" rx="1.3" fill="#70798d"/>
 
-  <text class="foot" x="600" y="690">An illustration of the landscape layout, not a screenshot.</text>
+    <!-- Titanium chassis -->
+    <rect x="62" y="118" width="476" height="240" rx="34" fill="url(#chassis)" stroke="url(#titanium-rim)" stroke-width="2"/>
+    <line x1="100" y1="119" x2="500" y2="119" stroke="url(#top-edge-hi)" stroke-width="1"/>
+    <!-- Subtle antenna lines -->
+    <line x1="96" y1="117" x2="96" y2="119.5" stroke="#181b22" stroke-width="1.8"/>
+    <line x1="504" y1="117" x2="504" y2="119.5" stroke="#181b22" stroke-width="1.8"/>
+    <line x1="96" y1="356.5" x2="96" y2="359" stroke="#181b22" stroke-width="1.8"/>
+    <line x1="504" y1="356.5" x2="504" y2="359" stroke="#181b22" stroke-width="1.8"/>
+
+    <!-- Inner dark glass bezel -->
+    <rect x="70" y="125" width="460" height="226" rx="26" fill="#040507"/>
+
+    <!-- Live Sanctuary gameplay + touch HUD screen (452 x 218) -->
+    <g transform="translate(74 129)" clip-path="url(#screen-clip)">
+      <!-- Edge-to-edge Sanctuary viewport + subtle right thumb rail -->
+      <rect width="452" height="218" fill="#06070a"/>
+      <rect width="400" height="218" fill="url(#sanctuary-bg)"/>
+      <rect width="400" height="218" fill="url(#iso)"/>
+      <rect width="400" height="218" fill="url(#screen-vignette)"/>
+      <line x1="400" y1="0" x2="400" y2="218" stroke="#222630" stroke-width=".9"/>
+
+      <!-- Hero marker & animated directional ground aim -->
+      <circle class="halo" cx="204" cy="96" r="34" fill="url(#hero-aura)"/>
+      <g transform="translate(204 96)">
+        <g transform="rotate(-32)">
+          <g class="steer">
+            <path d="M12 0H48" fill="none" stroke="#e0bd6a" stroke-opacity=".75" stroke-width="1.4" stroke-dasharray="1.5 5" stroke-linecap="round"/>
+            <circle cx="57" cy="0" r="5.5" class="gilt" stroke-width="1.5"/>
+            <circle cx="57" cy="0" r="1.5" fill="#e0bd6a"/>
+          </g>
+        </g>
+      </g>
+      <circle cx="204" cy="96" r="8" fill="#0b0c10" stroke="#f5f5f7" stroke-width="1.75"/>
+      <circle cx="204" cy="96" r="3" fill="#f5f5f7"/>
+
+      <!-- Enemies + nearest target lock ring -->
+      <path class="enemy" d="M284 48l6 6-6 6-6-6zM318 76l5.2 5.2-5.2 5.2-5.2-5.2zM334 38l5.2 5.2-5.2 5.2-5.2-5.2z"/>
+      <circle class="aim" cx="284" cy="54" r="12.5" fill="none" stroke="#ef5a4c" stroke-width="1.5"/>
+
+      <!-- Gleaming golden loot drop + tap-to-interact chest ripple -->
+      <g class="glint">
+        <path class="loot" d="M158 124l5.5 5.5-5.5 5.5-5.5-5.5z"/>
+        <path d="M158 116v4.5M158 138v4.5M145 129.5h4.5M166.5 129.5h4.5" fill="none" stroke="#e0bd6a" stroke-opacity=".72" stroke-width="1.15" stroke-linecap="round"/>
+      </g>
+      <rect x="96" y="46" width="14" height="11" rx="2.5" fill="#0b0c10" stroke="#cbd0d8" stroke-width="1.3"/>
+      <path d="M96 51h14" stroke="#cbd0d8" stroke-width="1.1"/>
+      <path d="M113 59l4 4" fill="none" stroke="#f5f5f7" stroke-opacity=".62" stroke-width="1.15" stroke-dasharray="1 3" stroke-linecap="round"/>
+      <circle cx="123" cy="69" r="7.5" fill="none" stroke="#f5f5f7" stroke-opacity=".82" stroke-width="1.3"/>
+      <circle class="ripple" cx="123" cy="69" r="7.5" fill="none" stroke="#f5f5f7" stroke-width="1.3" opacity="0"/>
+
+      <!-- Classic Sanctuary bottom HUD bar + 4 colored potion belt slots -->
+      <rect y="190" width="400" height="28" fill="#07080b" opacity=".94"/>
+      <line x1="0" y1="190" x2="400" y2="190" stroke="#e0bd6a" stroke-opacity=".22" stroke-width=".9"/>
+      <rect x="128" y="193" width="144" height="1.8" rx=".9" fill="#181b22"/>
+      <rect x="128" y="193" width="88" height="1.8" rx=".9" fill="#e0bd6a" opacity=".52"/>
+      <g fill="#101218" stroke="#4c412d" stroke-width=".85">
+        <rect x="173" y="197.5" width="11" height="10.5" rx="1.6"/>
+        <rect x="188" y="197.5" width="11" height="10.5" rx="1.6"/>
+        <rect x="203" y="197.5" width="11" height="10.5" rx="1.6"/>
+        <rect x="218" y="197.5" width="11" height="10.5" rx="1.6"/>
+      </g>
+      <rect x="175.8" y="200.8" width="5.4" height="5.2" rx="1.2" fill="#d9382e" opacity=".78"/>
+      <rect x="190.8" y="200.8" width="5.4" height="5.2" rx="1.2" fill="#d9382e" opacity=".78"/>
+      <rect x="205.8" y="200.8" width="5.4" height="5.2" rx="1.2" fill="#3a78eb" opacity=".82"/>
+      <rect x="220.8" y="200.8" width="5.4" height="5.2" rx="1.2" fill="#a855f7" opacity=".76"/>
+
+      <!-- Recessed liquid Life globe (left) + gilt thumbstick -->
+      <circle cx="48" cy="182" r="23.5" fill="#180a0b" stroke="#2c231c" stroke-width="1.2"/>
+      <g clip-path="url(#life-clip)">
+        <path d="M24 174 Q36 170.5 48 174 T72 174 V206 H24 Z" fill="url(#liquid-red)"/>
+        <path d="M25 174 Q36.5 171 48 174 T71 174" fill="none" stroke="#ff8f82" stroke-opacity=".58" stroke-width="1.2"/>
+      </g>
+      <path d="M33.5 171 A17 17 0 0 1 43.5 164.5" fill="none" stroke="#ffffff" stroke-opacity=".32" stroke-width="1.7" stroke-linecap="round"/>
+      <circle class="gilt" cx="48" cy="182" r="25.5" stroke-width="2"/>
+      <g transform="translate(48 182)">
+        <g transform="rotate(-32)">
+          <g class="steer">
+            <circle cx="12.5" cy="0" r="8.5" fill="#e0bd6a" fill-opacity=".34" stroke="#e0bd6a" stroke-width="1.6"/>
+          </g>
+        </g>
+      </g>
+
+      <!-- Recessed liquid Mana globe (right) + pulsing gilt main action ring -->
+      <circle cx="348" cy="182" r="23.5" fill="#091020" stroke="#1d2436" stroke-width="1.2"/>
+      <g clip-path="url(#mana-clip)">
+        <path d="M324 176 Q336 172.5 348 176 T372 176 V206 H324 Z" fill="url(#liquid-blue)"/>
+        <path d="M325 176 Q336.5 173 348 176 T371 176" fill="none" stroke="#8ec0ff" stroke-opacity=".6" stroke-width="1.2"/>
+      </g>
+      <path d="M333.5 171 A17 17 0 0 1 343.5 164.5" fill="none" stroke="#ffffff" stroke-opacity=".32" stroke-width="1.7" stroke-linecap="round"/>
+      <circle class="gilt" cx="348" cy="182" r="25.5" stroke-width="2"/>
+      <circle class="gilt pulse" cx="348" cy="182" r="25.5" stroke-width="1.6" opacity="0"/>
+
+      <!-- 4 radial skill keys (F1-F4) + golden loot pick-up disc -->
+      <g stroke="#74a9ff" stroke-opacity=".72" stroke-width="1.25" fill="#090b10" fill-opacity=".82">
+        <circle cx="304" cy="174" r="12.5"/>
+        <circle cx="319" cy="146" r="12.5"/>
+        <circle cx="349" cy="136" r="12.5"/>
+        <circle cx="379" cy="147" r="12.5"/>
+      </g>
+      <text class="key skill" x="304" y="177.2">F1</text>
+      <text class="key skill" x="319" y="149.2">F2</text>
+      <text class="key skill" x="349" y="139.2">F3</text>
+      <text class="key skill" x="379" y="150.2">F4</text>
+
+      <circle class="disc" cx="374" cy="111" r="12.5"/>
+      <path class="loot glint" d="M374 105.8l5.2 5.2-5.2 5.2-5.2-5.2z"/>
+
+      <!-- Right thumb rail: 4 system keys (top) + 4 belt quick-slots (bottom) -->
+      <circle class="disc" cx="424" cy="23" r="10.8"/>
+      <circle class="disc" cx="424" cy="48" r="10.8"/>
+      <circle class="disc" cx="424" cy="73" r="10.8"/>
+      <circle class="disc" cx="424" cy="98" r="10.8"/>
+      <path class="icon" d="M419.2 20h9.6M419.2 23h9.6M419.2 26h9.6"/>
+      <path class="icon" d="M420 46.3h8v5.2h-8zM422.3 46.3v-1.3a1.7 1.7 0 0 1 3.4 0v1.3"/>
+      <path class="icon" d="M424 68.2l4.8 4.8-4.8 4.8-4.8-4.8z"/>
+      <circle cx="424" cy="73" r="1.2" fill="#e0bd6a"/>
+      <circle cx="419.8" cy="98" r="1.15" fill="#e0bd6a"/>
+      <circle cx="424" cy="98" r="1.15" fill="#e0bd6a"/>
+      <circle cx="428.2" cy="98" r="1.15" fill="#e0bd6a"/>
+
+      <g fill="#090b10" fill-opacity=".82" stroke="#ff7b72" stroke-opacity=".74" stroke-width="1.2">
+        <circle cx="424" cy="126" r="10.5"/>
+        <circle cx="424" cy="150" r="10.5"/>
+        <circle cx="424" cy="174" r="10.5"/>
+        <circle cx="424" cy="197.5" r="10.5"/>
+      </g>
+      <text class="key belt" x="424" y="129.2">4</text>
+      <text class="key belt" x="424" y="153.2">3</text>
+      <text class="key belt" x="424" y="177.2">2</text>
+      <text class="key belt" x="424" y="200.7">1</text>
+
+      <!-- Dynamic Island pill (landscape left edge) with subtle lens optic -->
+      <rect x="8" y="79" width="11" height="60" rx="5.5" fill="#040507" stroke="#1f2430" stroke-width=".9"/>
+      <circle cx="13.5" cy="95" r="2.6" fill="#162136"/>
+
+      <!-- Home indicator bar -->
+      <rect x="170" y="212.5" width="108" height="2.8" rx="1.4" fill="#f5f5f7" opacity=".46"/>
+
+      <!-- Subtle glass sheen -->
+      <rect width="452" height="218" fill="url(#glass-sheen)"/>
+    </g>
+  </g>
+
+  <!-- Clean color-coded legend row below obsidian horizon (optically centered) -->
+  <g transform="translate(0 400)">
+    <circle cx="143" cy="-4.5" r="4.5" fill="#e0bd6a"/>
+    <text class="legend" x="155" y="0">Stick &amp; attack</text>
+
+    <circle cx="298" cy="-4.5" r="4.5" fill="#74a9ff"/>
+    <text class="legend" x="310" y="0">Skill arc</text>
+
+    <circle cx="418" cy="-4.5" r="4.5" fill="#ff7b72"/>
+    <text class="legend" x="430" y="0">Belt</text>
+  </g>
 </svg>

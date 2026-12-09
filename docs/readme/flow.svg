@@ -1,116 +1,341 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="580" viewBox="0 0 1200 580" role="img" aria-labelledby="title desc">
-  <title id="title">How d2-recomp works</title>
-  <desc id="desc">Two paths lead from your game files to the native app. The code path: Game.exe goes through the recompiler at build time, which turns P-code into C11 and a static library. The data path: the MPQ archives are read at run time by the runtime, which holds the PE loader, the Win32 adapters and the MPQ reader. Both end in one native app that uses SDL3 for video, input and sound. Dots move along both paths from left to right.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="490" viewBox="0 0 1200 490" role="img" aria-labelledby="title desc">
+  <title id="title">How D2 Recomp works</title>
+  <desc id="desc">Three-step flow showing how D2 Recomp turns your local Diablo II 1.14d files into a native app. Step 1, your 1.14d files: Game.exe and MPQ Archives. Step 2, D2 Recomp: Game.exe is translated once into native code with zero emulation, while MPQ Archives are loaded straight from disk untouched. Step 3, Ready to play: both streams converge into one native app for Mac, iPhone, iPad, and Linux. Your game files never leave your device.</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; }
-    .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+    .mono    { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
     .eyebrow { font-size: 15px; font-weight: 600; letter-spacing: 2.2px; fill: #4ade80; text-anchor: middle; }
-    .head    { font-size: 40px; font-weight: 700; letter-spacing: -.8px; fill: #f5f5f7; text-anchor: middle; }
-    .foot    { font-size: 16px; fill: #a8a8b3; text-anchor: middle; }
-    .panel   { fill: #16181d; stroke: #2c303a; stroke-width: 1.5; }
-    .tile    { fill: #1e2128; stroke: #343946; stroke-width: 1; }
-    .label   { font-size: 12.5px; font-weight: 600; letter-spacing: 1.7px; fill: #8e8e99; }
-    .code    { fill: #4ade80; }
-    .data    { fill: #e0bd6a; }
-    .title   { font-size: 25px; font-weight: 700; letter-spacing: -.3px; fill: #f5f5f7; }
-    .file    { font-size: 16.5px; font-weight: 600; fill: #f5f5f7; }
-    .note    { font-size: 14.5px; fill: #a8a8b3; }
-    .steps   { font-size: 15.5px; fill: #a8a8b3; }
-    .via     { font-size: 13.5px; font-weight: 600; letter-spacing: .6px; text-anchor: middle; }
-    .glyph   { fill: none; stroke: #a8a8b3; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
-    .dev     { fill: #0d0e12; stroke: #5a6070; stroke-width: 1.5; stroke-linejoin: round; }
+    .head    { font-size: 40px; font-weight: 700; letter-spacing: -.9px; fill: #f5f5f7; text-anchor: middle; }
+    .col-cap { font-size: 12px; font-weight: 600; letter-spacing: 1.9px; fill: #7f8696; }
+    .tag-g   { font-size: 11.5px; font-weight: 700; letter-spacing: 1.7px; fill: #4ade80; }
+    .tag-y   { font-size: 11.5px; font-weight: 700; letter-spacing: 1.7px; fill: #e0bd6a; }
+    .title   { font-size: 20px; font-weight: 700; letter-spacing: -.3px; fill: #f5f5f7; }
+    .hero-t  { font-size: 22px; font-weight: 700; letter-spacing: -.4px; fill: #f5f5f7; text-anchor: middle; }
+    .sub     { font-size: 14px; font-weight: 400; fill: #9ba1b0; }
+    .hero-s  { font-size: 14px; font-weight: 500; fill: #a4aab8; text-anchor: middle; }
+    .pill-t  { font-size: 11.5px; font-weight: 600; fill: #9ca3b4; text-anchor: middle; }
+    .foot    { font-size: 15px; font-weight: 400; fill: #8b91a0; text-anchor: middle; }
 
-    .wire    { fill: none; stroke-width: 2; stroke-linecap: round; stroke-dasharray: .1 9; }
-    .wire-c  { stroke: #22c55e; animation: crawl 1.8s linear infinite; }
-    .wire-d  { stroke: #c9a758; animation: crawl 1.8s linear infinite; }
-    .head-c  { fill: #22c55e; }
-    .head-d  { fill: #c9a758; }
-    .dot     { animation: hop 9s cubic-bezier(.45, 0, .55, 1) infinite; }
-    .dot-out { animation-delay: -4.5s; }
-    .dot-d   { animation-delay: -2.2s; }
-    .dot-d.dot-out { animation-delay: -6.7s; }
-    .s1 { animation: lit 9s linear infinite; animation-delay: -7.2s; }
-    .s2 { animation: lit 9s linear infinite; animation-delay: -6.1s; }
-    .s3 { animation: lit 9s linear infinite; animation-delay: -5s; }
-    .screen  { animation: screen 9s ease-in-out infinite; }
+    .flow-g  { fill: none; stroke: #4ade80; stroke-width: 2.2; stroke-linecap: round; stroke-dasharray: 28 190; animation: stream 3.6s linear infinite; }
+    .flow-y  { fill: none; stroke: #e0bd6a; stroke-width: 2.2; stroke-linecap: round; stroke-dasharray: 28 190; animation: stream 3.6s linear infinite; animation-delay: -1.8s; }
+    .flow-g2 { fill: none; stroke: #4ade80; stroke-width: 2.2; stroke-linecap: round; stroke-dasharray: 28 210; animation: stream2 3.6s linear infinite; animation-delay: -1.6s; }
+    .flow-y2 { fill: none; stroke: #e0bd6a; stroke-width: 2.2; stroke-linecap: round; stroke-dasharray: 28 210; animation: stream2 3.6s linear infinite; animation-delay: -3.4s; }
+    .ember-pulse { animation: pulse 7s ease-in-out infinite; }
+    .top-glint { opacity: 0; animation: glint 16s ease-in-out infinite; }
 
-    @keyframes crawl { to { stroke-dashoffset: -9.1; } }
-    /* A dot crosses one 90 px gap, then waits out of sight for the rest of the cycle. */
-    @keyframes hop {
-      0%   { transform: translateX(-38px); opacity: 0; }
-      5%   { opacity: 1; }
-      27%  { opacity: 1; }
-      32%  { transform: translateX(38px); opacity: 0; }
-      100% { transform: translateX(38px); opacity: 0; }
+    @keyframes stream  { from { stroke-dashoffset: 218; } to { stroke-dashoffset: 0; } }
+    @keyframes stream2 { from { stroke-dashoffset: 238; } to { stroke-dashoffset: 0; } }
+    @keyframes pulse   { 0%, 100% { opacity: .8; } 50% { opacity: 1; } }
+    @keyframes glint {
+      0%   { transform: translateX(-340px); opacity: 0; }
+      10%  { opacity: .85; }
+      58%  { opacity: .85; }
+      68%  { transform: translateX(1240px); opacity: 0; }
+      100% { transform: translateX(1240px); opacity: 0; }
     }
-    @keyframes lit { 0%, 14%, 100% { fill: #a8a8b3; } 4%, 9% { fill: #f5f5f7; } }
-    @keyframes screen { 0%, 100% { fill-opacity: .1; } 50% { fill-opacity: .22; } }
     @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
   </style>
+
   <defs>
+    <!-- Outer studio obsidian card -->
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#15171c"/>
-      <stop offset="1" stop-color="#0b0c0f"/>
+      <stop offset=".68" stop-color="#0e1014"/>
+      <stop offset="1" stop-color="#090a0d"/>
     </linearGradient>
+
+    <linearGradient id="edge-glint" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#4ade80" stop-opacity="0"/>
+      <stop offset=".5" stop-color="#bbf7d0" stop-opacity=".7"/>
+      <stop offset="1" stop-color="#4ade80" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Atmospheric glows -->
+    <radialGradient id="stage-ember" cx="82%" cy="58%" r="42%">
+      <stop offset="0" stop-color="#d9480f" stop-opacity=".2"/>
+      <stop offset=".5" stop-color="#9a2b09" stop-opacity=".06"/>
+      <stop offset="1" stop-color="#9a2b09" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="stage-green" cx="48%" cy="42%" r="36%">
+      <stop offset="0" stop-color="#4ade80" stop-opacity=".065"/>
+      <stop offset="1" stop-color="#4ade80" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="stage-gilt" cx="50%" cy="10%" r="44%">
+      <stop offset="0" stop-color="#e0bd6a" stop-opacity=".075"/>
+      <stop offset="1" stop-color="#e0bd6a" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Sculpted glass card fills & borders -->
+    <linearGradient id="card-glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d2028"/>
+      <stop offset="1" stop-color="#12141a"/>
+    </linearGradient>
+    <linearGradient id="card-hero" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#20232d"/>
+      <stop offset=".65" stop-color="#14161d"/>
+      <stop offset="1" stop-color="#0f1117"/>
+    </linearGradient>
+    <linearGradient id="card-rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#464d5f" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#242833" stop-opacity=".85"/>
+    </linearGradient>
+    <linearGradient id="rim-green" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4ade80" stop-opacity=".55"/>
+      <stop offset=".45" stop-color="#353c4c" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#242833" stop-opacity=".85"/>
+    </linearGradient>
+    <linearGradient id="rim-gilt" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e0bd6a" stop-opacity=".58"/>
+      <stop offset=".45" stop-color="#353c4c" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#242833" stop-opacity=".85"/>
+    </linearGradient>
+    <linearGradient id="rim-hero" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e0bd6a" stop-opacity=".55"/>
+      <stop offset=".5" stop-color="#535c70" stop-opacity=".75"/>
+      <stop offset="1" stop-color="#2b303d" stop-opacity=".9"/>
+    </linearGradient>
+
+    <!-- Mini hardware chassis & Sanctuary screen gradients -->
+    <linearGradient id="chassis" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#353b48"/>
+      <stop offset=".1" stop-color="#1d2028"/>
+      <stop offset="1" stop-color="#13151b"/>
+    </linearGradient>
+    <linearGradient id="chassis-rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9ca6ba" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#3a404f" stop-opacity=".8"/>
+    </linearGradient>
+    <linearGradient id="mac-deck" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#353a47"/>
+      <stop offset=".15" stop-color="#757e92"/>
+      <stop offset=".5" stop-color="#5b6375"/>
+      <stop offset=".85" stop-color="#757e92"/>
+      <stop offset="1" stop-color="#2e323e"/>
+    </linearGradient>
+    <radialGradient id="sanctuary-bg" cx="50%" cy="46%" r="65%">
+      <stop offset="0" stop-color="#2e1c14"/>
+      <stop offset=".5" stop-color="#151720"/>
+      <stop offset="1" stop-color="#08090c"/>
+    </radialGradient>
+    <radialGradient id="hero-glow" cx="50%" cy="42%" r="54%">
+      <stop offset="0" stop-color="#ff6518" stop-opacity=".22"/>
+      <stop offset=".6" stop-color="#c2410c" stop-opacity=".06"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rune-fire" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#ff4908"/>
+      <stop offset=".5" stop-color="#ff8e1e"/>
+      <stop offset="1" stop-color="#ffd96b"/>
+    </linearGradient>
+    <linearGradient id="glass-sheen" x1="0" y1="0" x2=".7" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".09"/>
+      <stop offset=".4" stop-color="#ffffff" stop-opacity=".015"/>
+      <stop offset=".41" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+
+    <pattern id="iso" width="22" height="11" patternUnits="userSpaceOnUse">
+      <path d="M0 5.5L11 0L22 5.5L11 11Z" fill="none" stroke="#3b4252" stroke-opacity=".4" stroke-width=".65"/>
+    </pattern>
+
+    <filter id="glow-line" x="-20%" y="-80%" width="140%" height="260%">
+      <feGaussianBlur stdDeviation="3.5"/>
+    </filter>
+    <filter id="shadow" x="-25%" y="-80%" width="150%" height="260%">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+    <filter id="rune-glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+
+    <clipPath id="card-clip"><rect x="9" y="9" width="1182" height="472" rx="30"/></clipPath>
+    <clipPath id="hero-card-clip"><rect x="844" y="182" width="296" height="220" rx="22"/></clipPath>
+    <clipPath id="mini-mac"><rect x="900" y="210" width="132" height="80" rx="3"/></clipPath>
+    <clipPath id="mini-phone"><rect x="1019" y="266.5" width="74" height="37" rx="6.5"/></clipPath>
+    <clipPath id="mini-orb-l"><circle cx="916" cy="281" r="6"/></clipPath>
+    <clipPath id="mini-orb-r"><circle cx="1016" cy="281" r="6"/></clipPath>
   </defs>
 
-  <rect x="9" y="9" width="1182" height="562" rx="30" fill="url(#bg)" stroke="#2a2e37" stroke-width="1.5"/>
-
-  <text class="eyebrow" x="600" y="76">HOW IT WORKS</text>
-  <text class="head" x="600" y="124">Recompiled ahead of time. Native at run time.</text>
-
-  <!-- Connectors: the code path on top, the data path below. -->
-  <path class="wire wire-c" d="M344 248H420M774 248H850"/>
-  <path class="wire wire-d" d="M344 408H420M774 408H850"/>
-  <path class="head-c" d="M419 242l10 6-10 6zM849 242l10 6-10 6z"/>
-  <path class="head-d" d="M419 402l10 6-10 6zM849 402l10 6-10 6z"/>
-  <text class="via code" x="385" y="234">code</text>
-  <text class="via data" x="385" y="394">data</text>
-  <circle class="dot code" cx="385" cy="248" r="4.5"/>
-  <circle class="dot dot-out code" cx="815" cy="248" r="4.5"/>
-  <circle class="dot dot-d data" cx="385" cy="408" r="4.5"/>
-  <circle class="dot dot-d dot-out data" cx="815" cy="408" r="4.5"/>
-
-  <!-- Your game files -->
-  <rect class="panel" x="60" y="178" width="280" height="300" rx="22"/>
-  <text class="label" x="84" y="211">YOUR GAME FILES</text>
-  <rect class="tile" x="84" y="226" width="232" height="44" rx="11"/>
-  <path class="glyph" d="M101 238h9l5 5v15h-14zM110 238v5h5"/>
-  <text class="file mono" x="128" y="254">Game.exe</text>
-  <text class="note" x="304" y="253.500" text-anchor="end">1.14d</text>
-  <text class="note" x="200" y="322" text-anchor="middle">never committed,</text>
-  <text class="note" x="200" y="341" text-anchor="middle">never bundled</text>
-  <rect class="tile" x="84" y="386" width="232" height="44" rx="11"/>
-  <path class="glyph" d="M100 402l8-4 8 4-8 4zM100 407l8 4 8-4M100 412l8 4 8-4"/>
-  <text class="file" x="128" y="414">MPQ archives</text>
-  <text class="note" x="200" y="458" text-anchor="middle">plus D2.LNG and your saves</text>
-
-  <!-- Recompiler -->
-  <rect class="panel" x="430" y="178" width="340" height="140" rx="22"/>
-  <text class="label code" x="454" y="211">BUILD TIME</text>
-  <text class="title" x="454" y="251">Recompiler</text>
-  <text class="steps" x="454" y="286"><tspan class="s1">P-code</tspan> → <tspan class="s2">C11</tspan> → <tspan class="s3">static library</tspan></text>
-
-  <!-- Runtime -->
-  <rect class="panel" x="430" y="338" width="340" height="140" rx="22"/>
-  <text class="label data" x="454" y="371">RUN TIME</text>
-  <text class="title" x="454" y="411">Runtime</text>
-  <text class="steps" x="454" y="446">PE loader, Win32 adapters, MPQ</text>
-
-  <!-- Native app -->
-  <rect class="panel" x="860" y="178" width="280" height="300" rx="22"/>
-  <text class="label" x="884" y="211">NATIVE APP</text>
-  <g transform="translate(1000 300)">
-    <!-- a laptop behind, a phone in front: plain outlines -->
-    <rect class="dev" x="-70" y="-52" width="112" height="72" rx="7"/>
-    <rect class="screen" x="-63" y="-45" width="98" height="58" rx="3" fill="#22c55e" fill-opacity=".14"/>
-    <path class="dev" d="M-84 20h140l8 12h-156z"/>
-    <rect class="dev" x="34" y="-18" width="42" height="72" rx="9"/>
-    <rect class="screen" x="39" y="-12" width="32" height="60" rx="5" fill="#22c55e" fill-opacity=".14"/>
+  <!-- Outer studio card -->
+  <rect x="9" y="9" width="1182" height="472" rx="30" fill="url(#bg)"/>
+  <g clip-path="url(#card-clip)">
+    <rect x="9" y="9" width="1182" height="472" fill="url(#stage-ember)"/>
+    <rect x="9" y="9" width="1182" height="472" fill="url(#stage-green)"/>
+    <rect x="9" y="9" width="1182" height="472" fill="url(#stage-gilt)"/>
+    <rect class="top-glint" x="0" y="9" width="340" height="2" fill="url(#edge-glint)"/>
   </g>
-  <text class="title" x="1000" y="400" text-anchor="middle">One binary</text>
-  <text class="note" x="1000" y="428" text-anchor="middle">SDL3 for video, input and sound</text>
-  <text class="note" x="1000" y="447" text-anchor="middle">touch layer on iOS</text>
+  <rect x="9" y="9" width="1182" height="472" rx="30" fill="none" stroke="#2a2e37" stroke-width="1.5"/>
 
-  <text class="foot" x="600" y="530">The original x86 code is never executed. It is translated to C before the app is built.</text>
+  <!-- Header -->
+  <text class="eyebrow" x="600" y="68">HOW IT WORKS</text>
+  <text class="head" x="600" y="114">Translated once. Native forever.</text>
+
+  <!-- Column headers -->
+  <text class="col-cap" x="66" y="164">1 · YOUR 1.14d FILES</text>
+  <text class="col-cap" x="458" y="164">2 · D2 RECOMP</text>
+  <text class="col-cap" x="850" y="164">3 · READY TO PLAY</text>
+
+  <!-- ====================================================================== -->
+  <!-- Glowing fiber-optic conduits connecting Stage 1 -> Stage 2 -> Stage 3  -->
+  <!-- ====================================================================== -->
+  <!-- Stage 1 -> Stage 2 (horizontal tracks) -->
+  <path d="M356 232 H452" fill="none" stroke="#2c4c39" stroke-width="2.2"/>
+  <path d="M356 232 H452" class="flow-g" filter="url(#glow-line)" opacity=".75"/>
+  <path d="M356 232 H452" class="flow-g"/>
+
+  <path d="M356 352 H452" fill="none" stroke="#4f4328" stroke-width="2.2"/>
+  <path d="M356 352 H452" class="flow-y" filter="url(#glow-line)" opacity=".75"/>
+  <path d="M356 352 H452" class="flow-y"/>
+
+  <!-- Stage 2 -> Stage 3 (smooth converging S-curves into Native App!) -->
+  <path d="M748 232 C796 232, 796 274, 844 274" fill="none" stroke="#2c4c39" stroke-width="2.2"/>
+  <path d="M748 232 C796 232, 796 274, 844 274" class="flow-g2" filter="url(#glow-line)" opacity=".75"/>
+  <path d="M748 232 C796 232, 796 274, 844 274" class="flow-g2"/>
+
+  <path d="M748 352 C796 352, 796 310, 844 310" fill="none" stroke="#4f4328" stroke-width="2.2"/>
+  <path d="M748 352 C796 352, 796 310, 844 310" class="flow-y2" filter="url(#glow-line)" opacity=".75"/>
+  <path d="M748 352 C796 352, 796 310, 844 310" class="flow-y2"/>
+
+  <!-- ====================================================================== -->
+  <!-- STAGE 1: YOUR 1.14d FILES (x=60..356)                                  -->
+  <!-- ====================================================================== -->
+  <!-- 1A: Game.exe -->
+  <g id="card-exe">
+    <rect x="60" y="182" width="296" height="100" rx="18" fill="url(#card-glass)" stroke="url(#card-rim)" stroke-width="1.35"/>
+    <!-- Icon badge (centered vertically at y=232) -->
+    <rect x="80" y="210" width="44" height="44" rx="12" fill="#102117" stroke="#4ade80" stroke-opacity=".45" stroke-width="1.15"/>
+    <path d="M97 226l-5 6 5 6M107 226l5 6-5 6M103.5 224l-3 16" fill="none" stroke="#4ade80" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Text -->
+    <text class="title mono" x="138" y="229">Game.exe</text>
+    <rect x="292" y="212" width="46" height="21" rx="10.5" fill="#ffffff" fill-opacity=".055" stroke="#ffffff" stroke-opacity=".13"/>
+    <text class="pill-t" x="315" y="226.5">1.14d</text>
+    <text class="sub" x="138" y="253">Original game logic</text>
+    <!-- Output port node -->
+    <circle cx="356" cy="232" r="4.5" fill="#0d1410" stroke="#4ade80" stroke-width="1.8"/>
+  </g>
+
+  <!-- 1B: MPQ Archives -->
+  <g id="card-mpq">
+    <rect x="60" y="302" width="296" height="100" rx="18" fill="url(#card-glass)" stroke="url(#card-rim)" stroke-width="1.35"/>
+    <!-- Icon badge (centered vertically at y=352) -->
+    <rect x="80" y="330" width="44" height="44" rx="12" fill="#211c11" stroke="#e0bd6a" stroke-opacity=".48" stroke-width="1.15"/>
+    <path d="M92 346l10-5 10 5-10 5zM92 352l10 5 10-5M92 358l10 5 10-5" fill="none" stroke="#e0bd6a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Text -->
+    <text class="title" x="138" y="349">MPQ Archives</text>
+    <rect x="292" y="332" width="46" height="21" rx="10.5" fill="#ffffff" fill-opacity=".055" stroke="#ffffff" stroke-opacity=".13"/>
+    <text class="pill-t mono" x="315" y="346.5">.mpq</text>
+    <text class="sub" x="138" y="373">Art, audio, video &amp; saves</text>
+    <!-- Output port node -->
+    <circle cx="356" cy="352" r="4.5" fill="#18140d" stroke="#e0bd6a" stroke-width="1.8"/>
+  </g>
+
+  <!-- ====================================================================== -->
+  <!-- STAGE 2: D2 RECOMP ENGINE (x=452..748)                                 -->
+  <!-- ====================================================================== -->
+  <!-- 2A: Recompiled once -->
+  <g id="card-build">
+    <rect x="452" y="182" width="296" height="100" rx="18" fill="url(#card-glass)" stroke="url(#rim-green)" stroke-width="1.4"/>
+    <text class="tag-g" x="476" y="210">BUILT ONCE</text>
+    <text class="title" x="476" y="241">Native machine code</text>
+    <text class="sub" x="476" y="265">Translated to C — zero emulation</text>
+    <!-- Input & output port nodes -->
+    <circle cx="452" cy="232" r="4.5" fill="#0d1410" stroke="#4ade80" stroke-width="1.8"/>
+    <circle cx="748" cy="232" r="4.5" fill="#0d1410" stroke="#4ade80" stroke-width="1.8"/>
+  </g>
+
+  <!-- 2B: Loaded directly -->
+  <g id="card-runtime">
+    <rect x="452" y="302" width="296" height="100" rx="18" fill="url(#card-glass)" stroke="url(#rim-gilt)" stroke-width="1.4"/>
+    <text class="tag-y" x="476" y="330">READ AT LAUNCH</text>
+    <text class="title" x="476" y="361">Direct asset loader</text>
+    <text class="sub" x="476" y="385">Reads your MPQs &amp; saves untouched</text>
+    <!-- Input & output port nodes -->
+    <circle cx="452" cy="352" r="4.5" fill="#18140d" stroke="#e0bd6a" stroke-width="1.8"/>
+    <circle cx="748" cy="352" r="4.5" fill="#18140d" stroke="#e0bd6a" stroke-width="1.8"/>
+  </g>
+
+  <!-- ====================================================================== -->
+  <!-- STAGE 3: READY TO PLAY — HERO NATIVE APP CARD (x=844..1140)            -->
+  <!-- ====================================================================== -->
+  <g id="card-native">
+    <rect x="844" y="182" width="296" height="220" rx="22" fill="url(#card-hero)" stroke="url(#rim-hero)" stroke-width="1.5"/>
+    <g clip-path="url(#hero-card-clip)">
+      <ellipse cx="992" cy="264" rx="145" ry="96" fill="url(#hero-glow)"/>
+    </g>
+
+    <!-- Converging input port nodes -->
+    <circle cx="844" cy="274" r="4.5" fill="#0d1410" stroke="#4ade80" stroke-width="1.8"/>
+    <circle cx="844" cy="310" r="4.5" fill="#18140d" stroke="#e0bd6a" stroke-width="1.8"/>
+
+    <!-- Ground shadow beneath mini devices -->
+    <ellipse cx="992" cy="306" rx="104" ry="5.5" fill="#000" opacity=".7" filter="url(#shadow)"/>
+
+    <!-- Mini sculpted Space Black MacBook Pro (left-center) -->
+    <g id="mini-laptop">
+      <rect x="895" y="205" width="142" height="90" rx="8" fill="url(#chassis)" stroke="url(#chassis-rim)" stroke-width="1.25"/>
+      <rect x="899" y="209" width="134" height="82" rx="4" fill="#050608"/>
+      <g clip-path="url(#mini-mac)">
+        <rect x="900" y="210" width="132" height="80" fill="url(#sanctuary-bg)"/>
+        <rect x="900" y="210" width="132" height="80" fill="url(#iso)"/>
+        <!-- Molten II rune -->
+        <g transform="translate(966 246) scale(.62)" class="ember-pulse">
+          <ellipse cx="0" cy="0" rx="24" ry="20" fill="#ff6a14" opacity=".4" filter="url(#rune-glow)"/>
+          <polygon points="-13,-17 -7,-15.5 -2,-16 -4.5,-11 -5,0 -4.5,11 -2,16 -7,15.5 -13,17.5 -10,11 -9,0 -10,-11" fill="url(#rune-fire)"/>
+          <path d="M-7.2-14.5 L-7.2 14.5" stroke="#fff6cc" stroke-width="1.4" stroke-linecap="round"/>
+          <polygon points="13,-17 7,-15.5 2,-16 4.5,-11 5,0 4.5,11 2,16 7,15.5 13,17.5 10,11 9,0 10,-11" fill="url(#rune-fire)"/>
+          <path d="M7.2-14.5 L7.2 14.5" stroke="#fff6cc" stroke-width="1.4" stroke-linecap="round"/>
+        </g>
+        <!-- Tiny bottom HUD bar + recessed liquid red & blue globes -->
+        <rect x="900" y="280" width="132" height="10" fill="#07080b" opacity=".92"/>
+        <line x1="900" y1="280" x2="1032" y2="280" stroke="#e0bd6a" stroke-opacity=".22" stroke-width=".7"/>
+        <circle cx="916" cy="281" r="6.8" fill="#180a0b" stroke="#2c231c" stroke-width=".9"/>
+        <g clip-path="url(#mini-orb-l)">
+          <rect x="909" y="279" width="14" height="10" fill="#dc382e"/>
+          <line x1="910" y1="279" x2="922" y2="279" stroke="#ff8f82" stroke-opacity=".65" stroke-width=".8"/>
+        </g>
+        <circle cx="1016" cy="281" r="6.8" fill="#091020" stroke="#1d2436" stroke-width=".9"/>
+        <g clip-path="url(#mini-orb-r)">
+          <rect x="1009" y="279.5" width="14" height="10" fill="#3a78eb"/>
+          <line x1="1010" y1="279.5" x2="1022" y2="279.5" stroke="#8ec0ff" stroke-opacity=".65" stroke-width=".8"/>
+        </g>
+        <rect x="900" y="210" width="132" height="80" fill="url(#glass-sheen)"/>
+      </g>
+      <!-- Tiny notch -->
+      <path d="M956 209h20v4a1.8 1.8 0 0 1-1.8 1.8h-16.4a1.8 1.8 0 0 1-1.8-1.8z" fill="#050608"/>
+      <!-- Aluminum deck -->
+      <path d="M882 295h168a1.5 1.5 0 0 1 1.5 1.5v2.5a4 4 0 0 1-4 4h-163a4 4 0 0 1-4-4v-2.5a1.5 1.5 0 0 1 1.5-1.5z" fill="#2c313d" stroke="#525a6c" stroke-width=".85"/>
+      <rect x="880" y="295" width="172" height="3" rx="1.2" fill="url(#mac-deck)"/>
+    </g>
+
+    <!-- Overlapping Mini Landscape Titanium iPhone (foreground-right) -->
+    <g id="mini-mobile">
+      <rect x="1014" y="263" width="84" height="45" rx="11" fill="#000" opacity=".62" filter="url(#shadow)"/>
+      <rect x="1015" y="263" width="82" height="44" rx="10" fill="url(#chassis)" stroke="#a6b0c4" stroke-opacity=".88" stroke-width="1.35"/>
+      <rect x="1017.5" y="265.2" width="77" height="39.6" rx="7.5" fill="#050608"/>
+      <g clip-path="url(#mini-phone)">
+        <rect x="1019" y="266.5" width="74" height="37" fill="url(#sanctuary-bg)"/>
+        <rect x="1019" y="266.5" width="74" height="37" fill="url(#iso)"/>
+        <g transform="translate(1057 284) scale(.4)" class="ember-pulse">
+          <ellipse cx="0" cy="0" rx="22" ry="18" fill="#ff6a14" opacity=".4" filter="url(#rune-glow)"/>
+          <polygon points="-13,-17 -7,-15.5 -2,-16 -4.5,-11 -5,0 -4.5,11 -2,16 -7,15.5 -13,17.5 -10,11 -9,0 -10,-11" fill="url(#rune-fire)"/>
+          <polygon points="13,-17 7,-15.5 2,-16 4.5,-11 5,0 4.5,11 2,16 7,15.5 13,17.5 10,11 9,0 10,-11" fill="url(#rune-fire)"/>
+        </g>
+        <!-- Tiny gilt touch rings -->
+        <circle cx="1032" cy="296" r="4.8" fill="#dc382e" fill-opacity=".85" stroke="#e0bd6a" stroke-width="1"/>
+        <circle cx="1081" cy="296" r="4.8" fill="#3a78eb" fill-opacity=".85" stroke="#e0bd6a" stroke-width="1"/>
+        <!-- Landscape Dynamic Island on left edge -->
+        <rect x="1021.2" y="279.5" width="3" height="11" rx="1.5" fill="#050608"/>
+        <!-- Tiny home bar -->
+        <rect x="1046" y="301.2" width="20" height="1.2" rx=".6" fill="#f5f5f7" opacity=".45"/>
+        <rect x="1019" y="266.5" width="74" height="37" fill="url(#glass-sheen)"/>
+      </g>
+    </g>
+
+    <!-- Native App label -->
+    <text class="hero-t" x="992" y="352">Native App</text>
+    <text class="hero-s" x="992" y="376">Mac · iPhone · iPad · Linux</text>
+  </g>
+
+  <!-- Reassuring plain-English footer -->
+  <text class="foot" x="600" y="446">Your game files stay 100% on your device — zero x86 emulation at run time.</text>
 </svg>

@@ -1,63 +1,80 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="168" viewBox="0 0 1200 168" role="img" aria-labelledby="title desc">
-  <title id="title">d2-recomp at a glance</title>
-  <desc id="desc">Six facts in a row. Game: 1.14d, Lord of Destruction. Lifted: 100 percent of 3,800,882 P-code operations. Imports: 371 of 371 bound. Renderer: Metal + Bink cinematics. Status: Battle.net 1.14d enabled. License: MIT, code only. A faint light passes along the top edge.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="156" viewBox="0 0 1200 156" role="img" aria-labelledby="title desc">
+  <title id="title">D2 Recomp highlights</title>
+  <desc id="desc">Five player-focused highlights in a row. Performance: 120 fps, Native and whisper-quiet. Cinematics: Full Acts, All cutscenes and audio. Controls: Any Input, Touch, gamepad and mouse. Multiplayer: Battle.net, Classic 1.14d and LAN. Privacy: 100% Local, Your files, open source.</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; text-anchor: middle; }
-    .cap { font-size: 13.5px; font-weight: 600; letter-spacing: 1.8px; fill: #8e8e99; }
-    .val { font-size: 36px; font-weight: 700; letter-spacing: -.6px; fill: #f5f5f7; }
-    .sub { font-size: 16px; fill: #a8a8b3; }
-    .rule { stroke: #2a2e37; stroke-width: 1.5; }
-    .glint { opacity: 0; animation: glint 14s ease-in-out infinite; }
+    .cap  { font-size: 12.5px; font-weight: 600; letter-spacing: 2px; fill: #8b91a0; }
+    .val  { font-size: 31px; font-weight: 700; letter-spacing: -.6px; fill: #f5f5f7; }
+    .sub  { font-size: 14.5px; font-weight: 400; fill: #9ea4b2; }
+    .glint { opacity: 0; animation: glint 14s ease-in-out infinite; animation-delay: -5s; }
     @keyframes glint {
-      0%   { transform: translateX(-320px); opacity: 0; }
-      8%   { opacity: 1; }
-      62%  { opacity: 1; }
-      70%  { transform: translateX(1200px); opacity: 0; }
-      100% { transform: translateX(1200px); opacity: 0; }
+      0%   { transform: translateX(-340px); opacity: 0; }
+      10%  { opacity: .9; }
+      60%  { opacity: .9; }
+      70%  { transform: translateX(1220px); opacity: 0; }
+      100% { transform: translateX(1220px); opacity: 0; }
     }
     @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
   </style>
+
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#15171c"/>
-      <stop offset="1" stop-color="#0d0e12"/>
+      <stop offset="1" stop-color="#0b0c10"/>
     </linearGradient>
+    <radialGradient id="warmth" cx="50%" cy="100%" r="55%">
+      <stop offset="0" stop-color="#e0bd6a" stop-opacity=".075"/>
+      <stop offset="1" stop-color="#e0bd6a" stop-opacity="0"/>
+    </radialGradient>
     <linearGradient id="light" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="#4ade80" stop-opacity="0"/>
-      <stop offset=".5" stop-color="#bbf7d0" stop-opacity=".9"/>
+      <stop offset=".5" stop-color="#bbf7d0" stop-opacity=".85"/>
       <stop offset="1" stop-color="#4ade80" stop-opacity="0"/>
     </linearGradient>
-    <clipPath id="card"><rect x="9" y="9" width="1182" height="150" rx="30"/></clipPath>
+    <linearGradient id="rule" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2e3340" stop-opacity="0"/>
+      <stop offset=".25" stop-color="#323846" stop-opacity=".95"/>
+      <stop offset=".75" stop-color="#323846" stop-opacity=".95"/>
+      <stop offset="1" stop-color="#2e3340" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="card"><rect x="9" y="9" width="1182" height="138" rx="30"/></clipPath>
   </defs>
 
-  <rect x="9" y="9" width="1182" height="150" rx="30" fill="url(#bg)" stroke="#2a2e37" stroke-width="1.5"/>
+  <rect x="9" y="9" width="1182" height="138" rx="30" fill="url(#bg)"/>
   <g clip-path="url(#card)">
-    <rect class="glint" x="0" y="9" width="320" height="2" fill="url(#light)"/>
+    <rect x="9" y="9" width="1182" height="138" fill="url(#warmth)"/>
+    <rect class="glint" x="0" y="9" width="340" height="2" fill="url(#light)"/>
   </g>
+  <rect x="9" y="9" width="1182" height="138" rx="30" fill="none" stroke="#2a2e37" stroke-width="1.5"/>
 
-  <path class="rule" d="M206 40V128M403 40V128M600 40V128M797 40V128M994 40V128"/>
+  <!-- Soft faded vertical dividers for 5 equal 236.4px columns -->
+  <rect x="245" y="34" width="1.25" height="88" fill="url(#rule)"/>
+  <rect x="481.5" y="34" width="1.25" height="88" fill="url(#rule)"/>
+  <rect x="718" y="34" width="1.25" height="88" fill="url(#rule)"/>
+  <rect x="954.5" y="34" width="1.25" height="88" fill="url(#rule)"/>
 
-  <text class="cap" x="107.5" y="56">GAME</text>
-  <text class="val" x="107.5" y="102">1.14d</text>
-  <text class="sub" x="107.5" y="131">Lord of Destruction</text>
+  <!-- 1. Performance -->
+  <text class="cap" x="127" y="51">PERFORMANCE</text>
+  <text class="val" x="127" y="93">120 fps</text>
+  <text class="sub" x="127" y="121">Native · whisper-quiet</text>
 
-  <text class="cap" x="304.5" y="56">LIFTED</text>
-  <text class="val" x="304.5" y="102">100%</text>
-  <text class="sub" x="304.5" y="131">3,800,882 ops</text>
+  <!-- 2. Cinematics -->
+  <text class="cap" x="363.5" y="51">CINEMATICS</text>
+  <text class="val" x="363.5" y="93">Full Acts</text>
+  <text class="sub" x="363.5" y="121">All cutscenes &amp; audio</text>
 
-  <text class="cap" x="501.5" y="56">IMPORTS</text>
-  <text class="val" x="501.5" y="102">371/371</text>
-  <text class="sub" x="501.5" y="131">all bound</text>
+  <!-- 3. Controls -->
+  <text class="cap" x="600" y="51">CONTROLS</text>
+  <text class="val" x="600" y="93">Any Input</text>
+  <text class="sub" x="600" y="121">Touch, gamepad &amp; mouse</text>
 
-  <text class="cap" x="698.5" y="56">GRAPHICS</text>
-  <text class="val" x="698.5" y="102">Metal</text>
-  <text class="sub" x="698.5" y="131">Perspective + Bink</text>
+  <!-- 4. Multiplayer -->
+  <text class="cap" x="836.5" y="51">MULTIPLAYER</text>
+  <text class="val" x="836.5" y="93">Battle.net</text>
+  <text class="sub" x="836.5" y="121">Classic 1.14d &amp; LAN</text>
 
-  <text class="cap" x="895.5" y="56">FUNCTIONS</text>
-  <text class="val" x="895.5" y="102">14,638</text>
-  <text class="sub" x="895.5" y="131">77 translation units</text>
-
-  <text class="cap" x="1092.5" y="56">LICENSE</text>
-  <text class="val" x="1092.5" y="102">MIT</text>
-  <text class="sub" x="1092.5" y="131">code only</text>
+  <!-- 5. Privacy -->
+  <text class="cap" x="1073" y="51">PRIVACY</text>
+  <text class="val" x="1073" y="93">100% Local</text>
+  <text class="sub" x="1073" y="121">Your files · open source</text>
 </svg>

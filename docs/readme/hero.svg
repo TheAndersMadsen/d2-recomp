@@ -1,144 +1,273 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400" role="img" aria-labelledby="title desc">
-  <title id="title">d2-recomp</title>
-  <desc id="desc">The carved Diablo II Rune stone app icon with glowing runic II pillars beside the project name and the line: Your own Diablo II 1.14d, recompiled to native code. Three tags read: no emulator at run time, Metal and Bink cinematics, open source under MIT.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-labelledby="title desc">
+  <title id="title">D2 Recomp — Native Diablo II everywhere</title>
+  <desc id="desc">Hero banner for D2 Recomp. Left side reads: Native Diablo II. Sanctuary, native everywhere. Play your own Diablo II: Lord of Destruction natively on Apple Silicon, iPhone, iPad, and Linux — with zero emulation. Three highlights note Zero emulation, Full cinematics, and Classic Battle.net. Right side displays the hand-hewn obsidian Diablo II Rune II monolith floating above an isometric Sanctuary floor with molten firelight, rising embers, and delicate circular gilt rings.</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; }
-    .eyebrow { font-size: 15px; font-weight: 600; letter-spacing: 2.2px; fill: #4ade80; }
-    .name    { font-size: 74px; font-weight: 700; letter-spacing: -2px; fill: #f5f5f7; }
-    .sub     { font-size: 27px; font-weight: 400; fill: #c4c4cc; }
-    .chip    { fill: #ffffff; fill-opacity: .055; stroke: #ffffff; stroke-opacity: .17; }
-    .chip-t  { font-size: 17px; font-weight: 600; fill: #e8e8ed; }
-    .tag     { fill: none; stroke: #e0bd6a; stroke-opacity: .55; }
-    .tag-t   { font-size: 13px; font-weight: 600; letter-spacing: 1.6px; fill: #e0bd6a; }
+    .eyebrow { font-size: 14px; font-weight: 600; letter-spacing: 2.4px; fill: #4ade80; }
+    .head    { font-size: 54px; font-weight: 700; letter-spacing: -1.6px; fill: #f5f5f7; }
+    .head-hi { fill: url(#head-gilt); }
+    .sub     { font-size: 20px; font-weight: 400; fill: #b0b4c0; }
+    .feat    { font-size: 15.5px; font-weight: 600; letter-spacing: -.1px; fill: #ececf2; }
 
-    .ring    { fill: none; stroke: #e0bd6a; stroke-width: 1.5; }
-    .comet   { fill: none; stroke: #ffd9a0; stroke-width: 2.25; stroke-linecap: round; opacity: 0; }
-    .breathe { transform-box: fill-box; transform-origin: center; animation: breathe 11s ease-in-out infinite; }
-    .b2 { animation-delay: -1.2s; }
-    .b3 { animation-delay: -2.4s; }
-    .b4 { animation-delay: -3.6s; }
-    .c1 { stroke-dasharray: 46 4000; animation: run1 19s linear infinite, fade 19s linear infinite; animation-delay: -5s; }
-    .c2 { stroke-dasharray: 54 4000; animation: run2 25s linear infinite, fade 25s linear infinite; animation-delay: -14s; }
-    .c3 { stroke-dasharray: 62 4000; animation: run3 31s linear infinite, fade 31s linear infinite; animation-delay: -9s; }
-    .glow { animation: glow 11s ease-in-out infinite; }
-    .drift { animation: drift 23s ease-in-out infinite; }
+    .float   { animation: float 8.5s ease-in-out infinite; }
+    .hell    { animation: hell 7s ease-in-out infinite; }
+    .spin1   { transform-box: fill-box; transform-origin: center; animation: spin 46s linear infinite; }
+    .spin2   { transform-box: fill-box; transform-origin: center; animation: spinrev 62s linear infinite; }
+    .spark1  { animation: rise 5.5s ease-in-out infinite; }
+    .spark2  { animation: rise 6.8s ease-in-out infinite; animation-delay: -2.2s; }
+    .spark3  { animation: rise 6.1s ease-in-out infinite; animation-delay: -4.1s; }
+    .top-glint { opacity: 0; animation: glint 15s ease-in-out infinite; }
 
-    @keyframes breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
-    @keyframes run1 { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -906; } }
-    @keyframes run2 { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -1202; } }
-    @keyframes run3 { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -1535; } }
-    @keyframes fade { 0%, 100% { opacity: 0; } 10%, 90% { opacity: 1; } }
-    @keyframes glow { 0%, 100% { opacity: .78; } 50% { opacity: 1; } }
-    @keyframes drift { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-46px, -18px); } }
+    @keyframes float   { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-6px); } }
+    @keyframes hell    { 0%, 100% { opacity: .82; } 50% { opacity: 1; } }
+    @keyframes spin    { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes spinrev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+    @keyframes rise    { 0% { transform: translateY(10px); opacity: 0; } 25% { opacity: .9; } 80% { opacity: .55; } 100% { transform: translateY(-28px); opacity: 0; } }
+    @keyframes glint {
+      0%   { transform: translateX(-340px); opacity: 0; }
+      10%  { opacity: .85; }
+      58%  { opacity: .85; }
+      68%  { transform: translateX(1240px); opacity: 0; }
+      100% { transform: translateX(1240px); opacity: 0; }
+    }
     @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
   </style>
+
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+    <!-- Studio obsidian card background -->
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#15171c"/>
-      <stop offset="1" stop-color="#0b0c0f"/>
+      <stop offset=".55" stop-color="#0e1015"/>
+      <stop offset="1" stop-color="#090a0d"/>
     </linearGradient>
-    <radialGradient id="ember">
-      <stop offset="0" stop-color="#c2410c" stop-opacity=".34"/>
-      <stop offset=".55" stop-color="#c2410c" stop-opacity=".09"/>
-      <stop offset="1" stop-color="#c2410c" stop-opacity="0"/>
+
+    <linearGradient id="edge-glint" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e0bd6a" stop-opacity="0"/>
+      <stop offset=".5" stop-color="#f6e3b4" stop-opacity=".7"/>
+      <stop offset="1" stop-color="#e0bd6a" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Warm gilt headline accent gradient for "everywhere." -->
+    <linearGradient id="head-gilt" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff8e6"/>
+      <stop offset=".5" stop-color="#f3d286"/>
+      <stop offset="1" stop-color="#e59a3e"/>
+    </linearGradient>
+
+    <!-- Atmospheric Sanctuary lighting -->
+    <radialGradient id="sanctuary-fire" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ff6518" stop-opacity=".36"/>
+      <stop offset=".42" stop-color="#b82e0a" stop-opacity=".16"/>
+      <stop offset=".75" stop-color="#6e1406" stop-opacity=".05"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="gilt">
-      <stop offset="0" stop-color="#e0bd6a" stop-opacity=".13"/>
+    <radialGradient id="top-gilt" cx="24%" cy="0%" r="55%">
+      <stop offset="0" stop-color="#e0bd6a" stop-opacity=".085"/>
       <stop offset="1" stop-color="#e0bd6a" stop-opacity="0"/>
     </radialGradient>
-    <!-- The rings fade out before they reach the text. -->
-    <linearGradient id="fade-x" gradientUnits="userSpaceOnUse" x1="318" y1="0" x2="392" y2="0">
-      <stop offset="0" stop-color="#fff"/>
-      <stop offset="1" stop-color="#000"/>
-    </linearGradient>
-    <mask id="left" maskUnits="userSpaceOnUse" x="0" y="0" width="1200" height="400">
-      <rect width="1200" height="400" fill="url(#fade-x)"/>
+
+    <!-- Isometric floor pattern with radial mask on right side -->
+    <pattern id="iso" width="44" height="22" patternUnits="userSpaceOnUse">
+      <path d="M0 11L22 0L44 11L22 22Z" fill="none" stroke="#474f63" stroke-opacity=".38" stroke-width=".9"/>
+    </pattern>
+    <radialGradient id="iso-fade" cx="76%" cy="52%" r="44%">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="1"/>
+      <stop offset=".6" stop-color="#ffffff" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="iso-mask">
+      <rect x="0" y="0" width="1200" height="420" fill="url(#iso-fade)"/>
     </mask>
-    <clipPath id="icon"><rect x="84" y="112" width="176" height="176" rx="39"/></clipPath>
-    <clipPath id="card"><rect x="9" y="9" width="1182" height="382" rx="30"/></clipPath>
-    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
-      <feGaussianBlur stdDeviation="13"/>
+
+    <!-- Feature divider pill / hairline -->
+    <linearGradient id="accent-line" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e0bd6a" stop-opacity=".55"/>
+      <stop offset=".6" stop-color="#e0bd6a" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#e0bd6a" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Hand-hewn Diablo II Rune II stone gradients & filters (AppIcon geometry) -->
+    <linearGradient id="st-face" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5d5852"/>
+      <stop offset=".48" stop-color="#3a3531"/>
+      <stop offset="1" stop-color="#1b1817"/>
+    </linearGradient>
+    <linearGradient id="st-rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c2b9ae" stop-opacity=".62"/>
+      <stop offset=".5" stop-color="#5c564f" stop-opacity=".26"/>
+      <stop offset="1" stop-color="#080606" stop-opacity=".82"/>
+    </linearGradient>
+    <linearGradient id="st-inner" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#24201d" stop-opacity=".85"/>
+      <stop offset=".55" stop-color="#5c554d" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#a69d92" stop-opacity=".55"/>
+    </linearGradient>
+    <radialGradient id="st-spill" cx="50%" cy="50%" r="55%">
+      <stop offset="0" stop-color="#ff6e14" stop-opacity=".58"/>
+      <stop offset=".6" stop-color="#b82908" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#601005" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="st-fire" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#ff4d0a"/>
+      <stop offset=".5" stop-color="#ff8c1e"/>
+      <stop offset="1" stop-color="#ffc94a"/>
+    </linearGradient>
+
+    <filter id="st-grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="4" seed="11"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0.85  0 0 0 0 0.81  0 0 0 0 0.76  0.65 0.65 0 0 -0.45"/>
     </filter>
+    <filter id="st-soft" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+    <filter id="st-blur" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="28"/>
+    </filter>
+    <filter id="st-aura" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+    <filter id="shadow" x="-30%" y="-80%" width="160%" height="260%">
+      <feGaussianBlur stdDeviation="11"/>
+    </filter>
+
+    <clipPath id="card"><rect x="9" y="9" width="1182" height="402" rx="30"/></clipPath>
+    <clipPath id="st-clip"><polygon points="496,114 674,134 826,232 864,398 844,628 754,796 614,886 468,906 304,862 198,728 158,520 184,304 304,162"/></clipPath>
+    <clipPath id="st-face-clip"><polygon points="501,196 639,214 758,289 791,418 779,600 710,738 595,807 478,827 350,794 266,687 231,522 250,350 346,232"/></clipPath>
   </defs>
 
-  <rect x="9" y="9" width="1182" height="382" rx="30" fill="url(#bg)"/>
+  <!-- Outer obsidian card -->
+  <rect x="9" y="9" width="1182" height="402" rx="30" fill="url(#bg)"/>
 
   <g clip-path="url(#card)">
-    <circle class="glow" cx="172" cy="200" r="340" fill="url(#ember)"/>
-    <circle class="drift" cx="1040" cy="430" r="400" fill="url(#gilt)"/>
+    <!-- Subtle top warm light & right-side isometric Sanctuary floor -->
+    <rect x="9" y="9" width="1182" height="402" fill="url(#top-gilt)"/>
+    <rect x="440" y="9" width="751" height="402" fill="url(#iso)" mask="url(#iso-mask)"/>
 
-    <!-- Rings around the icon; each has a short stroke of light running along it. -->
-    <g mask="url(#left)">
-      <g class="breathe">
-        <rect class="ring" x="47" y="75" width="250" height="250" rx="55" stroke-opacity=".34"/>
-        <rect class="comet c1" x="47" y="75" width="250" height="250" rx="55" stroke-opacity=".8"/>
+    <!-- Molten Sanctuary firelight bloom behind the floating Rune stone -->
+    <circle class="hell" cx="920" cy="210" r="320" fill="url(#sanctuary-fire)"/>
+    <circle cx="920" cy="210" r="190" fill="url(#sanctuary-fire)" opacity=".65"/>
+
+    <!-- Delicate circular Sanctuary gilt geometry rings around the stone -->
+    <g transform="translate(920 208)">
+      <circle r="144" fill="none" stroke="#e0bd6a" stroke-opacity=".22" stroke-width="1"/>
+      <circle r="178" fill="none" stroke="#e0bd6a" stroke-opacity=".14" stroke-width="1" stroke-dasharray="6 10"/>
+      <circle r="218" fill="none" stroke="#e0bd6a" stroke-opacity=".09" stroke-width="1"/>
+
+      <!-- Slowly orbiting thin golden light arcs -->
+      <circle class="spin1" r="144" fill="none" stroke="#ffd99a" stroke-opacity=".68" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="56 850"/>
+      <circle class="spin2" r="178" fill="none" stroke="#ff9d42" stroke-opacity=".46" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="44 1080"/>
+
+      <!-- Cardinal diamond compass marks on inner ring -->
+      <g fill="#e0bd6a" fill-opacity=".55">
+        <rect x="-2.5" y="-146.5" width="5" height="5" rx=".7" transform="rotate(45 0 -144)"/>
+        <rect x="-2.5" y="141.5" width="5" height="5" rx=".7" transform="rotate(45 0 144)"/>
+        <rect x="-146.5" y="-2.5" width="5" height="5" rx=".7" transform="rotate(45 -144 0)"/>
+        <rect x="141.5" y="-2.5" width="5" height="5" rx=".7" transform="rotate(45 144 0)"/>
       </g>
-      <g class="breathe b2">
-        <rect class="ring" x="7" y="35" width="330" height="330" rx="73" stroke-opacity=".24"/>
-        <rect class="comet c2" x="7" y="35" width="330" height="330" rx="73" stroke-opacity=".6"/>
+    </g>
+
+    <!-- Subtle top-edge passing glint -->
+    <rect class="top-glint" x="0" y="9" width="340" height="2" fill="url(#edge-glint)"/>
+
+    <!-- Ground shadow beneath floating rune monolith -->
+    <ellipse cx="920" cy="348" rx="92" ry="13" fill="#000000" opacity=".68" filter="url(#shadow)"/>
+
+    <!-- Unboxed, sculpted obsidian Diablo II Rune II monolith (floating gently) -->
+    <g class="float">
+      <g transform="translate(778 66) scale(0.278)">
+        <polygon points="496,114 674,134 826,232 864,398 844,628 754,796 614,886 468,906 304,862 198,728 158,520 184,304 304,162" transform="translate(8 24)" fill="#000" fill-opacity=".78" filter="url(#st-blur)"/>
+        <polygon points="496,114 674,134 826,232 864,398 844,628 754,796 614,886 468,906 304,862 198,728 158,520 184,304 304,162" fill="#120f0f" stroke="#080606" stroke-width="10" stroke-linejoin="round"/>
+        <g clip-path="url(#st-clip)">
+          <polygon points="496,114 674,134 639,214 501,196" fill="#746a62" stroke="#746a62" stroke-width="1" stroke-linejoin="round"/>
+          <polygon points="674,134 826,232 758,289 639,214" fill="#59514a" stroke="#59514a" stroke-width="1" stroke-linejoin="round"/>
+          <polygon points="826,232 864,398 791,418 758,289" fill="#2e2925" stroke="#2e2925" stroke-width="1" stroke-linejoin="round"/>
+          <polygon points="864,398 844,628 779,600 791,418" fill="#231e1b" stroke="#231e1b" stroke-width="1" stroke-linejoin="round"/>
+          <polygon points="844,628 754,796 710,738 779,600" fill="#1b1715" stroke="#1b1715" stroke-width="1" stroke-linejoin="round"/>
+          <polygon points="754,796 614,886 595,807 710,738" fill="#1a1615" stroke="#1a1615" stroke-width="1" stroke-linejoin="round"/>
+          <polygon points="614,886 468,906 478,827 595,807" fill="#231e1b" stroke="#231e1b" stroke-width="1" stroke-linejoin="round"/>
+          <polygon points="468,906 304,862 350,794 478,827" fill="#322c28" stroke="#322c28" stroke-width="1" stroke-linejoin="round"/>
+          <polygon points="304,862 198,728 266,687 350,794" fill="#564e47" stroke="#564e47" stroke-width="1" stroke-linejoin="round"/>
+          <polygon points="198,728 158,520 231,522 266,687" fill="#726960" stroke="#726960" stroke-width="1" stroke-linejoin="round"/>
+          <polygon points="158,520 184,304 250,350 231,522" fill="#80766d" stroke="#80766d" stroke-width="1" stroke-linejoin="round"/>
+          <polygon points="184,304 304,162 346,232 250,350" fill="#8d8379" stroke="#8d8379" stroke-width="1" stroke-linejoin="round"/>
+          <polygon points="304,162 496,114 501,196 346,232" fill="#837970" stroke="#837970" stroke-width="1" stroke-linejoin="round"/>
+          <rect x="140" y="100" width="744" height="824" filter="url(#st-grain)" opacity=".24"/>
+        </g>
+        <polygon points="496,114 674,134 826,232 864,398 844,628 754,796 614,886 468,906 304,862 198,728 158,520 184,304 304,162" fill="none" stroke="url(#st-rim)" stroke-width="6" stroke-linejoin="round"/>
+        <polygon points="501,196 639,214 758,289 791,418 779,600 710,738 595,807 478,827 350,794 266,687 231,522 250,350 346,232" fill="url(#st-face)"/>
+        <g clip-path="url(#st-face-clip)">
+          <rect x="140" y="100" width="744" height="824" filter="url(#st-grain)" opacity=".34"/>
+          <polygon points="501,196 639,214 758,289 791,418 779,600 710,738 595,807 478,827 350,794 266,687 231,522 250,350 346,232" fill="none" stroke="#090707" stroke-width="10" stroke-linejoin="round"/>
+          <polygon points="501,196 639,214 758,289 791,418 779,600 710,738 595,807 478,827 350,794 266,687 231,522 250,350 346,232" fill="none" stroke="url(#st-inner)" stroke-width="3.5" stroke-linejoin="round"/>
+          <ellipse cx="403" cy="510" rx="135" ry="235" fill="url(#st-spill)" filter="url(#st-blur)"/>
+          <ellipse cx="621" cy="510" rx="135" ry="235" fill="url(#st-spill)" filter="url(#st-blur)"/>
+        </g>
+        <!-- Carved stone fractures -->
+        <g clip-path="url(#st-clip)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M180,358 L244,376 L226,404 L272,418 M802,238 L754,286 L772,314 L728,342 M664,872 L646,816 L670,782 M254,764 L304,734 L290,700 M542,120 L534,174 L552,200 M464,904 L476,846 L456,816" stroke="#9e958b" stroke-opacity=".24" stroke-width="5.5" transform="translate(2 2)"/>
+          <path d="M180,358 L244,376 L226,404 L272,418 M802,238 L754,286 L772,314 L728,342 M664,872 L646,816 L670,782 M254,764 L304,734 L290,700 M542,120 L534,174 L552,200 M464,904 L476,846 L456,816" stroke="#090707" stroke-opacity=".9" stroke-width="4.5"/>
+        </g>
+        <!-- Left molten II pillar -->
+        <polygon points="324,294 402,314 474,308 440,362 428,408 430,510 428,612 442,658 476,712 402,702 322,728 360,660 376,610 378,510 376,410 362,360" fill="#ff540f" fill-opacity=".55" stroke="#ff540f" stroke-width="26" stroke-linejoin="round" filter="url(#st-aura)"/>
+        <polygon points="324,294 402,314 474,308 440,362 428,408 430,510 428,612 442,658 476,712 402,702 322,728 360,660 376,610 378,510 376,410 362,360" transform="translate(-4 -4)" fill="#070201" stroke="#070201" stroke-width="9" stroke-linejoin="round"/>
+        <polygon points="324,294 402,314 474,308 440,362 428,408 430,510 428,612 442,658 476,712 402,702 322,728 360,660 376,610 378,510 376,410 362,360" fill="url(#st-fire)" stroke="#9e1e05" stroke-width="4.5" stroke-linejoin="round"/>
+        <path d="M402,326 L403,510 L403,694 M344,304 L402,326 L458,315 M342,718 L403,694 L460,705" fill="none" stroke="#ff9d22" stroke-opacity=".82" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" filter="url(#st-soft)"/>
+        <path d="M402,326 L403,510 L403,694 M344,304 L402,326 L458,315 M342,718 L403,694 L460,705" fill="none" stroke="#fff6cc" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <!-- Right molten II pillar -->
+        <polygon points="700,294 622,314 550,308 584,362 596,408 594,510 596,612 582,658 548,712 622,702 702,728 664,660 648,610 646,510 648,410 662,360" fill="#ff540f" fill-opacity=".55" stroke="#ff540f" stroke-width="26" stroke-linejoin="round" filter="url(#st-aura)"/>
+        <polygon points="700,294 622,314 550,308 584,362 596,408 594,510 596,612 582,658 548,712 622,702 702,728 664,660 648,610 646,510 648,410 662,360" transform="translate(-4 -4)" fill="#070201" stroke="#070201" stroke-width="9" stroke-linejoin="round"/>
+        <polygon points="700,294 622,314 550,308 584,362 596,408 594,510 596,612 582,658 548,712 622,702 702,728 664,660 648,610 646,510 648,410 662,360" fill="url(#st-fire)" stroke="#9e1e05" stroke-width="4.5" stroke-linejoin="round"/>
+        <path d="M622,326 L621,510 L621,694 M680,304 L622,326 L566,315 M682,718 L621,694 L564,705" fill="none" stroke="#ff9d22" stroke-opacity=".82" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" filter="url(#st-soft)"/>
+        <path d="M622,326 L621,510 L621,694 M680,304 L622,326 L566,315 M682,718 L621,694 L564,705" fill="none" stroke="#fff6cc" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
       </g>
-      <g class="breathe b3">
-        <rect class="ring" x="-38" y="-10" width="420" height="420" rx="92" stroke-opacity=".15"/>
-        <rect class="comet c3" x="-38" y="-10" width="420" height="420" rx="92" stroke-opacity=".42"/>
-      </g>
-      <g class="breathe b4">
-        <rect class="ring" x="-88" y="-60" width="520" height="520" rx="114" stroke-opacity=".09"/>
-      </g>
+    </g>
+
+    <!-- Rising glowing ember sparks around the Rune monolith -->
+    <g class="spark1">
+      <rect x="822" y="138" width="5" height="5" rx="1" fill="#ffc966" transform="rotate(45 824.5 140.5)"/>
+      <rect x="1028" y="256" width="4.5" height="4.5" rx="1" fill="#ff8f32" transform="rotate(45 1030.2 258.2)"/>
+    </g>
+    <g class="spark2">
+      <rect x="1008" y="128" width="5.5" height="5.5" rx="1" fill="#ffd98a" transform="rotate(45 1010.7 130.7)"/>
+      <rect x="814" y="286" width="4.2" height="4.2" rx="1" fill="#ff7324" transform="rotate(45 816.1 288.1)"/>
+    </g>
+    <g class="spark3">
+      <rect x="916" y="96" width="4.5" height="4.5" rx="1" fill="#ffbe48" transform="rotate(45 918.2 98.2)"/>
+      <rect x="976" y="314" width="4" height="4" rx="1" fill="#ff9e38" transform="rotate(45 978 316)"/>
     </g>
   </g>
 
-  <rect x="9" y="9" width="1182" height="382" rx="30" fill="none" stroke="#2a2e37" stroke-width="1.5"/>
+  <rect x="9" y="9" width="1182" height="402" rx="30" fill="none" stroke="#2a2e37" stroke-width="1.5"/>
 
-  <!-- The app's icon, as platform/apple/artwork/AppIcon.svg draws it (tools/apple_assets/make_icon.py),
-       its ids prefixed so they cannot meet this picture's own. -->
-  <rect x="96" y="132" width="152" height="164" rx="38" fill="#000" opacity=".5" filter="url(#soft)"/>
-  <g clip-path="url(#icon)">
-    <svg x="84" y="112" width="176" height="176" viewBox="0 0 1024 1024">
-<defs>
-<radialGradient id="ai-bg" cx="50%" cy="54%" r="76%"><stop offset="0" stop-color="#2a1109"/><stop offset="0.52" stop-color="#110908"/><stop offset="1" stop-color="#050405"/></radialGradient>
-<radialGradient id="ai-hell" cx="50%" cy="54%" r="54%"><stop offset="0" stop-color="#ff6518" stop-opacity="0.52"/><stop offset="0.55" stop-color="#8f1c08" stop-opacity="0.22"/><stop offset="1" stop-color="#601005" stop-opacity="0"/></radialGradient>
-<radialGradient id="ai-vignette" cx="50%" cy="50%" r="74%"><stop offset="0.58" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.78"/></radialGradient>
-<linearGradient id="ai-stone-face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#58534d"/><stop offset="0.48" stop-color="#37332f"/><stop offset="1" stop-color="#1b1817"/></linearGradient>
-<linearGradient id="ai-stone-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b6aea3" stop-opacity="0.55"/><stop offset="0.5" stop-color="#5c564f" stop-opacity="0.22"/><stop offset="1" stop-color="#080606" stop-opacity="0.80"/></linearGradient>
-<linearGradient id="ai-inner-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#24201d" stop-opacity="0.85"/><stop offset="0.55" stop-color="#5c554d" stop-opacity="0.35"/><stop offset="1" stop-color="#9e958a" stop-opacity="0.52"/></linearGradient>
-<radialGradient id="ai-rune-spill" cx="50%" cy="50%" r="55%"><stop offset="0" stop-color="#ff6e14" stop-opacity="0.52"/><stop offset="0.6" stop-color="#b82908" stop-opacity="0.20"/><stop offset="1" stop-color="#601005" stop-opacity="0"/></radialGradient>
-<linearGradient id="ai-rune-fire" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ff4d0a"/><stop offset="0.5" stop-color="#ff8c1e"/><stop offset="1" stop-color="#ffbf38"/></linearGradient>
-<linearGradient id="ai-rune-core" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff8d6"/><stop offset="0.5" stop-color="#ffe072"/><stop offset="1" stop-color="#fff6cc"/></linearGradient>
-<filter id="ai-stone-grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.065" numOctaves="4" seed="11"/><feColorMatrix type="matrix" values="0 0 0 0 0.85  0 0 0 0 0.81  0 0 0 0 0.76  0.65 0.65 0 0 -0.45"/></filter>
-<filter id="ai-soft" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="8"/></filter>
-<filter id="ai-blur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="28"/></filter>
-<filter id="ai-aura" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="16"/></filter>
-<clipPath id="ai-stone-clip"><polygon points="496,114 674,134 826,232 864,398 844,628 754,796 614,886 468,906 304,862 198,728 158,520 184,304 304,162"/></clipPath>
-<clipPath id="ai-stone-face-clip"><polygon points="501,196 639,214 758,289 791,418 779,600 710,738 595,807 478,827 350,794 266,687 231,522 250,350 346,232"/></clipPath>
-</defs>
-<rect width="1024" height="1024" fill="url(#ai-bg)"/>
-<g transform="translate(512 512) scale(0.95) translate(-512 -512)">
-<ellipse cx="512" cy="540" rx="450" ry="420" fill="url(#ai-hell)"/><g id="ai-emblem"><polygon points="496,114 674,134 826,232 864,398 844,628 754,796 614,886 468,906 304,862 198,728 158,520 184,304 304,162" transform="translate(8 20)" fill="#000" fill-opacity="0.72" filter="url(#ai-blur)"/><polygon points="496,114 674,134 826,232 864,398 844,628 754,796 614,886 468,906 304,862 198,728 158,520 184,304 304,162" fill="#120f0f" stroke="#080606" stroke-width="10" stroke-linejoin="round"/><g clip-path="url(#ai-stone-clip)"><polygon points="496,114 674,134 639,214 501,196" fill="#746a62" stroke="#746a62" stroke-width="1" stroke-linejoin="round"/><polygon points="674,134 826,232 758,289 639,214" fill="#59514a" stroke="#59514a" stroke-width="1" stroke-linejoin="round"/><polygon points="826,232 864,398 791,418 758,289" fill="#2e2925" stroke="#2e2925" stroke-width="1" stroke-linejoin="round"/><polygon points="864,398 844,628 779,600 791,418" fill="#231e1b" stroke="#231e1b" stroke-width="1" stroke-linejoin="round"/><polygon points="844,628 754,796 710,738 779,600" fill="#1b1715" stroke="#1b1715" stroke-width="1" stroke-linejoin="round"/><polygon points="754,796 614,886 595,807 710,738" fill="#1a1615" stroke="#1a1615" stroke-width="1" stroke-linejoin="round"/><polygon points="614,886 468,906 478,827 595,807" fill="#231e1b" stroke="#231e1b" stroke-width="1" stroke-linejoin="round"/><polygon points="468,906 304,862 350,794 478,827" fill="#322c28" stroke="#322c28" stroke-width="1" stroke-linejoin="round"/><polygon points="304,862 198,728 266,687 350,794" fill="#564e47" stroke="#564e47" stroke-width="1" stroke-linejoin="round"/><polygon points="198,728 158,520 231,522 266,687" fill="#726960" stroke="#726960" stroke-width="1" stroke-linejoin="round"/><polygon points="158,520 184,304 250,350 231,522" fill="#80766d" stroke="#80766d" stroke-width="1" stroke-linejoin="round"/><polygon points="184,304 304,162 346,232 250,350" fill="#8d8379" stroke="#8d8379" stroke-width="1" stroke-linejoin="round"/><polygon points="304,162 496,114 501,196 346,232" fill="#837970" stroke="#837970" stroke-width="1" stroke-linejoin="round"/><rect x="140" y="100" width="744" height="824" filter="url(#ai-stone-grain)" opacity="0.24"/></g><polygon points="496,114 674,134 826,232 864,398 844,628 754,796 614,886 468,906 304,862 198,728 158,520 184,304 304,162" fill="none" stroke="url(#ai-stone-rim)" stroke-width="6" stroke-linejoin="round"/><polygon points="501,196 639,214 758,289 791,418 779,600 710,738 595,807 478,827 350,794 266,687 231,522 250,350 346,232" fill="url(#ai-stone-face)"/><g clip-path="url(#ai-stone-face-clip)"><rect x="140" y="100" width="744" height="824" filter="url(#ai-stone-grain)" opacity="0.34"/><polygon points="501,196 639,214 758,289 791,418 779,600 710,738 595,807 478,827 350,794 266,687 231,522 250,350 346,232" fill="none" stroke="#090707" stroke-width="10" stroke-linejoin="round"/><polygon points="501,196 639,214 758,289 791,418 779,600 710,738 595,807 478,827 350,794 266,687 231,522 250,350 346,232" fill="none" stroke="url(#ai-inner-rim)" stroke-width="3.5" stroke-linejoin="round"/><ellipse cx="403" cy="510" rx="135" ry="235" fill="url(#ai-rune-spill)" filter="url(#ai-blur)"/><ellipse cx="621" cy="510" rx="135" ry="235" fill="url(#ai-rune-spill)" filter="url(#ai-blur)"/></g><g clip-path="url(#ai-stone-clip)"><path d="M180,358 L244,376 L226,404 L272,418" fill="none" stroke="#9e958b" stroke-opacity="0.24" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(2 2)"/><path d="M180,358 L244,376 L226,404 L272,418" fill="none" stroke="#090707" stroke-opacity="0.90" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M802,238 L754,286 L772,314 L728,342" fill="none" stroke="#9e958b" stroke-opacity="0.24" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(2 2)"/><path d="M802,238 L754,286 L772,314 L728,342" fill="none" stroke="#090707" stroke-opacity="0.90" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M664,872 L646,816 L670,782" fill="none" stroke="#9e958b" stroke-opacity="0.24" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(2 2)"/><path d="M664,872 L646,816 L670,782" fill="none" stroke="#090707" stroke-opacity="0.90" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M254,764 L304,734 L290,700" fill="none" stroke="#9e958b" stroke-opacity="0.24" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(2 2)"/><path d="M254,764 L304,734 L290,700" fill="none" stroke="#090707" stroke-opacity="0.90" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M542,120 L534,174 L552,200" fill="none" stroke="#9e958b" stroke-opacity="0.24" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(2 2)"/><path d="M542,120 L534,174 L552,200" fill="none" stroke="#090707" stroke-opacity="0.90" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M464,904 L476,846 L456,816" fill="none" stroke="#9e958b" stroke-opacity="0.24" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(2 2)"/><path d="M464,904 L476,846 L456,816" fill="none" stroke="#090707" stroke-opacity="0.90" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></g><polygon points="324,294 402,314 474,308 440,362 428,408 430,510 428,612 442,658 476,712 402,702 322,728 360,660 376,610 378,510 376,410 362,360" fill="#ff540f" fill-opacity="0.52" stroke="#ff540f" stroke-width="26" stroke-linejoin="round" filter="url(#ai-aura)"/><polygon points="324,294 402,314 474,308 440,362 428,408 430,510 428,612 442,658 476,712 402,702 322,728 360,660 376,610 378,510 376,410 362,360" transform="translate(3 4)" fill="none" stroke="#b59472" stroke-opacity="0.62" stroke-width="7.5" stroke-linejoin="round"/><polygon points="324,294 402,314 474,308 440,362 428,408 430,510 428,612 442,658 476,712 402,702 322,728 360,660 376,610 378,510 376,410 362,360" transform="translate(-4 -4)" fill="#070201" stroke="#070201" stroke-width="9" stroke-linejoin="round"/><polygon points="324,294 402,314 474,308 440,362 428,408 430,510 428,612 442,658 476,712 402,702 322,728 360,660 376,610 378,510 376,410 362,360" fill="url(#ai-rune-fire)" stroke="#9e1e05" stroke-width="4.5" stroke-linejoin="round"/><path d="M402,326 L403,510 L403,694" fill="none" stroke="#ff9d22" stroke-opacity="0.82" stroke-width="24.75" stroke-linecap="round" stroke-linejoin="round" filter="url(#ai-soft)"/><path d="M402,326 L403,510 L403,694" fill="none" stroke="#fff4c4" stroke-width="10.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M344,304 L402,326 L458,315" fill="none" stroke="#ff9d22" stroke-opacity="0.82" stroke-width="17.325" stroke-linecap="round" stroke-linejoin="round" filter="url(#ai-soft)"/><path d="M344,304 L402,326 L458,315" fill="none" stroke="#fff4c4" stroke-width="7.56" stroke-linecap="round" stroke-linejoin="round"/><path d="M342,718 L403,694 L460,705" fill="none" stroke="#ff9d22" stroke-opacity="0.82" stroke-width="17.325" stroke-linecap="round" stroke-linejoin="round" filter="url(#ai-soft)"/><path d="M342,718 L403,694 L460,705" fill="none" stroke="#fff4c4" stroke-width="7.56" stroke-linecap="round" stroke-linejoin="round"/><polygon points="700,294 622,314 550,308 584,362 596,408 594,510 596,612 582,658 548,712 622,702 702,728 664,660 648,610 646,510 648,410 662,360" fill="#ff540f" fill-opacity="0.52" stroke="#ff540f" stroke-width="26" stroke-linejoin="round" filter="url(#ai-aura)"/><polygon points="700,294 622,314 550,308 584,362 596,408 594,510 596,612 582,658 548,712 622,702 702,728 664,660 648,610 646,510 648,410 662,360" transform="translate(3 4)" fill="none" stroke="#b59472" stroke-opacity="0.62" stroke-width="7.5" stroke-linejoin="round"/><polygon points="700,294 622,314 550,308 584,362 596,408 594,510 596,612 582,658 548,712 622,702 702,728 664,660 648,610 646,510 648,410 662,360" transform="translate(-4 -4)" fill="#070201" stroke="#070201" stroke-width="9" stroke-linejoin="round"/><polygon points="700,294 622,314 550,308 584,362 596,408 594,510 596,612 582,658 548,712 622,702 702,728 664,660 648,610 646,510 648,410 662,360" fill="url(#ai-rune-fire)" stroke="#9e1e05" stroke-width="4.5" stroke-linejoin="round"/><path d="M622,326 L621,510 L621,694" fill="none" stroke="#ff9d22" stroke-opacity="0.82" stroke-width="24.75" stroke-linecap="round" stroke-linejoin="round" filter="url(#ai-soft)"/><path d="M622,326 L621,510 L621,694" fill="none" stroke="#fff4c4" stroke-width="10.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M680,304 L622,326 L566,315" fill="none" stroke="#ff9d22" stroke-opacity="0.82" stroke-width="17.325" stroke-linecap="round" stroke-linejoin="round" filter="url(#ai-soft)"/><path d="M680,304 L622,326 L566,315" fill="none" stroke="#fff4c4" stroke-width="7.56" stroke-linecap="round" stroke-linejoin="round"/><path d="M682,718 L621,694 L564,705" fill="none" stroke="#ff9d22" stroke-opacity="0.82" stroke-width="17.325" stroke-linecap="round" stroke-linejoin="round" filter="url(#ai-soft)"/><path d="M682,718 L621,694 L564,705" fill="none" stroke="#fff4c4" stroke-width="7.56" stroke-linecap="round" stroke-linejoin="round"/><rect x="512" y="240" width="9" height="9" rx="1.5" fill="#ffbe48" fill-opacity="0.85" transform="rotate(45 516.5 244.5)"/><rect x="502" y="198" width="6" height="6" rx="1.5" fill="#ff8b28" fill-opacity="0.7" transform="rotate(45 505 201)"/><rect x="252" y="418" width="8" height="8" rx="1.5" fill="#ff9e38" fill-opacity="0.68" transform="rotate(45 256 422)"/><rect x="772" y="408" width="8" height="8" rx="1.5" fill="#ff9e38" fill-opacity="0.68" transform="rotate(45 776 412)"/><rect x="514" y="780" width="9" height="9" rx="1.5" fill="#ffbe48" fill-opacity="0.82" transform="rotate(45 518.5 784.5)"/><rect x="260" y="618" width="7" height="7" rx="1.5" fill="#ff741e" fill-opacity="0.64" transform="rotate(45 263.5 621.5)"/><rect x="762" y="608" width="7" height="7" rx="1.5" fill="#ff741e" fill-opacity="0.64" transform="rotate(45 765.5 611.5)"/><rect x="360" y="212" width="6" height="6" rx="1.5" fill="#ffd278" fill-opacity="0.62" transform="rotate(45 363 215)"/><rect x="664" y="214" width="6" height="6" rx="1.5" fill="#ffd278" fill-opacity="0.62" transform="rotate(45 667 217)"/></g>
-</g>
-<rect width="1024" height="1024" fill="url(#ai-vignette)"/>
-    </svg>
-  </g>
-  <rect x="84" y="112" width="176" height="176" rx="39" fill="none" stroke="#e0bd6a" stroke-opacity=".28"/>
+  <!-- Left editorial copy: crisp, player-first, zero compiler jargon -->
+  <g transform="translate(82 0)">
+    <text class="eyebrow" x="0" y="94">NATIVE DIABLO II</text>
 
-  <text class="eyebrow" x="362" y="128">STATIC RECOMPILATION</text>
-  <text class="name" x="358" y="200">d2-recomp</text>
-  <text class="sub" x="362" y="244">Your own Diablo II 1.14d, recompiled to native code.</text>
+    <text class="head" x="0" y="158">Sanctuary, native</text>
+    <text class="head head-hi" x="0" y="218">everywhere.</text>
 
-  <g transform="translate(362 274)">
-    <rect class="chip" width="262" height="40" rx="20"/>
-    <text class="chip-t" x="131" y="26" text-anchor="middle">No emulator at run time</text>
-  </g>
-  <g transform="translate(636 274)">
-    <rect class="chip" width="282" height="40" rx="20"/>
-    <text class="chip-t" x="141" y="26" text-anchor="middle">Metal &amp; Bink cinematics</text>
-  </g>
-  <g transform="translate(930 274)">
-    <rect class="chip" width="206" height="40" rx="20"/>
-    <text class="chip-t" x="103" y="26" text-anchor="middle">Open source, MIT</text>
-  </g>
+    <text class="sub" x="0" y="266">Play your own Diablo II: Lord of Destruction</text>
+    <text class="sub" x="0" y="294">natively on Mac, iPhone, iPad, and Linux.</text>
 
-  <g transform="translate(980 50)">
-    <rect class="tag" width="170" height="32" rx="16"/>
-    <text class="tag-t" x="85" y="21" text-anchor="middle">EXPERIMENTAL</text>
+    <rect x="0" y="324" width="520" height="1" fill="url(#accent-line)"/>
+
+    <!-- Clean 3-highlight feature row with minimalist vector icons -->
+    <g transform="translate(0 362)">
+      <!-- Lightning bolt: Zero emulation -->
+      <path d="M8-14 L1-4.5 H7 L5 2.5 L14-7 H8 Z" fill="#4ade80"/>
+      <text class="feat" x="24" y="0">Zero emulation</text>
+
+      <!-- Play icon: Full cinematics -->
+      <path d="M180-11.5 L191-5.5 L180 0.5 Z" fill="#e0bd6a"/>
+      <text class="feat" x="200" y="0">Full cinematics</text>
+
+      <!-- Globe icon: Classic Battle.net -->
+      <g transform="translate(363 -5.5)" fill="none" stroke="#74a9ff" stroke-width="1.45">
+        <circle r="7"/>
+        <ellipse rx="3.2" ry="7"/>
+        <line x1="-7" y1="0" x2="7" y2="0"/>
+      </g>
+      <text class="feat" x="379" y="0">Classic Battle.net</text>
+    </g>
   </g>
 </svg>
